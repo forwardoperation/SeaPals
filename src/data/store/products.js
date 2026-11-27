@@ -431,7 +431,7 @@ export const storeProductDefinitions = [
     description:
       "A SeaRealm binder designed to keep decks, favorites, and trades organized.",
     details: "1 SeaRealm Binder",
-    fulfillmentNote: "$9.99 flat shipping per binder order, or free scheduled local pickup in Elverson, PA. 5-week lead time after payment. No expedited shipping or production. Order separately from cards and accessories.",
+    fulfillmentNote: "5-week lead time after payment. Free scheduled local pickup is available in Elverson, PA. Order binders separately from cards and accessories.",
     checkoutDescription: "One SeaRealm Binder. 5-week lead time after payment before shipping or free local pickup. Shipping is additional; no expedited shipping or production.",
     image: `${PRODUCT_PHOTO_DIRECTORY}/searealm-binder.png`,
     imageAlt: "SeaRealm Binder with underwater whale artwork, black cover, and elastic closure",

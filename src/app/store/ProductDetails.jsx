@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { getStorePreorderCampaign } from "@/data/store/preorders.js";
+import { STORE_STANDARD_SHIPPING_CENTS } from "@/data/store/shipping.js";
 import { formatMoney } from "@/lib/store/cart.mjs";
 import {
   getStoreProductById,
@@ -154,6 +155,9 @@ export default function ProductDetails({
 
           <section className="border-t border-white/15 pt-6" aria-labelledby="product-delivery-heading">
             <h2 id="product-delivery-heading" className="text-xl font-black tracking-tight text-white">Ordering &amp; delivery</h2>
+            <p className="mt-3 text-sm leading-6 text-cyan-100">
+              Standard shipping is {formatMoney(STORE_STANDARD_SHIPPING_CENTS, currency)} per order.
+            </p>
             {product.preorder ? (
               <div className="mt-3 rounded-2xl border border-amber-200/40 bg-amber-950/45 px-4 py-4 text-sm leading-6 text-amber-100">
                 <p className="font-black">{campaign.fulfillmentLabel}</p>
@@ -166,9 +170,6 @@ export default function ProductDetails({
                   <p><strong className="font-bold text-cyan-100">Made to order.</strong>{product.leadTimeWeeks ? ` ${product.leadTimeWeeks}-week lead time after payment before shipping or pickup. No expedited shipping or production.` : hasDispatchWindow ? ` Standard production is included, with dispatch within ${dispatchDays} business ${dispatchDays === 1 ? "day" : "days"} after payment.` : " Production timing is shown in your cart."}</p>
                 ) : null}
                 <p>Available delivery choices are shown in your cart. Carrier transit time is separate from production.</p>
-                {product.category === "dive-packs" ? (
-                  <p>Dive Pack-only mailed orders up to 1 lb qualify for $5 Standard or $10 Priority Shipping &amp; Handling.</p>
-                ) : null}
               </div>
             )}
             <Link href="/terms#purchases" className="mt-3 inline-block rounded text-sm font-bold text-cyan-100 underline underline-offset-4 hover:text-white focus:outline-none focus:ring-4 focus:ring-cyan-200/70">Purchase terms</Link>

@@ -678,8 +678,8 @@ begin
     raise exception 'Invalid store order items.';
   end if;
 
-  -- Outsourced binders have their own flat rate, calendar-week lead time,
-  -- and no finite inventory pool. Never let another SKU use this exception.
+  -- Outsourced binders have a calendar-week lead time and no finite inventory pool.
+  -- Accept the prior 999-cent quote while older checkout instances drain.
   if exists (
     select 1 from jsonb_array_elements(p_items) as item
     where item->>'product_id' = 'card-binder'
@@ -693,7 +693,7 @@ begin
     ) or p_production_option_id <> 'standard-production'
       or p_production_max_business_days <> 25
       or not (
-        (p_fulfillment_option_id = 'standard' and p_fulfillment_method = 'shipping' and p_shipping_cents = 999)
+        (p_fulfillment_option_id = 'standard' and p_fulfillment_method = 'shipping' and p_shipping_cents in (999, 1000))
         or (p_fulfillment_option_id = 'pickup-elverson-pa' and p_fulfillment_method = 'pickup' and p_shipping_cents = 0)
       ) then
       raise exception 'store_binder_fulfillment_invalid';

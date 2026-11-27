@@ -1,6 +1,5 @@
 export const STORE_BINDER_PRODUCT_ID = "card-binder";
 export const STORE_BINDER_SKU = "SP-MERCH-CARD-BINDER";
-export const STORE_BINDER_SHIPPING_CENTS = 999;
 export const STORE_BINDER_LEAD_TIME_WEEKS = 5;
 
 export function cartContainsStoreBinder(items) {

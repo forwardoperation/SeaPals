@@ -581,7 +581,7 @@ export async function createStripeCheckoutSession({
     }
     form.set("custom_text[submit][message]", fulfillmentOption.fulfillmentMethod === "pickup"
       ? "SeaRealm binders have a 5-week lead time after payment. Local pickup is free; we will email to arrange pickup when ready. No expedited production or shipping."
-      : "SeaRealm binders have a 5-week lead time after payment before shipping. Shipping is $9.99 per order; carrier transit is additional. No expedited production or shipping.");
+      : "SeaRealm binders have a 5-week lead time after payment before shipping. Carrier transit time is additional.");
   }
 
   quote.items.forEach((item, index) =>

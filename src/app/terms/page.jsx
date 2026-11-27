@@ -182,9 +182,8 @@ export default function TermsPage() {
           its own terms.
         </p>
         <p>
-          Mailed orders require a delivery address and the selected Shipping &amp;
-          Handling charge. Free scheduled local pickup is available in
-          Elverson, Pennsylvania, and does not include shipping. No pickup
+          Standard shipping and handling costs $10 per mailed order. Free
+          scheduled local pickup is available in Elverson, Pennsylvania. No pickup
           appointment is selected or confirmed during checkout. After the order
           is built, Sea Realm will email the purchaser to arrange a pickup time
           and privately provide the pickup address and instructions. The
@@ -201,12 +200,10 @@ export default function TermsPage() {
           ready. Expedited production does not apply to pre-orders.
         </p>
         <p>
-          SeaRealm Binders cost $40 each, with a $9.99 flat shipping charge per
-          binder order or free scheduled local pickup in Elverson, Pennsylvania.
-          Binders have a five-week lead time after payment before shipping or
-          pickup; carrier transit time is additional. Expedited shipping and
-          expedited production are unavailable. Order binders separately from
-          cards and accessories.
+          SeaRealm Binders cost $40 each and have a five-week lead time after
+          payment before shipping or pickup. Allow additional time for carrier
+          transit. Binders qualify for standard production only. Order binders
+          separately from cards and accessories.
         </p>
         <p>
           For other items that are not pre-orders, production timing is separate from

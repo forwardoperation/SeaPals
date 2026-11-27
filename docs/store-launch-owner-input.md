@@ -153,60 +153,43 @@ expedited order already accepted.
 
 ## Packing and delivery
 
-The owner approved conservative shipping weights of **0.5 lb (8 oz) per deck**
-and **1 lb (16 oz) per Starter Kit or accessory SKU**. For the 2026-08-25 live
-release, the owner accepted **0.5 lb (8 oz)** as the conservative checkout input
-for each Dive Pack. This is a checkout-tier input, not a measured Dive Pack
-weight or dimensions. Checkout sums per-unit weights to select a rate tier.
-Ready-to-mail measurements, when recorded, include the brown box, cushioning,
-label, and inserts—not only the unpackaged product.
+Standard Shipping & Handling is **$10 once per mailed order**, including
+binder orders. Scheduled pickup in Elverson is free. Both choices apply across
+eligible cart quantities. Checkout accepts up to 8 items and enforces a
+128-ounce limit for locally fulfilled parcels.
 
-| Confirmed ready-to-mail parcel | Conservative weight | Outside length × width × height | Pirate Ship postage to 90001 before $0.75 box cost | Estimated postage + box |
-| --- | ---: | --- | --- | --- |
-| One 60-card deck | 0.5 lb | 8 × 6 × 2 in | Economy $6.23; Priority $13.48 | Economy $6.98; Priority $14.23 |
-| One Starter Kit | 1 lb | 10 × 8 × 2 in | Economy $8.76; Priority $13.48 | Economy $9.51; Priority $14.23 |
-| Maximum allowed 8-item cart | 8 lb | 20 × 14 × 6 in | Economy $18.86; Priority $33.04 | Economy $19.61; Priority $33.79 |
+- Card and accessory orders typically ship within five business days. Eligible
+  expedited orders ship within one business day. Apply the advertised lead
+  time for preorders and the five-calendar-week lead time for binder orders.
+- Standard carrier transit is estimated at 2–7 business days after production.
+- Ship within the United States. Select the economy carrier through Pirate Ship,
+  enter the actual packed weight and dimensions, and tender each parcel by its
+  production dispatch deadline.
 
-Online checkout is limited to **8 items and 8 lb (128 oz)** per order.
+### Historical shipping rates and parcel quotes
 
-| Approved conservative cart tier | Standard Shipping & Handling | Priority Shipping & Handling |
+On 2026-08-15, the owner approved weight tiers based on ready-to-mail parcels
+and Pirate Ship estimates from Elverson (19520) to Los Angeles (90001). On
+2026-08-25, the owner approved a discounted rate for orders containing only
+one or two Dive Packs and accepted an estimated checkout weight of 8 oz per
+pack. Decks counted as 8 oz and Starter Kits and accessories as 16 oz each.
+
+| Former cart tier | Standard Shipping & Handling | Priority Shipping & Handling |
 | --- | ---: | ---: |
-| Dive Pack-only cart up to and including 1 lb (one or two packs) | $5.00 | $10.00 |
-| Any other cart up to and including 1 lb (16 oz) | $10.00 | $15.00 |
-| Any mailed cart over 1 lb (>16 oz) through 8 lb (128 oz) | $20.00 | $35.00 |
+| One or two Dive Packs alone, through 16 oz | $5.00 | $10.00 |
+| Other locally fulfilled orders through 16 oz | $10.00 | $15.00 |
+| Locally fulfilled orders over 16 oz through 128 oz | $20.00 | $35.00 |
 
-- Made-to-order wording to publish: **Built to order; standard production and
-  dispatch within five business days, or one business day with the optional
-  per-order expedited-production service; carrier transit is separate**.
-- Standard orders leave the business within: **5 business days**.
-- Expedited orders leave the business within: **1 business day**.
-- Standard customer delivery estimate to publish: **2–7 business days in
-  transit after production; economy carrier selected through Pirate Ship**.
-- Priority customer delivery estimate to publish: **2–3 business days in
-  transit after production via USPS Priority Mail**.
-- Approved mailed-order Shipping & Handling charges: **use the composition and
-  weight-tier table above**.
-- Approved Scheduled pickup charge: **free**.
-- Initial destinations: **United States only**.
-- Carrier/label workflow and daily cutoff: **Buy labels through Pirate Ship;
-  no same-day carrier-acceptance cutoff is promised; buy and tender the parcel
-  by its production dispatch deadline**.
+Binder orders launched on 2026-11-14 with a separate $9.99 Standard rate.
+The current $10 flat rate supersedes these charges for new checkouts.
 
-Rate basis and approval date: **2026-08-15**. The Dive Pack 8-ounce checkout
-input was added on **2026-08-24** and accepted by the owner for live release on
-**2026-08-25**. It is not a completed parcel measurement, dimensions record, or
-carrier quote. The Pirate Ship quotes above use Elverson 19520 to Los Angeles
-90001 and exclude the owner-confirmed $0.75 brown box cost shown separately.
-On **2026-08-25**, the owner separately approved the $5 Standard / $10 Priority
-customer charge for a mailed cart containing only one or two Dive Packs. Any
-mixed cart keeps the ordinary weight tier, and three or more Dive Packs exceed
-the 16-ounce special-rate boundary and use the large-parcel tier. This is an
-owner-funded discount, not new carrier-cost evidence: the recorded single-deck
-postage plus box is $6.98 Economy / $14.23 Priority, so Sea Realm absorbs any
-difference between the customer charge and actual fulfillment cost.
-Automated checkout tests verify the Dive Pack-only $5/$10 tier, mixed-cart
-fallback, 16-ounce boundary, 8-item/128-ounce maximum, and the ordinary $10/$15
-and $20/$35 tiers.
+| Historical ready-to-mail parcel | Conservative weight | Outside dimensions | Economy / Priority postage | Economy / Priority with $0.75 box |
+| --- | ---: | --- | --- | --- |
+| One 60-card deck | 0.5 lb | 8 × 6 × 2 in | $6.23 / $13.48 | $6.98 / $14.23 |
+| One Starter Kit | 1 lb | 10 × 8 × 2 in | $8.76 / $13.48 | $9.51 / $14.23 |
+| Maximum 8-item cart | 8 lb | 20 × 14 × 6 in | $18.86 / $33.04 | $19.61 / $33.79 |
+
+### Scheduled pickup
 
 The owner requested free **Scheduled pickup — Elverson, PA**. No appointment is
 chosen during Checkout and no street address is published. After production,

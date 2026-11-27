@@ -7,6 +7,7 @@ import { PGlite } from "@electric-sql/pglite";
 const schema = await readFile(new URL("../../../supabase/store-orders.sql", import.meta.url), "utf8");
 const migration = await readFile(new URL("../../../supabase/store-preorders.sql", import.meta.url), "utf8");
 const binderMigration = await readFile(new URL("../../../supabase/store-binders.sql", import.meta.url), "utf8");
+const shippingMigration = await readFile(new URL("../../../supabase/store-flat-shipping.sql", import.meta.url), "utf8");
 
 const catalog = {
   starter: ["starter-kit", "SP-KIT-STARTER", 4400],
@@ -50,7 +51,7 @@ async function fixture({ legacy = false, manufacturing = false } = {}) {
     const id = options.id ?? randomUUID();
     const subtotal = items.reduce((sum, row) => sum + row.line_total_cents, 0);
     const binder = items.some((row) => row.product_id === "card-binder");
-    const shippingCents = options.pickup ? 0 : binder ? 999 : 1000;
+    const shippingCents = options.pickup ? 0 : 1000;
     const args = {
       p_order_id: id, p_checkout_request_id: options.requestId ?? randomUUID(),
       p_order_number: `SP-${id}`, p_currency: "usd", p_payment_livemode: true,
@@ -119,9 +120,26 @@ test("SQL rejects binder rush service, mixed orders, wrong shipping and a false 
     await assert.rejects(f.reserve([item("binder"), item("pack")]), /store_binder_fulfillment_invalid/);
     await assert.rejects(f.reserve([item("binder")], { args: { p_production_max_business_days: 5 } }), /store_binder_fulfillment_invalid/);
     await assert.rejects(f.reserve([item("binder")], { args: { p_fulfillment_option_id: "priority" } }), /store_binder_fulfillment_invalid/);
-    await assert.rejects(f.reserve([item("binder")], { args: { p_shipping_cents: 1000, p_total_cents: 5000 } }), /store_binder_fulfillment_invalid/);
+    await assert.rejects(f.reserve([item("binder")], { args: { p_shipping_cents: 2000, p_total_cents: 6000 } }), /store_binder_fulfillment_invalid/);
     await assert.rejects(f.reserve([item("pack")], { args: { p_production_max_business_days: 25 } }), /Invalid store order production option/);
     await assert.rejects(f.reserve([{ ...item("pack"), sku: "SP-MERCH-CARD-BINDER" }]), /store_binder_fulfillment_invalid/);
+  } finally { await f.db.close(); }
+});
+
+test("flat shipping migration accepts new binder quotes and preserves outstanding checkouts", async () => {
+  const f = await fixture();
+  try {
+    // Start with the reservation rule installed by the original binder rollout.
+    await f.db.exec(binderMigration.replace("p_shipping_cents in (999, 1000)", "p_shipping_cents = 999"));
+    const legacy = await f.reserve([item("binder")], { args: { p_shipping_cents: 999, p_total_cents: 4999 } });
+    await assert.rejects(f.reserve([item("binder")]), /store_binder_fulfillment_invalid/);
+    await f.db.exec(shippingMigration);
+    await f.db.exec(shippingMigration);
+    const current = await f.reserve([item("binder", 2)]);
+    await f.pay(legacy);
+    await f.pay(current);
+    assert.equal((await f.order(legacy.id)).shipping_cents, 999);
+    assert.equal((await f.order(current.id)).shipping_cents, 1000);
   } finally { await f.db.close(); }
 });
 

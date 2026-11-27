@@ -4,7 +4,7 @@ import {
   storeProductDefinitions,
 } from "../src/data/store/products.js";
 import {
-  STORE_BASE_SHIPPING_MAX_WEIGHT_OUNCES,
+  storeShippingOptionDefinitions,
   STORE_MAX_SHIPPING_WEIGHT_OUNCES,
 } from "../src/data/store/shipping.js";
 import {
@@ -29,12 +29,6 @@ const EXPEDITED_PRODUCTION_CENTS = 1000;
 const EXPEDITED_PRODUCTION_TAX_CODE = "txcd_92010004";
 const EXPEDITED_PRODUCTION_DAILY_ORDER_LIMIT = 10;
 const EXPEDITED_PRODUCTION_TIME_ZONE = "America/New_York";
-const DIVE_PACK_ONLY_STANDARD_SHIPPING_CENTS = 500;
-const DIVE_PACK_ONLY_PRIORITY_SHIPPING_CENTS = 1000;
-const STANDARD_SHIPPING_CENTS = 1000;
-const PRIORITY_SHIPPING_CENTS = 1500;
-const LARGE_STANDARD_SHIPPING_CENTS = 2000;
-const LARGE_PRIORITY_SHIPPING_CENTS = 3500;
 const APPROVED_LAUNCH_PRICE_CENTS_BY_PRODUCT_ID = Object.freeze({
   "starter-kit": 5000,
   "blue-water": 2500,
@@ -164,25 +158,6 @@ const expectedInventoryProducts = availableProducts
     sku: productDefinitions.get(productId)?.sku ?? null,
   }))
   .filter(({ sku }) => Boolean(sku));
-const standardShippingCents =
-  centsValue(process.env.STORE_STANDARD_SHIPPING_CENTS) ??
-  centsValue(process.env.STORE_SHIPPING_CENTS) ??
-  STANDARD_SHIPPING_CENTS;
-const divePackStandardShippingCents =
-  centsValue(process.env.STORE_DIVE_PACK_ONLY_STANDARD_SHIPPING_CENTS) ??
-  DIVE_PACK_ONLY_STANDARD_SHIPPING_CENTS;
-const divePackPriorityShippingCents =
-  centsValue(process.env.STORE_DIVE_PACK_ONLY_PRIORITY_SHIPPING_CENTS) ??
-  DIVE_PACK_ONLY_PRIORITY_SHIPPING_CENTS;
-const priorityShippingCents =
-  centsValue(process.env.STORE_PRIORITY_SHIPPING_CENTS) ??
-  PRIORITY_SHIPPING_CENTS;
-const largeStandardShippingCents =
-  centsValue(process.env.STORE_LARGE_STANDARD_SHIPPING_CENTS) ??
-  LARGE_STANDARD_SHIPPING_CENTS;
-const largePriorityShippingCents =
-  centsValue(process.env.STORE_LARGE_PRIORITY_SHIPPING_CENTS) ??
-  LARGE_PRIORITY_SHIPPING_CENTS;
 const expeditedProductionEnabled = trueValue(
   "STORE_EXPEDITED_PRODUCTION_ENABLED"
 );
@@ -285,7 +260,7 @@ if (stripeKey.includes("_live_")) {
   addCheck(
     "Owner-confirmed shipping rates",
     trueValue("STORE_SHIPPING_RATES_CONFIRMED"),
-    "Confirm the fixed Standard and Priority rates against packaged weights before live checkout."
+    "Confirm the flat $10 Standard shipping charge per order before live checkout."
   );
   addCheck(
     "Owner-confirmed launch catalog",
@@ -387,28 +362,22 @@ addCheck(
     ? `Set an integer-cent price for: ${unpricedAvailableProducts.join(", ")}.`
     : "Every allowlisted product has a server-controlled price."
 );
+const shippingOptions = storeShippingOptionDefinitions.filter(
+  (option) => option.fulfillmentMethod === "shipping"
+);
+const pickupOption = storeShippingOptionDefinitions.find(
+  (option) => option.id === "pickup-elverson-pa"
+);
 addCheck(
   "Shipping options",
-  divePackStandardShippingCents === DIVE_PACK_ONLY_STANDARD_SHIPPING_CENTS &&
-    divePackPriorityShippingCents === DIVE_PACK_ONLY_PRIORITY_SHIPPING_CENTS &&
-    standardShippingCents === STANDARD_SHIPPING_CENTS &&
-    priorityShippingCents === PRIORITY_SHIPPING_CENTS &&
-    largeStandardShippingCents === LARGE_STANDARD_SHIPPING_CENTS &&
-    largePriorityShippingCents === LARGE_PRIORITY_SHIPPING_CENTS,
-  divePackStandardShippingCents === DIVE_PACK_ONLY_STANDARD_SHIPPING_CENTS &&
-    divePackPriorityShippingCents === DIVE_PACK_ONLY_PRIORITY_SHIPPING_CENTS &&
-    standardShippingCents === STANDARD_SHIPPING_CENTS &&
-    priorityShippingCents === PRIORITY_SHIPPING_CENTS &&
-    largeStandardShippingCents === LARGE_STANDARD_SHIPPING_CENTS &&
-    largePriorityShippingCents === LARGE_PRIORITY_SHIPPING_CENTS
-    ? localPickupEnabled
-      ? `Dive Pack-only carts through one pound are ${divePackStandardShippingCents}/${divePackPriorityShippingCents} cents; other carts through one pound are ${standardShippingCents}/${priorityShippingCents} cents; over one through eight pounds is ${largeStandardShippingCents}/${largePriorityShippingCents} cents; optional Elverson pickup is enabled.`
-      : `Dive Pack-only carts through one pound are ${divePackStandardShippingCents}/${divePackPriorityShippingCents} cents; other carts through one pound are ${standardShippingCents}/${priorityShippingCents} cents; over one through eight pounds is ${largeStandardShippingCents}/${largePriorityShippingCents} cents; local pickup is disabled.`
-    : `Use the owner-approved tiers: Dive Pack-only carts are ${DIVE_PACK_ONLY_STANDARD_SHIPPING_CENTS}/${DIVE_PACK_ONLY_PRIORITY_SHIPPING_CENTS} cents through one pound, other carts are ${STANDARD_SHIPPING_CENTS}/${PRIORITY_SHIPPING_CENTS} cents through one pound, and ${LARGE_STANDARD_SHIPPING_CENTS}/${LARGE_PRIORITY_SHIPPING_CENTS} cents over one through eight pounds.`,
-  true
+  shippingOptions.length === 1 &&
+    shippingOptions[0].id === "standard" &&
+    shippingOptions[0].amountCents === 1000 &&
+    pickupOption?.amountCents === 0,
+  "Standard shipping is $10 per mailed order. Scheduled Elverson pickup is free when enabled."
 );
 const invalidShippingWeightProducts = availableProducts.filter((productId) => {
-  if (productId === "card-binder") return false; // Approved $9.99 flat rate.
+  if (productId === "card-binder") return false; // The binder ships separately from the local catalog.
   const ounces = productDefinitions.get(productId)?.shippingWeightOunces;
   return !Number.isSafeInteger(ounces) || ounces < 1 || ounces > 16;
 });
@@ -417,15 +386,14 @@ addCheck(
   invalidShippingWeightProducts.length === 0,
   invalidShippingWeightProducts.length
     ? `Set a conservative one-to-sixteen-ounce shipping weight for: ${invalidShippingWeightProducts.join(", ")}.`
-    : "Weight-rated products have conservative shipping weights; outsourced binders use their approved $9.99 flat rate."
+    : "Conservative catalog weights enforce the parcel limit for locally fulfilled products."
 );
 addCheck(
   "Mailed-order cart limits",
   STORE_MAX_PER_PRODUCT_QUANTITY === 8 &&
     STORE_MAX_CART_QUANTITY === 8 &&
-    STORE_BASE_SHIPPING_MAX_WEIGHT_OUNCES === 16 &&
     STORE_MAX_SHIPPING_WEIGHT_OUNCES === 128,
-  "Checkout must cap each SKU and the whole cart at eight items, with approved one- and eight-pound tier boundaries."
+  "Checkout caps each SKU and the whole cart at eight items. Locally fulfilled parcels have an eight-pound weight limit."
 );
 if (localPickupEnabled) {
   addCheck(

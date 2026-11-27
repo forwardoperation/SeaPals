@@ -139,7 +139,7 @@ export async function POST(request) {
     );
     if (!fulfillmentOption) {
       throw new CartValidationError(
-        "Choose an available shipping or pickup option.",
+        "Refresh the store to see the current shipping and pickup options.",
         "invalid_shipping_option"
       );
     }
@@ -148,6 +148,12 @@ export async function POST(request) {
       fulfillmentOption,
       productionOption,
     });
+    if (quote.fulfillmentMethod === "shipping" && payload?.displayedShippingCents !== quote.shippingCents) {
+      return json(
+        { error: "Shipping rates have changed. Refresh the store to review your total before checking out." },
+        409
+      );
+    }
   } catch (error) {
     if (error instanceof CartValidationError) {
       return json({ error: error.message, code: error.code }, 400);

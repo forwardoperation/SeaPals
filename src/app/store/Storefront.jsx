@@ -6,7 +6,10 @@ import ProductDetails from "./ProductDetails";
 import StoreHero from "./StoreHero";
 import { getStoreProductPath } from "@/lib/store/productDetails.mjs";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { resolveStoreShippingRateTier } from "@/data/store/shipping.js";
+import {
+  STORE_STANDARD_SHIPPING_CENTS,
+  storeShippingOptionDefinitions,
+} from "@/data/store/shipping.js";
 import { getStorePreorderCampaign } from "@/data/store/preorders.js";
 import {
   cartContainsStoreBinder,
@@ -195,7 +198,6 @@ export default function Storefront({
   checkoutEnabled,
   paymentMode,
   currency,
-  shippingCents,
   shippingOptions,
   defaultShippingOptionId,
   productionOptions,
@@ -292,22 +294,10 @@ export default function Storefront({
         option.amountCents >= 0
     );
 
-    if (configuredOptions.length) return configuredOptions;
-
-    return [
-      {
-        id: "standard",
-        displayName: "Standard Shipping & Handling",
-        description: "Ships to your address.",
-        fulfillmentMethod: "shipping",
-        pickupLocation: null,
-        amountCents: Math.max(
-          0,
-          Number.isFinite(Number(shippingCents)) ? Number(shippingCents) : 0
-        ),
-      },
-    ];
-  }, [shippingCents, shippingOptions]);
+    return configuredOptions.length
+      ? configuredOptions
+      : storeShippingOptionDefinitions.filter((option) => option.fulfillmentMethod === "shipping");
+  }, [shippingOptions]);
 
   const productionChoices = useMemo(() => {
     const configuredOptions = (Array.isArray(productionOptions)
@@ -438,9 +428,6 @@ export default function Storefront({
   );
   const cartHasPreorders = cartItems.some(({ product }) => product.preorder);
   const cartHasBinder = cartContainsStoreBinder(cartItems);
-  const cartFulfillmentOptions = cartHasBinder
-    ? fulfillmentOptions.filter((option) => option.id !== "priority")
-    : fulfillmentOptions;
   const cartProductionChoices = cartHasBinder
     ? [storeBinderProductionOption]
     : productionChoices;
@@ -492,32 +479,11 @@ export default function Storefront({
       total + Number(product.priceCents ?? 0) * quantity,
     0
   );
-  const cartShippingWeightOunces = cartItems.reduce(
-    (total, { product, quantity }) =>
-      total + Number(product.shippingWeightOunces ?? 0) * quantity,
-    0
-  );
-  const cartProductCategories = cartItems.map(({ product }) => product.category);
-  const cartProductIds = cartItems.map(({ product }) => product.id);
   const selectedFulfillmentOption =
-    cartFulfillmentOptions.find(
+    fulfillmentOptions.find(
       (option) => option.id === selectedFulfillmentOptionId
-    ) ?? cartFulfillmentOptions[0];
-  const selectedShippingRateTier = resolveStoreShippingRateTier(
-    selectedFulfillmentOption,
-    Math.max(1, cartShippingWeightOunces),
-    { productCategories: cartProductCategories, productIds: cartProductIds }
-  );
-  const normalizedShippingCents =
-    selectedFulfillmentOption.fulfillmentMethod === "pickup"
-      ? 0
-      : Math.max(
-          0,
-          Number(
-            selectedShippingRateTier?.amountCents ??
-              selectedFulfillmentOption.amountCents
-          )
-        );
+    ) ?? fulfillmentOptions[0];
+  const shippingCents = selectedFulfillmentOption.amountCents;
   const selectedProductionOption = cartHasPreorders
     ? productionChoices.find((option) => option.id === "standard-production") ??
       productionChoices.find((option) => !option.expedited) ?? productionChoices[0]
@@ -529,13 +495,13 @@ export default function Storefront({
     Number(selectedProductionOption.amountCents)
   );
   const totalCents =
-    subtotalCents + normalizedProductionCents + normalizedShippingCents;
+    subtotalCents + normalizedProductionCents + shippingCents;
 
   function addToCart(product) {
     if (!checkoutEnabled || !product.available || isCheckingOut) return;
 
     if (cartItems.length && cartHasBinder !== (product.id === STORE_BINDER_PRODUCT_ID)) {
-      setCheckoutError("Please order SeaRealm binders separately from cards and accessories. Binders have a 5-week lead time and their own flat shipping rate.");
+      setCheckoutError("Please order SeaRealm binders separately from cards and accessories. Binders have a 5-week lead time.");
       cartSummaryRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       return;
     }
@@ -626,6 +592,7 @@ export default function Storefront({
     setIsCheckingOut(true);
     const checkoutInput = {
       fulfillmentOptionId: selectedFulfillmentOption.id,
+      displayedShippingCents: shippingCents,
       productionOptionId: selectedProductionOption.id,
       items: cartItems.map(({ product, quantity }) => ({
         productId: product.id,
@@ -774,7 +741,7 @@ export default function Storefront({
             </div>
             <p className="max-w-md text-sm leading-6 text-cyan-100">
               {checkoutEnabled
-                ? "Choose your products and add available items to your order. Prices and availability reflect the current catalog."
+                ? `Standard shipping is ${formatMoney(STORE_STANDARD_SHIPPING_CENTS, currency)} per order, regardless of how many items you add.`
                 : "Preview the Starter Kit, seven expansion decks, three Dive Packs, and Accessories Kit. Current prices are shown below. Ordering opens soon."}
             </p>
           </div>
@@ -1178,17 +1145,8 @@ export default function Storefront({
                   <legend className="text-sm font-black text-white">
                     Shipping or pickup
                   </legend>
-                  {cartFulfillmentOptions.map((option) => {
+                  {fulfillmentOptions.map((option) => {
                     const selected = option.id === selectedFulfillmentOption.id;
-                    const rateTier = resolveStoreShippingRateTier(
-                      option,
-                      Math.max(1, cartShippingWeightOunces),
-                      { productCategories: cartProductCategories, productIds: cartProductIds }
-                    );
-                    const displayedAmountCents =
-                      option.fulfillmentMethod === "pickup"
-                        ? 0
-                        : (rateTier?.amountCents ?? option.amountCents);
                     return (
                       <label
                         key={option.id}
@@ -1216,8 +1174,8 @@ export default function Storefront({
                               {option.displayName}
                             </span>
                             <span className="shrink-0 text-sm font-black text-white">
-                              {displayedAmountCents
-                                ? formatMoney(displayedAmountCents, currency)
+                              {option.amountCents
+                                ? formatMoney(option.amountCents, currency)
                                 : "Free"}
                             </span>
                           </span>
@@ -1230,14 +1188,7 @@ export default function Storefront({
                             </span>
                           ) : option.description ? (
                             <span className="mt-1 block text-xs leading-5 text-cyan-100/85">
-                              {option.description}{" "}
-                              {rateTier?.id === "binder-flat"
-                                ? "Flat rate per binder order."
-                                : rateTier?.id === "large"
-                                ? "Large-parcel rate applies above 1 lb through 8 lb."
-                                : rateTier?.id === "dive-pack-base"
-                                  ? "Dive Pack-only rate applies through 1 lb."
-                                  : "Base rate applies through 1 lb."}
+                              One flat rate for your whole order. {option.description}
                             </span>
                           ) : null}
                         </span>
@@ -1268,8 +1219,8 @@ export default function Storefront({
                         : "Shipping & handling"}
                     </dt>
                     <dd className="font-bold text-white">
-                      {normalizedShippingCents
-                        ? formatMoney(normalizedShippingCents, currency)
+                      {shippingCents
+                        ? formatMoney(shippingCents, currency)
                         : "Free"}
                     </dd>
                   </div>

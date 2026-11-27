@@ -169,34 +169,20 @@ production deadline as an arrival date.
 
 ## Shipping weights, packages, and order limits
 
-The owner approved the launch shipping model on **2026-08-15**. For the
-2026-08-25 live release, the owner accepted the conservative 8-ounce checkout
-input for each Dive Pack. For checkout tiering, each deck or set-specific Dive
-Pack has a `shippingWeightOunces` value of 8 ounces; each Starter Kit and
-accessory SKU has a value of 16 ounces. No cards-per-pack count, collation or
-randomization method, wrapper material, measured Dive Pack weight or dimensions,
-or physical sample observation is asserted here. Multiply quantity by weight
-and sum the order before creating Checkout. These values are separate from
-inventory ATP units.
+Charge **$10 for Standard Shipping & Handling once per mailed order**. This
+includes Dive Packs, mixed card and accessory carts, and separate binder
+orders. Scheduled Elverson pickup is free. Use the shipping service recorded
+on an existing order when fulfilling it.
 
-Reject an online order above **8 items** or **128 ounces (8 lb)**. Select the
-customer-facing rate from the approved server-side composition and conservative
-order weight:
+Checkout accepts up to **8 items**. The weight limit for locally fulfilled
+items is **128 ounces (8 lb)**. Checkout counts 8 ounces per deck or Dive Pack
+and 16 ounces per Starter Kit or accessory SKU toward this limit. The Dive
+Pack value is a conservative estimate. Binders are fulfilled separately.
 
-| Fulfillment option | Dive Pack-only cart through 16 oz | Other cart through 16 oz | More than 16 oz through 128 oz |
-| --- | ---: | ---: | ---: |
-| Standard Shipping & Handling | $5.00 | $10.00 | $20.00 |
-| Priority Shipping & Handling | $10.00 | $15.00 | $35.00 |
-| Scheduled pickup — Elverson, PA | Free | Free | Free |
+### Historical postage estimates
 
-The Dive Pack-only rate applies to one or two packs with no other product in the
-cart. Mixed carts use the ordinary weight tier, while three or more Dive Packs
-exceed 16 ounces and use the large-parcel tier. The owner approved this
-customer-facing discount on 2026-08-25 and accepts that the business may absorb
-the difference from actual postage and packaging cost.
-
-The confirmed ready-to-mail parcels and 19520-to-90001 Pirate Ship quotes that
-support the ordinary weight tiers are:
+The following Pirate Ship quotes were recorded on 2026-08-15 for shipments
+from ZIP code 19520 to 90001.
 
 | Parcel | Conservative weight | Outside dimensions | Economy postage | Priority postage | Economy / Priority incl. $0.75 box |
 | --- | ---: | --- | ---: | ---: | --- |

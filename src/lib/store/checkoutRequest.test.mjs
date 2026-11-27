@@ -22,10 +22,11 @@ test("ambiguous retries reuse the request ID for the same cart and fulfillment",
   assert.deepEqual(retry, first);
 });
 
-test("the preorder rollout rotates a legacy stored request exactly once and keeps subsequent retries stable", () => {
+test("flat shipping rotates a saved tiered-rate request once and keeps subsequent retries stable", () => {
   const legacy = {
     id: firstId,
     fingerprint: JSON.stringify({
+      checkoutSnapshotVersion: "preorders-v1",
       fulfillmentOptionId: input.fulfillmentOptionId,
       items: input.items,
       productionOptionId: input.productionOptionId,
@@ -47,7 +48,7 @@ test("quantity, product, fulfillment, or production changes invalidate the reque
   const variants = [
     { ...input, items: [{ productId: "starter-kit", quantity: 2 }] },
     { ...input, items: [{ productId: "card-binder", quantity: 1 }] },
-    { ...input, fulfillmentOptionId: "priority" },
+    { ...input, fulfillmentOptionId: "pickup-elverson-pa" },
     { ...input, productionOptionId: "expedited-production" },
   ];
 

@@ -216,20 +216,15 @@ test("the default storefront is limited to the thirteen approved products", () =
           deliveryEstimateMinDays: 2,
           deliveryEstimateMaxDays: 7,
         },
-        {
-          id: "priority",
-          amountCents: 1500,
-          deliveryEstimateMinDays: 2,
-          deliveryEstimateMaxDays: 3,
-        },
       ]
     );
   });
 });
 
-test("the catalog exposes server-controlled shipping and scheduled Elverson pickup", () => {
+test("the catalog ignores obsolete shipping prices and exposes free pickup when enabled", () => {
   withStoreEnvironment(
     {
+      STORE_SHIPPING_CENTS: "750",
       STORE_STANDARD_SHIPPING_CENTS: "800",
       STORE_PRIORITY_SHIPPING_CENTS: "1350",
       STORE_DIVE_PACK_ONLY_STANDARD_SHIPPING_CENTS: "450",
@@ -243,74 +238,14 @@ test("the catalog exposes server-controlled shipping and scheduled Elverson pick
 
       assert.equal(configuration.defaultShippingOptionId, "standard");
       assert.deepEqual(
-        configuration.shippingOptions.map((option) => ({
-          id: option.id,
-          displayName: option.displayName,
-          shortName: option.shortName,
-          description: option.description,
-          amountCents: option.amountCents,
-          fulfillmentMethod: option.fulfillmentMethod,
-          pickupLocation: option.pickupLocation,
-          rateTiers: option.rateTiers,
-          deliveryEstimateMinDays: option.deliveryEstimateMinDays,
-          deliveryEstimateMaxDays: option.deliveryEstimateMaxDays,
+        configuration.shippingOptions.map(({ id, amountCents, pickupLocation }) => ({
+          id,
+          amountCents,
+          pickupLocation,
         })),
         [
-          {
-            id: "standard",
-            displayName: "Standard Shipping & Handling",
-            shortName: "Standard",
-            description:
-              "Economy carrier service after production; estimated 2–7 business days in transit.",
-            amountCents: 800,
-            fulfillmentMethod: "shipping",
-            pickupLocation: null,
-            rateTiers: [
-              {
-                id: "dive-pack-base",
-                maxWeightOunces: 16,
-                amountCents: 450,
-              },
-              { id: "base", maxWeightOunces: 16, amountCents: 800 },
-              { id: "large", maxWeightOunces: 128, amountCents: 2100 },
-            ],
-            deliveryEstimateMinDays: 2,
-            deliveryEstimateMaxDays: 7,
-          },
-          {
-            id: "priority",
-            displayName: "Priority Shipping & Handling",
-            shortName: "Priority",
-            description:
-              "USPS Priority Mail after production; estimated 2–3 business days in transit. This does not change production time.",
-            amountCents: 1350,
-            fulfillmentMethod: "shipping",
-            pickupLocation: null,
-            rateTiers: [
-              {
-                id: "dive-pack-base",
-                maxWeightOunces: 16,
-                amountCents: 950,
-              },
-              { id: "base", maxWeightOunces: 16, amountCents: 1350 },
-              { id: "large", maxWeightOunces: 128, amountCents: 3600 },
-            ],
-            deliveryEstimateMinDays: 2,
-            deliveryEstimateMaxDays: 3,
-          },
-          {
-            id: "pickup-elverson-pa",
-            displayName: "Scheduled pickup — Elverson, PA",
-            shortName: "Scheduled pickup",
-            description:
-              "Free scheduled pickup. We will email after your order is built to arrange a pickup time.",
-            amountCents: 0,
-            fulfillmentMethod: "pickup",
-            pickupLocation: "Elverson, PA",
-            rateTiers: [],
-            deliveryEstimateMinDays: null,
-            deliveryEstimateMaxDays: null,
-          },
+          { id: "standard", amountCents: 1000, pickupLocation: null },
+          { id: "pickup-elverson-pa", amountCents: 0, pickupLocation: "Elverson, PA" },
         ]
       );
     }
@@ -501,8 +436,6 @@ test("the public catalog preserves the eight-item cart limit", () => {
       ...infrastructureEnvironment,
       STORE_CHECKOUT_ENABLED: "false",
       STORE_AVAILABLE_PRODUCT_IDS: storeLaunchProductIds.join(","),
-      // Exercise the legacy single-rate fallback independently of the approved defaults.
-      STORE_SHIPPING_CENTS: "750",
       STRIPE_AUTOMATIC_TAX: "false",
     },
     () => {
@@ -555,9 +488,8 @@ test("the public catalog preserves the eight-item cart limit", () => {
       assert.equal(quote.totalQuantity, STORE_MAX_CART_QUANTITY);
       assert.equal(quote.subtotalCents, 22_500);
       assert.equal(quote.shippingWeightOunces, 72);
-      assert.equal(quote.shippingRateTierId, "large");
-      assert.equal(quote.shippingCents, 2000);
-      assert.equal(quote.totalCents, 24_500);
+      assert.equal(quote.shippingCents, 1000);
+      assert.equal(quote.totalCents, 23_500);
 
       assert.throws(
         () =>
@@ -810,27 +742,6 @@ test("live checkout requires catalog, tax, and shipping owner gates", () => {
     {
       ...liveEnvironment,
       STORE_TAX_REGISTRATION_CONFIRMED: "true",
-      STORE_CATALOG_CONFIRMED: "true",
-      STORE_SHIPPING_RATES_CONFIRMED: "true",
-      STORE_PICKUP_TAX_CONFIRMED: "true",
-      STORE_SYNCHRONOUS_PAYMENT_METHODS_CONFIRMED: "true",
-      STRIPE_AUTOMATIC_TAX: "true",
-      STRIPE_GAME_PRODUCT_TAX_CODE: "txcd_99999999",
-      STRIPE_SHIPPING_TAX_CODE: "txcd_92010001",
-      STORE_DIVE_PACK_ONLY_STANDARD_SHIPPING_CENTS: "499",
-    },
-    () => {
-      const configuration = getStoreConfiguration();
-
-      assert.equal(configuration.shippingConfigurationReady, false);
-      assert.equal(configuration.checkoutEnabled, false);
-    }
-  );
-
-  withStoreEnvironment(
-    {
-      ...liveEnvironment,
-      STORE_TAX_REGISTRATION_CONFIRMED: "true",
       STORE_SHIPPING_RATES_CONFIRMED: "true",
       STORE_PICKUP_TAX_CONFIRMED: "true",
       STRIPE_AUTOMATIC_TAX: "true",
@@ -862,27 +773,6 @@ test("live checkout requires catalog, tax, and shipping owner gates", () => {
 
       assert.equal(configuration.automaticTaxEnabled, true);
       assert.equal(configuration.checkoutEnabled, true);
-    }
-  );
-
-  withStoreEnvironment(
-    {
-      ...liveEnvironment,
-      STORE_TAX_REGISTRATION_CONFIRMED: "true",
-      STORE_CATALOG_CONFIRMED: "true",
-      STORE_SHIPPING_RATES_CONFIRMED: "true",
-      STORE_PICKUP_TAX_CONFIRMED: "true",
-      STORE_SYNCHRONOUS_PAYMENT_METHODS_CONFIRMED: "true",
-      STRIPE_AUTOMATIC_TAX: "true",
-      STRIPE_GAME_PRODUCT_TAX_CODE: "txcd_99999999",
-      STRIPE_SHIPPING_TAX_CODE: "txcd_92010001",
-      STORE_LARGE_PRIORITY_SHIPPING_CENTS: "0",
-    },
-    () => {
-      const configuration = getStoreConfiguration();
-
-      assert.equal(configuration.shippingConfigurationReady, false);
-      assert.equal(configuration.checkoutEnabled, false);
     }
   );
 
@@ -958,9 +848,8 @@ test("quoteCart resolves prices from the server catalog and totals shipping", ()
   assert.equal(quote.items[0].category, "expansion-decks");
   assert.equal(quote.subtotalCents, 6600);
   assert.equal(quote.shippingWeightOunces, 24);
-  assert.equal(quote.shippingRateTierId, "large");
-  assert.equal(quote.shippingCents, 2000);
-  assert.equal(quote.totalCents, 8600);
+  assert.equal(quote.shippingCents, 1000);
+  assert.equal(quote.totalCents, 7600);
 });
 
 test("quoteCart supports kits and accessories without deck ids", () => {
@@ -982,28 +871,12 @@ test("quoteCart supports kits and accessories without deck ids", () => {
 });
 
 test("quoteCart snapshots the selected fulfillment option and its server price", () => {
-  const priorityQuote = quoteCart(
-    [{ productId: "starter-kit", quantity: 1 }],
-    products,
-    {
-      fulfillmentOption: {
-        id: "priority",
-        displayName: "Priority Shipping & Handling",
-        description:
-          "USPS Priority Mail after production; estimated 2–3 business days in transit.",
-        fulfillmentMethod: "shipping",
-        pickupLocation: null,
-        amountCents: 1500,
-      },
-    }
+  assert.throws(
+    () => quoteCart([{ productId: "starter-kit", quantity: 1 }], products, {
+      fulfillmentOption: { id: "priority" },
+    }),
+    { code: "invalid_shipping_option" }
   );
-
-  assert.equal(priorityQuote.fulfillmentOptionId, "priority");
-  assert.equal(priorityQuote.fulfillmentMethod, "shipping");
-  assert.equal(priorityQuote.shippingWeightOunces, 16);
-  assert.equal(priorityQuote.shippingRateTierId, "base");
-  assert.equal(priorityQuote.shippingCents, 1500);
-  assert.equal(priorityQuote.totalCents, 5900);
 
   const pickupQuote = quoteCart(
     [{ productId: "starter-kit", quantity: 1 }],
@@ -1028,7 +901,6 @@ test("quoteCart snapshots the selected fulfillment option and its server price",
   );
   assert.match(pickupQuote.fulfillmentOption.description, /arrange a pickup time/i);
   assert.equal(pickupQuote.pickupLocation, "Elverson, PA");
-  assert.equal(pickupQuote.shippingRateTierId, "pickup");
   assert.equal(pickupQuote.shippingCents, 0);
   assert.equal(pickupQuote.totalCents, 4400);
 
@@ -1050,23 +922,20 @@ test("quoteCart snapshots the selected fulfillment option and its server price",
 test("quoteCart snapshots an independent fixed per-order production option", () => {
   const standardQuote = quoteCart(
     [{ productId: "starter-kit", quantity: 2 }],
-    products,
-    { shippingCents: 1000 }
+    products
   );
   assert.equal(standardQuote.productionOptionId, "standard-production");
   assert.equal(standardQuote.productionOptionName, "Standard production");
   assert.equal(standardQuote.productionMaxBusinessDays, 5);
   assert.equal(standardQuote.productionCents, 0);
   assert.equal(standardQuote.subtotalCents, 8800);
-  assert.equal(standardQuote.shippingRateTierId, "large");
-  assert.equal(standardQuote.shippingCents, 2000);
-  assert.equal(standardQuote.totalCents, 10_800);
+  assert.equal(standardQuote.shippingCents, 1000);
+  assert.equal(standardQuote.totalCents, 9800);
 
   const expeditedQuote = quoteCart(
     [{ productId: "starter-kit", quantity: 2 }],
     products,
     {
-      shippingCents: 1000,
       productionOption: {
         id: "expedited-production",
         displayName: "Expedited production",
@@ -1079,8 +948,8 @@ test("quoteCart snapshots an independent fixed per-order production option", () 
   assert.equal(expeditedQuote.productionMaxBusinessDays, 1);
   assert.equal(expeditedQuote.productionCents, 1000);
   assert.equal(expeditedQuote.subtotalCents, 8800);
-  assert.equal(expeditedQuote.shippingCents, 2000);
-  assert.equal(expeditedQuote.totalCents, 11_800);
+  assert.equal(expeditedQuote.shippingCents, 1000);
+  assert.equal(expeditedQuote.totalCents, 10_800);
 
   assert.throws(
     () =>
@@ -1140,79 +1009,38 @@ test("quoteCart enforces per-product and whole-cart quantity limits", () => {
   );
 });
 
-test("quoteCart applies the confirmed weight tiers and rejects parcels over eight pounds", () => {
-  const baseStandard = quoteCart(
-    [{ productId: "coral-garden", quantity: 2 }],
-    products
-  );
-  assert.equal(baseStandard.shippingWeightOunces, 16);
-  assert.equal(baseStandard.shippingRateTierId, "base");
-  assert.equal(baseStandard.shippingCents, 1000);
-
-  const divePackStandard = quoteCart(
-    [{ productId: "oceanic-dive-pack", quantity: 2 }],
-    products
-  );
-  assert.equal(divePackStandard.shippingWeightOunces, 16);
-  assert.equal(divePackStandard.shippingRateTierId, "dive-pack-base");
-  assert.equal(divePackStandard.shippingCents, 500);
-
-  const divePackPriority = quoteCart(
-    [{ productId: "oceanic-dive-pack", quantity: 1 }],
-    products,
-    { fulfillmentOption: { id: "priority" } }
-  );
-  assert.equal(divePackPriority.shippingWeightOunces, 8);
-  assert.equal(divePackPriority.shippingRateTierId, "dive-pack-base");
-  assert.equal(divePackPriority.shippingCents, 1000);
-
-  const mixedBaseCart = quoteCart(
-    [
-      { productId: "oceanic-dive-pack", quantity: 1 },
-      { productId: "coral-garden", quantity: 1 },
-    ],
-    products
-  );
-  assert.equal(mixedBaseCart.shippingWeightOunces, 16);
-  assert.equal(mixedBaseCart.shippingRateTierId, "base");
-  assert.equal(mixedBaseCart.shippingCents, 1000);
-
-  const heavierDivePackCart = quoteCart(
-    [{ productId: "oceanic-dive-pack", quantity: 3 }],
-    products
-  );
-  assert.equal(heavierDivePackCart.shippingWeightOunces, 24);
-  assert.equal(heavierDivePackCart.shippingRateTierId, "large");
-  assert.equal(heavierDivePackCart.shippingCents, 2000);
-
-  const largePriority = quoteCart(
-    [
-      { productId: "coral-garden", quantity: 1 },
-      { productId: "starter-kit", quantity: 1 },
-    ],
-    products,
-    {
-      fulfillmentOption: {
-        id: "priority",
-        fulfillmentMethod: "shipping",
-        rateTiers: [
-          { id: "base", amountCents: 1500 },
-          { id: "large", amountCents: 3500 },
+test("one Starter Kit and two different Dive Packs share one $10 shipping charge", () => {
+  withStoreEnvironment(
+    { STORE_AVAILABLE_PRODUCT_IDS: "starter-kit,reef-dive-pack,deep-dive-pack" },
+    () => {
+      const configuration = getStoreConfiguration();
+      const quote = quoteCart(
+        [
+          { productId: "starter-kit", quantity: 1 },
+          { productId: "deep-dive-pack", quantity: 1 },
+          { productId: "reef-dive-pack", quantity: 1 },
         ],
-      },
+        configuration.products,
+        { fulfillmentOption: configuration.shippingOptions[0] }
+      );
+      assert.equal(quote.shippingWeightOunces, 32);
+      assert.equal(quote.subtotalCents, 7000);
+      assert.equal(quote.shippingCents, 1000);
+      assert.equal(quote.totalCents, 8000);
     }
   );
-  assert.equal(largePriority.shippingWeightOunces, 24);
-  assert.equal(largePriority.shippingRateTierId, "large");
-  assert.equal(largePriority.shippingCents, 3500);
+});
 
-  const maximumParcel = quoteCart(
-    [{ productId: "accessory-set", quantity: 8 }],
-    products
-  );
-  assert.equal(maximumParcel.shippingWeightOunces, 128);
-  assert.equal(maximumParcel.shippingRateTierId, "large");
-  assert.equal(maximumParcel.shippingCents, 2000);
+test("the $10 order rate covers single packs through the eight-pound limit", () => {
+  for (const [productId, quantity] of [
+    ["oceanic-dive-pack", 1],
+    ["oceanic-dive-pack", 2],
+    ["oceanic-dive-pack", 3],
+    ["accessory-set", 8],
+  ]) {
+    const quote = quoteCart([{ productId, quantity }], products);
+    assert.equal(quote.shippingCents, 1000);
+  }
 
   const overweightProduct = {
     ...products[0],

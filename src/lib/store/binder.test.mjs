@@ -12,18 +12,17 @@ const products = storeProductDefinitions.map((product) => ({
 }));
 const items = [{ productId: "card-binder", quantity: 1 }];
 const pickup = storeShippingOptionDefinitions.find((option) => option.fulfillmentMethod === "pickup");
-const priority = storeShippingOptionDefinitions.find((option) => option.id === "priority");
 const expedited = storeProductionOptionDefinitions.find((option) => option.expedited);
 
-test("binder orders cost $40 each plus one $9.99 shipping charge, or free pickup", () => {
+test("binder orders cost $40 each plus one $10 shipping charge, or free pickup", () => {
   assert.ok(storeLaunchProductIds.includes(binder.id));
   assert.equal(binder.inventoryTracked, false);
   for (const quantity of [1, 2, 8]) {
     for (const fulfillmentOption of [null, pickup]) {
       const quote = quoteCart([{ productId: binder.id, quantity }], products, { fulfillmentOption });
       assert.equal(quote.subtotalCents, 4000 * quantity);
-      assert.equal(quote.shippingCents, fulfillmentOption ? 0 : 999);
-      assert.equal(quote.totalCents, 4000 * quantity + (fulfillmentOption ? 0 : 999));
+      assert.equal(quote.shippingCents, fulfillmentOption ? 0 : 1000);
+      assert.equal(quote.totalCents, 4000 * quantity + (fulfillmentOption ? 0 : 1000));
       assert.equal(quote.productionCents, 0);
       assert.equal(quote.productionOption.leadTimeWeeks, 5);
       assert.equal(quote.productionMaxBusinessDays, 25);
@@ -33,12 +32,12 @@ test("binder orders cost $40 each plus one $9.99 shipping charge, or free pickup
 });
 
 test("binder fulfillment restrictions are enforced against direct checkout requests", () => {
-  assert.throws(() => quoteCart(items, products, { fulfillmentOption: priority }), { code: "binder_expedited_shipping_unavailable" });
+  assert.throws(() => quoteCart(items, products, { fulfillmentOption: { id: "priority" } }), { code: "invalid_shipping_option" });
   assert.throws(() => quoteCart(items, products, { productionOption: expedited }), { code: "binder_expedited_production_unavailable" });
   for (const productId of ["starter-kit", "deep-dive-pack", "accessory-set"]) {
     assert.throws(() => quoteCart([...items, { productId, quantity: 1 }], products), { code: "binder_separate_order_required" });
   }
-  const ordinary = quoteCart([{ productId: "deep-dive-pack", quantity: 1 }], products, { fulfillmentOption: priority, productionOption: expedited });
+  const ordinary = quoteCart([{ productId: "deep-dive-pack", quantity: 1 }], products, { productionOption: expedited });
   assert.equal(ordinary.productionMaxBusinessDays, 1);
   assert.equal(ordinary.productionCents, 1000);
   assert.equal(ordinary.shippingCents, 1000);
@@ -68,9 +67,9 @@ test("Stripe receives binder totals, five-week timing, and no shorter delivery e
       assert.equal(form.get("metadata[production_max_business_days]"), "25");
       assert.equal(form.get("metadata[production_lead_time_weeks]"), "5");
       assert.match(form.get("custom_text[submit][message]"), /5-week lead time/);
-      assert.match(form.get("custom_text[submit][message]"), index ? /pickup is free/ : /\$9\.99 per order/);
+      assert.match(form.get("custom_text[submit][message]"), index ? /pickup is free/ : /carrier transit time is additional/i);
       assert.equal([...form.keys()].some((key) => key.includes("delivery_estimate")), false);
-      assert.equal(form.get("shipping_options[0][shipping_rate_data][fixed_amount][amount]"), index ? null : "999");
+      assert.equal(form.get("shipping_options[0][shipping_rate_data][fixed_amount][amount]"), index ? null : "1000");
     }
   } finally {
     globalThis.fetch = originalFetch;
