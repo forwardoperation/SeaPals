@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { retrieveStripeCheckoutSession } from "@/lib/store/stripe.mjs";
+import { formatMoney } from "@/lib/store/cart.mjs";
+import { paidSessionShippingChargeRows } from "@/lib/store/shippingChargeRows.mjs";
 import { stripeReceiptUrl } from "@/lib/store/receiptUrl.mjs";
 import ClearCart from "./ClearCart";
 import { getStorePreorderConfirmation } from "@/data/store/preorders";
@@ -134,6 +136,7 @@ export default async function StoreSuccessPage({ searchParams }) {
   const paymentState = getPaymentState(session);
   const receiptUrl = stripeReceiptUrl(session);
   const fulfillment = getFulfillmentDetails(session);
+  const shippingCharges = paidSessionShippingChargeRows(session);
   const production = getProductionDetails(session);
   let preorderPaymentRecord = null;
   try {
@@ -254,6 +257,12 @@ export default async function StoreSuccessPage({ searchParams }) {
                   </dd>
                 </div>
               ) : null}
+              {shippingCharges.map(([label, cents]) => (
+                <div key={label} className="flex items-center justify-between gap-6 px-5 py-4">
+                  <dt className="text-sm font-bold text-cyan-100/70">{label}</dt>
+                  <dd className="font-black text-white">{formatMoney(cents, session.currency)}</dd>
+                </div>
+              ))}
               {receiptUrl ? (
                 <div className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
                   <dt className="text-sm font-bold text-cyan-100/70">

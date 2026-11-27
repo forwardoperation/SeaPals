@@ -202,6 +202,30 @@ test("a paid and complete Session commits inventory idempotently and preserves r
   assert.equal(processCall.body.p_receipt_number, "TEST-1");
 });
 
+test("paid Priority checkout recovery records the upgrade as shipping and keeps stock totals intact", async () => {
+  const store = createStoreFetch();
+  const session = checkoutSession({ status: "complete", paymentStatus: "paid" });
+  Object.assign(session.metadata, {
+    fulfillment_option_id: "priority-upgrade",
+    fulfillment_option_name: "Priority Shipping & Handling",
+    shipping_upgrade_cents: "1000",
+  });
+  // Stripe's product subtotal includes the separate Priority line.
+  session.amount_subtotal = 3200;
+  session.amount_total = 4300;
+  const summary = await reconcileOverdueInventoryReservations(options({
+    fetchImpl: store.fetchImpl,
+    retrieveSession: async () => session,
+  }));
+
+  assert.equal(summary.committed, 1);
+  const { body } = store.calls.find(({ name }) => name === "process_store_payment_event");
+  assert.equal(body.p_subtotal_cents, 2200);
+  assert.equal(body.p_shipping_cents, 2000);
+  assert.equal(body.p_tax_cents, 100);
+  assert.equal(body.p_total_cents, 4300);
+});
+
 test("an open Session is explicitly expired and retrieved again before release", async () => {
   const store = createStoreFetch();
   const retrievedStatuses = ["open", "expired"];

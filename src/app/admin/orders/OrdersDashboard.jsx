@@ -20,6 +20,7 @@ import {
   paQuarterPeriod,
   reconcilePaSalesTaxPeriod,
 } from "@/lib/store/paSalesTaxReturn.mjs";
+import { shippingChargeRows } from "@/lib/store/shippingChargeRows.mjs";
 
 const TOKEN_STORAGE_KEY = "seapals-store-admin-token";
 
@@ -565,7 +566,11 @@ function Totals({ order }) {
   const rows = [
     ["Subtotal", order.subtotal_cents],
     [productionName(order), order.production_cents],
-    [isPickup(order) ? "Local pickup" : "Shipping & handling", order.shipping_cents],
+    ...shippingChargeRows(
+      order.fulfillment_option_id,
+      order.shipping_cents,
+      isPickup(order) ? "Local pickup" : "Shipping & handling"
+    ),
     ["Tax", order.tax_cents],
   ];
 

@@ -439,10 +439,14 @@ requests from both storefront versions during rollout.
 
 Checkout charges **$10 once per mailed order** for Standard Shipping & Handling.
 The same charge applies to single items, mixed carts, Dive Packs and separate
-binder orders. Scheduled pickup in Elverson is free. The server defines these
-amounts in `src/data/store/shipping.js`. Keep `STORE_ALLOWED_COUNTRIES=US`
-for domestic delivery. Economy carrier transit is estimated at 2–7 business
-days after production.
+binder orders. Card and accessory orders, including preorders, can add USPS
+Priority Mail for **$10 per order, for $20 total shipping**. The cart and
+Stripe Checkout show the upgrade separately. Economy transit is estimated at
+2–7 business days after dispatch, and Priority at 2–3. Production speed is
+selected separately. Binders offer Standard shipping or free local pickup.
+Scheduled pickup in Elverson is free for all orders. The server defines the
+rates in `src/data/store/shipping.js`. Keep `STORE_ALLOWED_COUNTRIES=US`
+for domestic delivery.
 
 Checkout accepts up to eight items per order. The catalog retains conservative
 weights of 8 oz per deck or Dive Pack and 16 oz per Starter Kit or accessory
@@ -542,14 +546,16 @@ deliberate production-ledger test unit remains consumed unless restored through
 a documented, reviewed capacity adjustment.
 
 1. Run the SQL and add Stripe/Supabase test credentials.
-2. Allowlist only test-ready products and confirm the $10 Standard rate.
+2. Allowlist only test-ready products and confirm the $10 Standard rate and
+   $10 optional Priority upgrade.
 3. Run `npm.cmd run store:check`, `npm.cmd run store:check:launch`, and
    `npm.cmd run store:check:online`.
 4. Set `STORE_CHECKOUT_ENABLED=true` locally.
 5. Complete a successful Stripe test Checkout and verify the signed webhook
    creates a paid order in `/admin/orders`.
-6. Test Standard and expedited production with $10 Standard shipping and free
-   scheduled pickup. For pickup, verify the configured manual tax is exactly 6%,
+6. Test Standard and expedited production with $10 Standard shipping, the
+   optional $10 Priority upgrade, and free scheduled pickup. For pickup,
+   verify the configured manual tax is exactly 6%,
    no shipping address or appointment slot is requested, and the confirmation
    says the owner will email to arrange a time.
 7. Verify one paid event creates exactly one purchase alert at the configured
@@ -743,8 +749,10 @@ copy with the store's private launch records.
   2026-08-25. Do not publish a Dive Pack card count, collation, or randomization
   method until separately approved.
 - Verify that Standard shipping costs $10 once for each permitted mailed cart,
-  including a Starter Kit with two Dive Packs and a binder order. Check free
-  pickup and the 8-item and 128-ounce order limits.
+  including a Starter Kit with two Dive Packs and a binder order. Select
+  Priority for the kit and packs and verify a separate $10 upgrade and $20
+  total shipping. Check free pickup, the binder’s Standard-only mailing option,
+  and the 8-item and 128-ounce order limits.
 - Test the standard five-business-day and expedited one-business-day production
   paths, confirm the $10 fee is once per order, and verify the hard 10-order
   rush limit, Eastern due-date allocation, and terminal-unpaid slot release.

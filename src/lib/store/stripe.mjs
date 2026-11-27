@@ -3,6 +3,10 @@ import {
   storeProductionOptionDefinitions,
 } from "../../data/store/production.js";
 import {
+  STORE_PRIORITY_UPGRADE_CENTS,
+  STORE_STANDARD_SHIPPING_CENTS,
+} from "../../data/store/shipping.js";
+import {
   cartContainsStoreBinder,
   STORE_BINDER_PRODUCT_ID,
   storeBinderProductionOption,
@@ -311,14 +315,19 @@ function appendProductionLineItem(
 function appendShippingOption(
   form,
   shippingOption,
+  nextLineIndex,
   currency,
   { automaticTaxEnabled, shippingTaxCode }
 ) {
   if (shippingOption.fulfillmentMethod !== "shipping") return;
 
+  const priority = shippingOption.id === "priority-upgrade";
+  if (priority && shippingOption.amountCents !== STORE_STANDARD_SHIPPING_CENTS + STORE_PRIORITY_UPGRADE_CENTS) {
+    throw new StripeApiError("The quoted Priority shipping total is invalid.");
+  }
   const prefix = "shipping_options[0][shipping_rate_data]";
   form.set(`${prefix}[type]`, "fixed_amount");
-  form.set(`${prefix}[display_name]`, shippingOption.displayName);
+  form.set(`${prefix}[display_name]`, priority ? "Standard shipping & handling" : shippingOption.displayName);
   form.set(
     `${prefix}[metadata][fulfillment_option_id]`,
     shippingOption.id
@@ -326,7 +335,7 @@ function appendShippingOption(
   form.set(`${prefix}[metadata][fulfillment_method]`, "shipping");
   form.set(
     `${prefix}[fixed_amount][amount]`,
-    String(shippingOption.amountCents)
+    String(priority ? STORE_STANDARD_SHIPPING_CENTS : shippingOption.amountCents)
   );
   form.set(`${prefix}[fixed_amount][currency]`, currency);
   if (automaticTaxEnabled) {
@@ -337,6 +346,20 @@ function appendShippingOption(
     }
     form.set(`${prefix}[tax_behavior]`, "exclusive");
     form.set(`${prefix}[tax_code]`, shippingTaxCode);
+  }
+
+  if (priority) {
+    const line = `line_items[${nextLineIndex}]`;
+    form.set(`${line}[quantity]`, "1");
+    form.set(`${line}[price_data][currency]`, currency);
+    form.set(`${line}[price_data][unit_amount]`, String(STORE_PRIORITY_UPGRADE_CENTS));
+    form.set(`${line}[price_data][product_data][name]`, "Priority shipping upgrade");
+    if (automaticTaxEnabled) {
+      form.set(`${line}[price_data][tax_behavior]`, "exclusive");
+      form.set(`${line}[price_data][product_data][tax_code]`, shippingTaxCode);
+    }
+    form.set("metadata[shipping_upgrade_cents]", String(STORE_PRIORITY_UPGRADE_CENTS));
+    form.set("payment_intent_data[metadata][shipping_upgrade_cents]", String(STORE_PRIORITY_UPGRADE_CENTS));
   }
 }
 
@@ -605,7 +628,8 @@ export async function createStripeCheckoutSession({
       );
     });
   }
-  appendShippingOption(form, fulfillmentOption, currency, configuration);
+  const nextLineIndex = quote.items.length + (productionOption.expedited ? 1 : 0);
+  appendShippingOption(form, fulfillmentOption, nextLineIndex, currency, configuration);
   if (!containsPreorders && !containsBinder) {
     appendShippingEstimate(form, fulfillmentOption, productionOption);
   }

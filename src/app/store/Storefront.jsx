@@ -7,6 +7,7 @@ import StoreHero from "./StoreHero";
 import { getStoreProductPath } from "@/lib/store/productDetails.mjs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  STORE_PRIORITY_UPGRADE_CENTS,
   STORE_STANDARD_SHIPPING_CENTS,
   storeShippingOptionDefinitions,
 } from "@/data/store/shipping.js";
@@ -21,6 +22,7 @@ import {
   STORE_MAX_PER_PRODUCT_QUANTITY,
 } from "@/lib/store/cart.mjs";
 import { getOrCreateCheckoutRequest } from "@/lib/store/checkoutRequest.mjs";
+import { shippingChargeRows } from "@/lib/store/shippingChargeRows.mjs";
 import {
   parseCheckoutRequestStorage,
   serializeCheckoutRequestStorage,
@@ -365,26 +367,6 @@ export default function Storefront({
 
   useEffect(() => {
     if (
-      fulfillmentOptions.some(
-        (option) => option.id === selectedFulfillmentOptionId
-      )
-    ) {
-      return;
-    }
-
-    setSelectedFulfillmentOptionId(
-      fulfillmentOptions.find(
-        (option) => option.id === defaultShippingOptionId
-      )?.id ?? fulfillmentOptions[0].id
-    );
-  }, [
-    defaultShippingOptionId,
-    fulfillmentOptions,
-    selectedFulfillmentOptionId,
-  ]);
-
-  useEffect(() => {
-    if (
       productionChoices.some(
         (option) => option.id === selectedProductionOptionId
       )
@@ -428,6 +410,18 @@ export default function Storefront({
   );
   const cartHasPreorders = cartItems.some(({ product }) => product.preorder);
   const cartHasBinder = cartContainsStoreBinder(cartItems);
+  const eligibleFulfillmentOptions = cartHasBinder
+    ? fulfillmentOptions.filter((option) => option.id !== "priority-upgrade")
+    : fulfillmentOptions;
+  const selectedFulfillmentOption =
+    eligibleFulfillmentOptions.find((option) => option.id === selectedFulfillmentOptionId) ??
+    eligibleFulfillmentOptions.find((option) => option.id === defaultShippingOptionId) ??
+    eligibleFulfillmentOptions[0];
+  useEffect(() => {
+    if (selectedFulfillmentOptionId !== selectedFulfillmentOption.id) {
+      setSelectedFulfillmentOptionId(selectedFulfillmentOption.id);
+    }
+  }, [selectedFulfillmentOptionId, selectedFulfillmentOption.id]);
   const cartProductionChoices = cartHasBinder
     ? [storeBinderProductionOption]
     : productionChoices;
@@ -479,11 +473,14 @@ export default function Storefront({
       total + Number(product.priceCents ?? 0) * quantity,
     0
   );
-  const selectedFulfillmentOption =
-    fulfillmentOptions.find(
-      (option) => option.id === selectedFulfillmentOptionId
-    ) ?? fulfillmentOptions[0];
   const shippingCents = selectedFulfillmentOption.amountCents;
+  const shippingRows = shippingChargeRows(
+    selectedFulfillmentOption.id,
+    shippingCents,
+    selectedFulfillmentOption.fulfillmentMethod === "pickup"
+      ? selectedFulfillmentOption.displayName
+      : "Standard shipping & handling"
+  );
   const selectedProductionOption = cartHasPreorders
     ? productionChoices.find((option) => option.id === "standard-production") ??
       productionChoices.find((option) => !option.expedited) ?? productionChoices[0]
@@ -741,7 +738,7 @@ export default function Storefront({
             </div>
             <p className="max-w-md text-sm leading-6 text-cyan-100">
               {checkoutEnabled
-                ? `Standard shipping is ${formatMoney(STORE_STANDARD_SHIPPING_CENTS, currency)} per order, regardless of how many items you add.`
+                ? `Standard shipping is ${formatMoney(STORE_STANDARD_SHIPPING_CENTS, currency)} per order. Cards and accessories can ship by Priority Mail for an additional ${formatMoney(STORE_PRIORITY_UPGRADE_CENTS, currency)}.`
                 : "Preview the Starter Kit, seven expansion decks, three Dive Packs, and Accessories Kit. Current prices are shown below. Ordering opens soon."}
             </p>
           </div>
@@ -1145,7 +1142,7 @@ export default function Storefront({
                   <legend className="text-sm font-black text-white">
                     Shipping or pickup
                   </legend>
-                  {fulfillmentOptions.map((option) => {
+                  {eligibleFulfillmentOptions.map((option) => {
                     const selected = option.id === selectedFulfillmentOption.id;
                     return (
                       <label
@@ -1188,7 +1185,10 @@ export default function Storefront({
                             </span>
                           ) : option.description ? (
                             <span className="mt-1 block text-xs leading-5 text-cyan-100/85">
-                              One flat rate for your whole order. {option.description}
+                              {option.id === "priority-upgrade"
+                                ? `Includes a ${formatMoney(STORE_PRIORITY_UPGRADE_CENTS, currency)} Priority upgrade. `
+                                : "One flat rate for your whole order. "}
+                              {option.description}
                             </span>
                           ) : null}
                         </span>
@@ -1212,18 +1212,14 @@ export default function Storefront({
                         : "Included"}
                     </dd>
                   </div>
-                  <div className="flex justify-between gap-4 text-cyan-100">
-                    <dt>
-                      {selectedFulfillmentOption.fulfillmentMethod === "pickup"
-                        ? selectedFulfillmentOption.displayName
-                        : "Shipping & handling"}
-                    </dt>
-                    <dd className="font-bold text-white">
-                      {shippingCents
-                        ? formatMoney(shippingCents, currency)
-                        : "Free"}
-                    </dd>
-                  </div>
+                  {shippingRows.map(([label, amountCents]) => (
+                    <div key={label} className="flex justify-between gap-4 text-cyan-100">
+                      <dt>{label}</dt>
+                      <dd className="font-bold text-white">
+                        {amountCents ? formatMoney(amountCents, currency) : "Free"}
+                      </dd>
+                    </div>
+                  ))}
                   <div className="flex justify-between gap-4 border-t border-white/20 pt-3 text-base">
                     <dt className="font-black text-white">
                       {automaticTaxEnabled ? "Estimated total" : "Total"}

@@ -7,7 +7,7 @@ import {
   storeShippingOptionDefinitions,
 } from "./shipping.js";
 
-test("the store offers one $10 mailed service and free local pickup", () => {
+test("Standard shipping is $10, Priority adds $10, and scheduled pickup is free", () => {
   assert.equal(defaultStoreShippingOptionId, "standard");
   assert.equal(STORE_MAX_SHIPPING_WEIGHT_OUNCES, 128);
   assert.deepEqual(
@@ -18,6 +18,7 @@ test("the store offers one $10 mailed service and free local pickup", () => {
     })),
     [
       { id: "standard", fulfillmentMethod: "shipping", amountCents: 1000 },
+      { id: "priority-upgrade", fulfillmentMethod: "shipping", amountCents: 2000 },
       { id: "pickup-elverson-pa", fulfillmentMethod: "pickup", amountCents: 0 },
     ]
   );

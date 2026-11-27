@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { quoteCart } from "./cart.mjs";
 import {
   assertStripeCheckoutConfiguration,
   computeStripeWebhookSignature,
@@ -460,6 +461,75 @@ test("checkout charges expedited production once and copies its signed snapshot"
     if (originalSecret === undefined) delete process.env.STRIPE_SECRET_KEY;
     else process.env.STRIPE_SECRET_KEY = originalSecret;
   }
+});
+
+test("Priority and rush each appear once alongside the base shipping charge", async (t) => {
+  const quote = quoteCart(
+    [{ productId: "reef-dive-pack", quantity: 2 }],
+    [{
+      id: "reef-dive-pack", name: "Reef Dive Pack", sku: "SP-PACK-REEF",
+      category: "dive-packs", available: true, priceCents: 1000,
+      taxCode: "txcd_99999999", shippingWeightOunces: 8,
+    }],
+    { fulfillmentOption: { id: "priority-upgrade" }, productionOption: { id: "expedited-production" } }
+  );
+  const originalSecret = process.env.STRIPE_SECRET_KEY;
+  process.env.STRIPE_SECRET_KEY = "sk_test_storefront";
+  t.after(() => {
+    if (originalSecret === undefined) delete process.env.STRIPE_SECRET_KEY;
+    else process.env.STRIPE_SECRET_KEY = originalSecret;
+  });
+  let form;
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    form = new URLSearchParams(options.body);
+    return Response.json({ id: "cs_test_priority", url: "https://checkout.stripe.com/test" });
+  });
+  const shippingTaxCode = "txcd_92010001";
+  await createStripeCheckoutSession({
+    order: {
+      id: "00000000-0000-4000-8000-000000000022",
+      orderNumber: "SP-PRIORITY-TEST",
+      inventoryReservationExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    },
+    quote,
+    configuration: {
+      currency: "usd", allowedCountries: ["US"], automaticTaxEnabled: true,
+      shippingTaxCode, productionTaxCode: "txcd_92010004",
+      paymentMethodConfiguration: "pmc_test_synchronous",
+    },
+    returnOrigin: "https://seapals.example",
+  });
+
+  const lines = [...form.keys()]
+    .filter((key) => /^line_items\[\d+\]\[quantity\]$/.test(key))
+    .map((key) => {
+      const price = key.replace("[quantity]", "[price_data]");
+      return {
+        name: form.get(`${price}[product_data][name]`),
+        quantity: Number(form.get(key)),
+        unitCents: Number(form.get(`${price}[unit_amount]`)),
+        taxCode: form.get(`${price}[product_data][tax_code]`),
+      };
+    });
+  assert.deepEqual(lines, [
+    { name: "SeaPals — Reef Dive Pack", quantity: 2, unitCents: 1000, taxCode: "txcd_99999999" },
+    { name: "Expedited production", quantity: 1, unitCents: 1000, taxCode: "txcd_92010004" },
+    { name: "Priority shipping upgrade", quantity: 1, unitCents: 1000, taxCode: shippingTaxCode },
+  ]);
+  const baseRate = "shipping_options[0][shipping_rate_data]";
+  assert.equal(form.get(`${baseRate}[display_name]`), "Standard shipping & handling");
+  assert.equal(form.get(`${baseRate}[tax_code]`), shippingTaxCode);
+  assert.equal(form.get(`${baseRate}[metadata][fulfillment_option_id]`), "priority-upgrade");
+  const baseCents = Number(form.get(`${baseRate}[fixed_amount][amount]`));
+  assert.equal(baseCents, 1000);
+  for (const metadata of ["metadata", "payment_intent_data[metadata]"]) {
+    assert.equal(form.get(`${metadata}[fulfillment_option_id]`), "priority-upgrade");
+    assert.equal(form.get(`${metadata}[shipping_upgrade_cents]`), "1000");
+    assert.equal(form.get(`${metadata}[production_cents]`), "1000");
+  }
+  const lineTotal = lines.reduce((sum, line) => sum + line.quantity * line.unitCents, 0);
+  assert.equal(quote.totalCents, 5000);
+  assert.equal(lineTotal + baseCents, quote.totalCents);
 });
 
 test("checkout sends an eight-item cart with one $10 Standard shipping rate", async () => {

@@ -260,7 +260,7 @@ if (stripeKey.includes("_live_")) {
   addCheck(
     "Owner-confirmed shipping rates",
     trueValue("STORE_SHIPPING_RATES_CONFIRMED"),
-    "Confirm the flat $10 Standard shipping charge per order before live checkout."
+    "Confirm the $10 Standard shipping charge and optional $10 Priority upgrade before live checkout."
   );
   addCheck(
     "Owner-confirmed launch catalog",
@@ -370,11 +370,11 @@ const pickupOption = storeShippingOptionDefinitions.find(
 );
 addCheck(
   "Shipping options",
-  shippingOptions.length === 1 &&
-    shippingOptions[0].id === "standard" &&
-    shippingOptions[0].amountCents === 1000 &&
+  shippingOptions.length === 2 &&
+    shippingOptions.find((option) => option.id === "standard")?.amountCents === 1000 &&
+    shippingOptions.find((option) => option.id === "priority-upgrade")?.amountCents === 2000 &&
     pickupOption?.amountCents === 0,
-  "Standard shipping is $10 per mailed order. Scheduled Elverson pickup is free when enabled."
+  "Standard shipping is $10 per mailed order. The optional Priority upgrade adds $10 ($20 total) for card and accessory orders. Scheduled Elverson pickup is free when enabled."
 );
 const invalidShippingWeightProducts = availableProducts.filter((productId) => {
   if (productId === "card-binder") return false; // The binder ships separately from the local catalog.

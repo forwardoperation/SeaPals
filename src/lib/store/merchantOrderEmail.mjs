@@ -6,6 +6,7 @@ import {
   getStoreOrderPreorderFulfillmentLabel,
   orderContainsStorePreorders,
 } from "../../data/store/preorders.js";
+import { shippingChargeRows } from "./shippingChargeRows.mjs";
 
 const DEFAULT_MERCHANT_EMAIL = PUBLIC_SUPPORT_EMAIL;
 const DEFAULT_SITE_ORIGIN = CANONICAL_SITE_ORIGIN;
@@ -218,13 +219,15 @@ export function buildMerchantPurchaseEmail(order, environment = {}) {
         order.currency
       )} each — ${formatMoney(item.lineTotalCents, order.currency)}`
   );
+  const shippingRows = shippingChargeRows(
+    order.fulfillment_option_id,
+    order.shipping_cents,
+    pickup ? "Scheduled pickup" : "Shipping & handling"
+  );
   const totals = [
     `Products: ${formatMoney(order.subtotal_cents, order.currency)}`,
     `Production: ${formatMoney(order.production_cents, order.currency)}`,
-    `${pickup ? "Scheduled pickup" : "Shipping & handling"}: ${formatMoney(
-      order.shipping_cents,
-      order.currency
-    )}`,
+    ...shippingRows.map(([label, cents]) => `${label}: ${formatMoney(cents, order.currency)}`),
     `Tax: ${formatMoney(order.tax_cents, order.currency)}`,
     `Total paid: ${formatMoney(order.total_cents, order.currency)}`,
   ];

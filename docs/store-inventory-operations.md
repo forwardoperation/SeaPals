@@ -171,8 +171,10 @@ production deadline as an arrival date.
 
 Charge **$10 for Standard Shipping & Handling once per mailed order**. This
 includes Dive Packs, mixed card and accessory carts, and separate binder
-orders. Scheduled Elverson pickup is free. Use the shipping service recorded
-on an existing order when fulfilling it.
+orders. Card and accessory orders, including preorders, can add **USPS Priority
+Mail for $10 per order** ($20 total shipping). Use Priority Mail when the
+order shows the upgrade. Binders ship by Standard. Scheduled Elverson pickup
+is free. Use the shipping service recorded on each order when fulfilling it.
 
 Checkout accepts up to **8 items**. The weight limit for locally fulfilled
 items is **128 ounces (8 lb)**. Checkout counts 8 ounces per deck or Dive Pack

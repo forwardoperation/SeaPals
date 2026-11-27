@@ -314,6 +314,12 @@ export function quoteCart(
   const normalizedShipping = normalizedShippingOption.amountCents;
   let normalizedProductionOption = normalizeProductionOption(productionOption);
   if (containsBinder) {
+    if (normalizedShippingOption.id === "priority-upgrade") {
+      throw new CartValidationError(
+        "SeaRealm binders are available with Standard shipping or scheduled local pickup.",
+        "binder_expedited_shipping_unavailable"
+      );
+    }
     if (normalizedProductionOption.expedited) {
       throw new CartValidationError(
         "Expedited production is unavailable for SeaRealm binders. The lead time is 5 weeks.",
