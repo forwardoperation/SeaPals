@@ -2,16 +2,30 @@ import { assetKey, validateRelease } from "./integration.mjs";
 import { PROMO_ARTWORK, supportsPromoPrintVersion } from "./promoArtwork.mjs";
 
 const statusFields = "status,sheet_count,issue,updated_at,offer_version";
+const alertPageSize = 4;
 
-async function result(query) {
-  const { data, error } = await query;
+function checked(response) {
+  const { error } = response;
   if (error) {
     const conflict = error.code === "P0001";
     throw Object.assign(new Error(conflict ? error.message : "The promo print queue is unavailable."), {
       status: conflict ? 409 : 503,
     });
   }
-  return data;
+  return response;
+}
+const result = async query => checked(await query).data;
+
+// Agent errors may contain private paths, command output or a printed code.
+// Return only actionable categories from them at the shared technician station.
+function promoIssue(issue) {
+  const text = String(issue ?? "");
+  if (/jam/i.test(text)) return "Clear the paper jam and check which sheets reached the output tray.";
+  if (/out of paper|paper empty|paper out/i.test(text)) return "Load paper in the Epson and check its print queue.";
+  if (/ink|toner/i.test(text)) return "Check the Epson ink supply and its print queue.";
+  if (/offline|not reachable|not connected/i.test(text)) return "Reconnect the Epson and check its print queue.";
+  if (/artwork|release|checksum/i.test(text)) return "Check the saved promo artwork release before reprinting.";
+  return "Check the Epson output tray and print queue before continuing.";
 }
 
 export function promoPrintService(db) {
@@ -26,7 +40,34 @@ export function promoPrintService(db) {
   const update = (jobId, leaseToken, action, issue = null) => result(db.rpc("update_store_reef_promo_print", {
     p_order: jobId, p_token: leaseToken, p_action: action, p_issue: issue,
   }));
+  const reviewRows = (fields, options) => db.from("store_reef_promo_print_jobs")
+    .select(fields, options).eq("status", "needs_review").eq("offer_version", 2);
+  const review = (jobId, action, expectedUpdatedAt, kind = "order") => result(db.rpc("admin_store_reef_promo_print", {
+    p_order: jobId, p_action: action, p_expected: expectedUpdatedAt, ...(kind === "manual" ? { p_kind: kind } : {}),
+  }));
+  async function alerts(page) {
+    const offset = (page - 1) * alertPageSize;
+    const response = await reviewRows("job_id,job_kind,status,sheet_count,issue,updated_at,store_orders!order_id(order_number)", { count: "exact" })
+      .order("updated_at").order("job_id").range(offset, offset + alertPageSize - 1);
+    if (page > 1 && (response.error?.code === "PGRST103" || (!response.error && !response.data.length))) return alerts(1);
+    const { data, count } = checked(response);
+    const jobs = data.map(row => ({
+      job_id: row.job_id, job_kind: row.job_kind, status: row.status, sheet_count: row.sheet_count,
+      issue: promoIssue(row.issue), updated_at: row.updated_at, order_number: row.job_kind === "manual"
+        ? "PROMO-" + row.job_id.slice(0, 8).toUpperCase() : row.store_orders?.order_number || "Customer order",
+    }));
+    return { jobs, total: count, page, pageSize: alertPageSize };
+  }
   return {
+    alerts,
+    alertCount: async () => checked(await reviewRows("job_id", { head: true, count: "exact" })).count,
+    async reviewAlert(jobId, action, expectedUpdatedAt, kind) {
+      const current = await result(reviewRows("job_id").eq("job_id", jobId)
+        .eq("job_kind", kind).eq("updated_at", expectedUpdatedAt).maybeSingle());
+      if (!current) throw Object.assign(new Error("This promo alert changed. Check its current printer status."), { status: 409 });
+      // The RPC checks the original timestamp under its row lock.
+      return review(jobId, action, expectedUpdatedAt, kind);
+    },
     async claim(leaseToken, allowTest) {
       const job = await result(db.rpc("claim_store_reef_promo_print", { p_token: leaseToken, p_allow_test: allowTest }));
       if (!job) return null;
@@ -61,8 +102,6 @@ export function promoPrintService(db) {
       p_request_id: requestId, p_livemode: livemode,
     })),
     listManual: () => result(db.rpc("list_manual_reef_promo_prints", { p_limit: 50 })),
-    review: (jobId, action, expectedUpdatedAt, kind = "order") => result(db.rpc("admin_store_reef_promo_print", {
-      p_order: jobId, p_action: action, p_expected: expectedUpdatedAt, ...(kind === "manual" ? { p_kind: kind } : {}),
-    })),
+    review,
   };
 }

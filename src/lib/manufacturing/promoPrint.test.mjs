@@ -159,8 +159,13 @@ test("Windows helper supports an Epson-only poll and can serve legacy card queue
   const server = createServer(async (request, response) => {
     let payload = "";
     for await (const chunk of request) payload += chunk;
-    const { action, promoInsertVersion } = JSON.parse(payload);
+    const { action, promoInsertVersion, printers } = JSON.parse(payload);
     if (action === "promo_claim") assert.equal(promoInsertVersion, PROMO_INSERT_VERSION);
+    if (action === "printer_status") {
+      assert.ok(printers.length > 0);
+      assert.equal(printers[0].printerName, "Test Epson");
+      assert.equal(printers[0].inkStatus, "unknown");
+    }
     actions.push(action);
     response.writeHead(action === "promo_claim" ? 409 : 200, { "Content-Type": "application/json" });
     response.end(JSON.stringify(action === "promo_claim" ? { error: "Unknown operation." } : { job: null }));
@@ -180,9 +185,9 @@ test("Windows helper supports an Epson-only poll and can serve legacy card queue
   });
   await writeFile(file, JSON.stringify(config));
   await run(["--promo-only"]);
-  assert.deepEqual(actions.splice(0), ["promo_claim"]);
+  assert.deepEqual(actions.splice(0).sort(), ["printer_status", "promo_claim"]);
   const canon = { printerName: "Test Canon", printSettings: "noscale,simplex,paper=letter" };
   await writeFile(file, JSON.stringify({ ...config, backs: canon, ticket: canon }));
   await run([]);
-  assert.deepEqual(actions.sort(), ["claim", "promo_claim"]);
+  assert.deepEqual(actions.sort(), ["claim", "printer_status", "promo_claim"]);
 });

@@ -41,6 +41,8 @@ alter table public.store_reef_promo_print_jobs add constraint store_reef_promo_p
 );
 create index if not exists store_reef_promo_print_queue on public.store_reef_promo_print_jobs(created_at)
   where status in ('queued','preparing','submitting');
+create index if not exists store_reef_promo_print_review on public.store_reef_promo_print_jobs(updated_at,job_id)
+  where offer_version=2 and status='needs_review';
 alter table public.store_reef_promo_print_jobs enable row level security;
 revoke all on public.store_reef_promo_print_jobs from public, anon, authenticated;
 grant select on public.store_reef_promo_print_jobs to service_role;

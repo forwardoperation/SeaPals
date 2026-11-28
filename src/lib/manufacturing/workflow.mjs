@@ -1,7 +1,7 @@
 import { contentHash } from "./boosters.mjs";
 import { verifyManifest } from "./printPlan.mjs";
-import { fixedSheetAssets } from "./recipes.mjs";
 import { isFlyerSheet, printSidesForSheet } from "./sheetKinds.mjs";
+import { hasProductPrintPages, sheetMatchesProduct, isReprintableSide, MAX_PAGE_REPRINT_TARGETS, validPageTarget } from "./reprintPages.mjs";
 import { isPrintSubmitted, workflowReadiness } from "./readiness.mjs";
 export { workflowReadiness } from "./readiness.mjs";
 
@@ -40,25 +40,26 @@ export function createManufacturingState(manifest) {
   };
 }
 
-// One batch is one operator event and one revision. The first real target stays
-// on the event so the existing database reprint/received-stock guard still applies.
+// A product history request can only address pages of that product. The job
+// picker can combine any of its saved print sides in one revision.
 export function normalizedPageReprint(input) {
-  if (input.type !== "reprint" || typeof input.productId !== "string" ||
-      fixedSheetAssets(input.productId).length < 2 || !Array.isArray(input.targets) ||
-      !input.targets.length || input.targets.length > 1000)
-    throw new Error("Choose pages from one multi-page product.");
+  const productScoped = input.productId !== undefined;
+  if (productScoped && !hasProductPrintPages(input.productId))
+    throw new Error("Choose pages from one printable product.");
+  if (input.type !== "reprint" || !Array.isArray(input.targets) || !input.targets.length ||
+      input.targets.length > MAX_PAGE_REPRINT_TARGETS)
+    throw new Error("Choose between 1 and 1,000 saved print sides.");
   const seen = new Set();
   const targets = input.targets.map(target => {
-    if (!target || typeof target.sheetId !== "string" ||
-        !/^[A-Za-z0-9_-]{1,200}$/.test(target.sheetId) ||
-        !["fronts", "backs"].includes(target.side))
-      throw new Error("Choose a saved page and its front or back.");
+    if (!validPageTarget(target, !productScoped)) throw new Error("Choose a valid saved print side.");
     const key = target.sheetId + ":" + target.side;
     if (seen.has(key)) throw new Error("A print side can be selected only once.");
     seen.add(key);
     return { sheetId: target.sheetId, side: target.side };
   });
-  return { productId: input.productId, targets, ...targets[0] };
+  // SQL checks the top-level side when enforcing its received-stock guard.
+  const guardedTarget = targets.find(target => target.side !== "ticket") ?? targets[0];
+  return { ...(productScoped ? { productId: input.productId } : {}), targets, ...guardedTarget };
 }
 
 export function applyManufacturingEvent(
@@ -94,11 +95,18 @@ export function applyManufacturingEvent(
     if (manifest.jobKind !== "stock") statuses.push(original.ticket?.ticket);
     if (statuses.includes("submitting") || statuses.includes("queued"))
       throw new Error("Finish or resolve the current print queue before reprinting selected pages.");
+    const sheetsById = new Map(manifest.sheets.map(sheet => [sheet.sheetId, sheet]));
     for (const target of batch.targets) {
-      const saved = manifest.sheets.find(s => s.sheetId === target.sheetId);
-      if (!saved || !printSidesForSheet(saved).includes(target.side) || saved.productId !== batch.productId ||
-          !["submitted", "confirmed", "needs_review"].includes(original.sheets[target.sheetId]?.[target.side]))
-        throw new Error("Every selected page must be a previously submitted page of this product.");
+      if (target.side === "ticket") {
+        if (manifest.jobKind === "stock" || !isReprintableSide(original.ticket?.ticket))
+          throw new Error("This job has no submitted work ticket to reprint.");
+        continue;
+      }
+      const saved = sheetsById.get(target.sheetId);
+      if (!saved || !printSidesForSheet(saved).includes(target.side) ||
+          (batch.productId !== undefined && !sheetMatchesProduct(saved, batch.productId, manifest)) ||
+          !isReprintableSide(original.sheets[target.sheetId]?.[target.side]))
+        throw new Error("Every selected page must be a previously submitted page in this print run.");
     }
   }
   const state = structuredClone(original);

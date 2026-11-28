@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { buildPrintingCatalog } from "./boosters.mjs";
-import { manufacturingService } from "./integration.mjs";
+import { manufacturingService, normalizedEvent } from "./integration.mjs";
 import { applyManufacturingEvent, createManufacturingState } from "./workflow.mjs";
 import { createManufacturingManifest } from "./printPlan.mjs";
 
@@ -14,6 +14,7 @@ const catalog = buildPrintingCatalog(
 );
 const migration = (name) => readFile(new URL(`../../../supabase/${name}.sql`, import.meta.url), "utf8");
 const dispatchSql = await migration("manufacturing-dispatch");
+const stockDispatchSql = await migration("manufacturing-stock-dispatch");
 const receivingSql = (await migration("manufacturing-receiving")).replace(/\r\n/g, "\n");
 const batchPrintSql = await migration("manufacturing-batch-print");
 const legacyMilestone = "if p_event->>'type'='confirm_printed' and p_event->>'side'<>'ticket' then milestone:='in_production'; end if;";
@@ -75,7 +76,7 @@ async function fixture({ dispatch = true, receiving = false } = {}) {
   await db.exec(`create role anon; create role authenticated; create role service_role;
     create table store_orders(id uuid primary key,order_number text,payment_status text default 'pending',payment_livemode boolean default true,
       amount_refunded_cents integer default 0,dispute_status text,fulfillment_status text default 'unfulfilled',updated_at timestamptz default now());
-    create table store_order_items(order_id uuid references store_orders(id),product_id text,product_name text,quantity integer);
+    create table store_order_items(order_id uuid references store_orders(id),product_id text,product_name text,quantity integer,sku text);
     create table store_refunds(id uuid primary key default gen_random_uuid(),order_id uuid,status text);
     create schema storage; create table storage.objects(bucket_id text);`);
   await db.exec(await migration("manufacturing"));
@@ -185,6 +186,65 @@ test("double clicks preserve the approval, lease, manifest and state even after 
     assert.equal(await f.s.claim(randomUUID()), null);
     await f.db.exec(dispatchSql);
     assert.deepEqual(await f.row(id), complete, "Reapplying the migration preserves the existing approval and completed work");
+  } finally { await f.db.close(); }
+});
+
+test("one kiosk submission queues a job and retries acknowledge its original approval after claim and completion", async () => {
+  const f = await fixture();
+  try {
+    await f.db.exec(stockDispatchSql);
+    await f.db.exec(stockDispatchSql);
+    const id = randomUUID(), items = [{ productId: "dice-pack", quantity: 1 }];
+    const stock = await f.stock();
+    const [sent, duplicate] = await Promise.all([f.s.createAndSendStock(id, items), f.s.createAndSendStock(id, items)]);
+    assert.deepEqual(duplicate, sent);
+    assert.equal(sent.order_id, id);
+    assert.ok(sent.print_requested_at && sent.display_number);
+    assert.deepEqual(await f.stock(), stock);
+    assert.deepEqual(await f.movements(), []);
+    assert.equal((await f.s.claim(randomUUID())).order_id, id);
+    const claimed = await f.row(id);
+    assert.deepEqual(await f.s.createAndSendStock(id, items), sent);
+    assert.deepEqual(await f.row(id), claimed);
+    assert.equal(await f.s.claim(randomUUID()), null);
+    await f.event(id, "accessory_picked", { accessoryId: "dice-pack-dice" });
+    await f.event(id, "quality_checked");
+    await f.event(id, "packed");
+    const completed = await f.row(id), movements = await f.movements();
+    assert.equal(completed.phase, "complete");
+    assert.deepEqual(await f.s.createAndSendStock(id, items), sent);
+    await assert.rejects(f.s.createAndSendStock(id, [{ productId: "dice-pack", quantity: 2 }]), /different contents/);
+    assert.deepEqual(await f.row(id), completed);
+    assert.deepEqual(await f.movements(), movements);
+    assert.equal(await f.s.claim(randomUUID()), null);
+  } finally { await f.db.close(); }
+});
+
+test("kiosk dispatch rolls back failed creation and can send a matching legacy build", async () => {
+  const f = await fixture();
+  try {
+    await f.db.exec(stockDispatchSql);
+    const id = randomUUID(), items = [{ productId: "dice-pack", quantity: 1 }];
+    await f.db.exec(`create function reject_test_dispatch() returns trigger language plpgsql as $$
+      begin raise exception 'Test dispatch failure'; end $$;
+      create trigger test_dispatch before update of print_requested_at on manufacturing_orders
+      for each row execute function reject_test_dispatch();`);
+    await assert.rejects(f.s.createAndSendStock(id, items), /Test dispatch failure/);
+    assert.equal(await f.row(id), undefined);
+    await f.db.exec("drop trigger test_dispatch on manufacturing_orders");
+    await f.s.createStock(id, items);
+    assert.equal((await f.row(id)).print_requested_at, null);
+    await assert.rejects(f.s.createAndSendStock(id, [{ productId: "reef-dive-pack", quantity: 1 }]), /different contents/);
+    assert.equal((await f.row(id)).print_requested_at, null);
+    assert.equal((await f.s.createAndSendStock(id, items)).order_id, id);
+    const customer = await f.order();
+    await assert.rejects(f.s.createAndSendStock(customer, items), /different contents/);
+    assert.equal((await f.row(customer)).print_requested_at, null);
+    for (const role of ["anon", "authenticated"]) {
+      await f.db.exec(`set role ${role}`);
+      await assert.rejects(f.rpc("build_and_send_stock", [randomUUID(), JSON.stringify(items)]), /permission denied/);
+      await f.db.exec("reset role");
+    }
   } finally { await f.db.close(); }
 });
 
@@ -642,6 +702,55 @@ test("invalid or cross-product page selections fail atomically", async () => {
   } finally { await f.db.close(); }
 });
 
+test("the job picker reprints exact sides across fixed decks and saved booster packs in one commit", async () => {
+  const f = await pageReprintFixture();
+  try {
+    const { productId, ...input } = f.input;
+    const pack = f.manifest.sheets.find(sheet => sheet.packId);
+    const targets = [input.targets[0], { sheetId: pack.sheetId, side: "backs" }];
+    for (const invalid of [{ sheetId: "other-job-page", side: "backs" }, { sheetId: "work-ticket", side: "ticket" }]) {
+      await assert.rejects(f.s.event(f.id, { ...input, targets: [...targets, invalid] }, "operator"));
+      assert.equal((await f.row(f.id)).revision, 0);
+    }
+    const result = await f.s.event(f.id, { ...input, targets }, "operator");
+    assert.deepEqual(result.manifest, f.manifest);
+    for (const [sheetId, state] of Object.entries(result.state.sheets)) {
+      for (const side of ["fronts", "backs"])
+        assert.equal(state[side], targets.some(t => t.sheetId === sheetId && t.side === side) ? "queued" : f.state.sheets[sheetId][side]);
+    }
+    const retry = await f.s.event(f.id, { ...input, targets }, "operator");
+    assert.equal(retry.revision, result.revision);
+  } finally { await f.db.close(); }
+});
+
+test("a mixed order selection can include its work ticket and keeps the card-side database guard", () => {
+  const manifest = createManufacturingManifest({ request: { orderId: randomUUID(), orderNumber: "WORKSHOP-01",
+    items: [{ productId: "conditions-deck", quantity: 1 }] }, catalog, artworkRelease: "test-art", randomIndex: () => 0 });
+  const state = createManufacturingState(manifest);
+  state.ticket.ticket = "submitted";
+  for (const sheet of Object.values(state.sheets)) Object.assign(sheet, { fronts: "submitted", backs: "submitted" });
+  const targets = [{ sheetId: "work-ticket", side: "ticket" }, { sheetId: manifest.sheets[1].sheetId, side: "fronts" }];
+  const event = normalizedEvent({ id: randomUUID(), type: "reprint", expectedRevision: 0, targets, reason: "Damaged print" }, "operator");
+  assert.equal(event.side, "fronts");
+  const next = applyManufacturingEvent(state, manifest, event);
+  assert.equal(next.ticket.ticket, "queued");
+  assert.equal(next.sheets[targets[1].sheetId].fronts, "queued");
+  assert.equal(next.sheets[targets[1].sheetId].backs, "submitted");
+  assert.equal(next.sheets[manifest.sheets[0].sheetId].fronts, "submitted");
+  assert.equal(applyManufacturingEvent(next, manifest, event), next);
+});
+
+test("job-side replacements on a partially received build preserve its received counts", async () => {
+  const f = await pageReprintFixture();
+  try {
+    await f.db.query("update manufacturing_orders set received_quantities=$2 where order_id=$1", [f.id, { "coral-garden": 1 }]);
+    const { productId, ...request } = f.input;
+    const next = await f.s.event(f.id, request, "operator");
+    assert.deepEqual(next.received_quantities, { "coral-garden": 1 });
+    assert.equal(next.state.sheets[request.targets[0].sheetId][request.targets[0].side], "queued");
+  } finally { await f.db.close(); }
+});
+
 test("page reprints reject live leases, unfinished queues, unrequested work and received stock", async () => {
   const f = await pageReprintFixture();
   try {
@@ -684,12 +793,22 @@ test("product page history is read-only, product-scoped and exposes saved page s
     assert.ok(job.pages.every(p => p.frontsStatus === "confirmed" && p.backsStatus === "confirmed"));
     assert.deepEqual(job.pages.map(p => p.sheetId), f.pages.map(p => p.sheetId));
     assert.equal(job.manifest, undefined); assert.equal(job.state, undefined); assert.equal(job.lease_token, undefined);
-    await assert.rejects(f.s.productPages("reef-dive-pack"), /multiple print pages/);
+    const pack = (await f.s.productPages("reef-dive-pack")).jobs[0];
+    assert.deepEqual(pack.pages.map(page => page.sheetId), f.manifest.sheets.filter(sheet => sheet.packId).map(sheet => sheet.sheetId));
+    assert.equal(pack.pages[0].label, "Pack 1");
+    assert.equal((await f.s.productPages("deep-dive-pack")).jobs.length, 0);
+    await assert.rejects(f.s.productPages("dice-pack"), /saved print pages/);
     assert.deepEqual(await f.row(f.id), before);
     const pending = structuredClone(f.state); pending.sheets[f.manifest.sheets[0].sheetId].fronts = "queued";
     await f.db.query("update manufacturing_orders set state=$2 where order_id=$1", [f.id, pending]);
     assert.match((await f.s.productPages("coral-garden")).jobs[0].reprintBlockedReason, /current print queue/,
       "pending pages in another product block a selected-only reprint");
+    await f.db.query("update manufacturing_orders set state=$2 where order_id=$1", [f.id, before.state]);
+    const request = { ...f.input, productId: "reef-dive-pack", targets: [{ sheetId: pack.pages[0].sheetId, side: "backs" }] };
+    await assert.rejects(f.s.event(f.id, { ...request, productId: "deep-dive-pack" }, "operator"));
+    const reprint = await f.s.event(f.id, request, "operator");
+    assert.equal(reprint.state.sheets[pack.pages[0].sheetId].backs, "queued");
+    assert.equal(reprint.state.sheets[pack.pages[0].sheetId].fronts, "confirmed");
   } finally { await f.db.close(); }
 });
 

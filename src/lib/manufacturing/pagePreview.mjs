@@ -12,12 +12,12 @@ export function buildPagePreview(manifest, release, sheetId, side) {
   const check = preflightPrintAssets(manifest, release);
   if (!check.ready) throw new Error('The saved page artwork is unavailable.');
   const sheet = manifest.sheets.find(item => item.sheetId === sheetId);
-  if (!sheet || !sheet.fronts?.assetId || productPrintAssets(sheet.productId, manifest.flyerVersion).length < 2)
-    throw new Error('Choose a saved page from a multi-page product.');
+  if (!sheet || (!sheet.packId && (!sheet.fronts?.assetId || !productPrintAssets(sheet.productId, manifest.flyerVersion).length)))
+    throw new Error('Choose a saved page from a printable product.');
   if (!printSidesForSheet(sheet).includes(side)) throw new Error('This flyer prints on Epson only.');
   if (!isCutterLayout(manifest.layout.version))
     throw new Error('This older print layout does not support page previews. Open its workshop job to reprint it.');
-  const layers = [], version = manifest.layout.version;
+  const layers = [], holoMarkers = [], version = manifest.layout.version;
   const add = (assetId, position, crop) => layers.push({ assetId,
     position: { x: position.x, y: position.y, width: position.width, height: position.height, rotation: position.rotation ?? 0 },
     ...(crop ? { crop } : {}) });
@@ -27,6 +27,14 @@ export function buildPagePreview(manifest, release, sheetId, side) {
   }
   if (isFlyerSheet(sheet)) {
     add(sheet.fronts.assetId, { x: 0, y: 0, width: 2550, height: 3300 });
+  } else if (side === 'fronts' && sheet.packId) {
+    for (const slot of sheet.slots) {
+      const position = { x: slot.x, y: slot.y, width: slot.width ?? manifest.layout.cardWidth,
+        height: slot.height ?? manifest.layout.cardHeight, rotation: slot.rotation ?? 0 };
+      if (manifest.holoHandling === 'pull-finished' && slot.pullFinishedHolo) {
+        holoMarkers.push({ position, name: slot.pullFinishedHolo.name, printingId: slot.printingId });
+      } else add(slot.printingId, position);
+    }
   } else if (side === 'fronts') {
     const asset = release.assets[sheet.fronts.assetId];
     const sources = asset.positions.toSorted((a, b) => Math.abs(a.y - b.y) < 1 ? a.x - b.x : a.y - b.y);
@@ -55,5 +63,5 @@ export function buildPagePreview(manifest, release, sheetId, side) {
     width: 2550, height: 3300, requiredAssetIds,
     assets: Object.fromEntries(requiredAssetIds.map(id => [id, {
       sha256: release.assets[id].sha256, width: release.assets[id].width, height: release.assets[id].height,
-    }])), layers, marginLabels, stockLabel: marginLabels.find(label => label.kind === 'stock') ?? null };
+    }])), layers, ...(holoMarkers.length ? { holoMarkers } : {}), marginLabels, stockLabel: marginLabels.find(label => label.kind === 'stock') ?? null };
 }

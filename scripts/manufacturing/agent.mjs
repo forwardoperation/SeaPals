@@ -11,6 +11,7 @@ import { printSidesForSheet } from "../../src/lib/manufacturing/sheetKinds.mjs";
 import { PRIVATE_ROOT as privateRoot, atomicJson } from "./orders.mjs";
 import { preparePrinterPdf, validatePrinterPlacement } from "./printer-placement.mjs";
 import { queueGuardSettings, readPrinterQueue, withPrinterSubmission, waitForPrinterIdle, monitorPrinterSubmission } from "./printer-queue.mjs";
+import { collectPrinterStatus } from "./printer-status.mjs";
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export function printerArguments(config, job) {
@@ -444,11 +445,11 @@ async function main() {
       if (printerTails.get(key) === attempt) printerTails.delete(key);
     }
   };
-  const poll = async (action) => {
+  const poll = async (action, interval = 15_000) => {
     do {
       try { await action(); } catch (error) { console.error(error.message); }
       if (args.includes("--once")) break;
-      await pause(15_000);
+      await pause(interval);
     } while (true);
   };
   const promos = () => poll(async () => {
@@ -466,8 +467,11 @@ async function main() {
       }));
     }
   });
-  if (promoOnly) await promos();
-  else await Promise.all([promos(), cards()]);
+  const status = poll(async () => {
+    const printers = await collectPrinterStatus(config);
+    await client.post({ action: "printer_status", printers });
+  }, 60_000);
+  await Promise.all([status, promos(), ...(promoOnly ? [] : [cards()])]);
 }
 if (
   process.argv[1] &&

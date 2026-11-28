@@ -35,14 +35,14 @@ export function printFeedback(detail, enabled, now = Date.now()) {
   if (detail.phase === "blocked" || state?.hold)
     return feedback("Paused — needs attention", formatManufacturingMessage(detail.issue) || "Resolve the manufacturing hold before continuing.", true);
   if (statuses.includes("needs_review"))
-    return feedback("Print outcome needs review", "Check the affected page and printer queue. Choose Page printed successfully if it is usable, or reprint that side if it is missing or damaged.", true);
+    return feedback("Print outcome needs review", "Check the affected page and printer queue. Confirm usable output to continue, or reprint that side if it is missing or damaged.", true);
   if (detail.job_kind === "stock" && state?.packed)
     return feedback("Packaged — awaiting stock receipt", "Scan the packaged products and receive the actual finished quantities. Packing alone does not add inventory.");
   if (!detail.print_requested_at)
     return feedback("Awaiting Send to printers", "Review this job, then send it when the printers and paper are ready.");
   if (statuses.includes("submitting")) {
     if (!leaseActive)
-      return feedback("Interrupted print attempt — check paper", "The print helper's lease expired during submission. Review the attempt below before printing again.", true);
+      return feedback("Interrupted print attempt — check paper", "The print helper's lease expired during submission. Review the interrupted attempt before printing again.", true);
     return feedback("Sending pages to printers", "The local print helper is sending pages to Windows. Remaining pages continue automatically; no page-by-page confirmations are needed.");
   }
   if (isStockBuild(detail) && state && detail.manifest?.sheets?.length === 0 && counts.total === 0)

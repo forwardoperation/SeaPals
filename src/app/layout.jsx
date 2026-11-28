@@ -1,9 +1,6 @@
 import "../styles/globals.css";
-import Header from "@/components/layout/Header";
-import SiteFooter from "@/components/layout/SiteFooter";
-import OceanBackground from "@/components/layout/OceanBackground";
+import SiteFrame from "@/components/layout/SiteFrame";
 import oceanStyles from "@/components/layout/OceanBackground.module.css";
-import RulesChat from "@/components/rules/RulesChat";
 import GoogleAnalytics from "@/components/analytics/GoogleAnalytics";
 import { CANONICAL_SITE_ORIGIN } from "@/lib/siteIdentity.mjs";
 
@@ -39,15 +36,7 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en">
       <body className={`${oceanStyles.site} text-slate-800`}>
-        <OceanBackground />
-        <div className="mx-auto max-w-6xl px-6 py-6 md:px-10">
-          <Header />
-          <div className={oceanStyles.pageContent}>{children}</div>
-          <SiteFooter />
-        </div>
-
-        <RulesChat />
-
+        <SiteFrame>{children}</SiteFrame>
         <GoogleAnalytics />
       </body>
     </html>

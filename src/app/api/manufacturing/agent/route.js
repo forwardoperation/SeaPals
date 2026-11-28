@@ -23,6 +23,8 @@ export async function POST(request) {
   if (!auth(request)) return json({ error: "Unauthorized." }, 401);
   try {
     const payload = await body(request);
+    if (payload.action === "printer_status")
+      return json(await service().savePrinterStatus(payload.printers));
     if (!uuid(payload.leaseToken)) throw new Error("Invalid agent lease.");
     if (payload.action === "promo_claim") {
       if (!promoPrintingEnabled()) return json({ disabled: true });
@@ -97,7 +99,7 @@ export async function POST(request) {
       });
     throw new Error("Unknown operation.");
   } catch (error) {
-    return json({ error: error.message }, 409);
+    return json({ error: error.message }, error.status === 400 ? 400 : error.status === 503 ? 503 : 409);
   }
 }
 export async function GET(request) {
