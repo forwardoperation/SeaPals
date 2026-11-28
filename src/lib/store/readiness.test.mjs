@@ -378,7 +378,7 @@ test("launch readiness rejects the obsolete shared $22 deck price", () => {
   }
 });
 
-test("launch readiness checks flat Standard and Priority prices even with old rate overrides", () => {
+test("launch readiness uses one flat shipping charge even with old rate overrides", () => {
   const result = runLaunchCheck({
     STORE_DIVE_PACK_ONLY_STANDARD_SHIPPING_CENTS: "500",
     STORE_STANDARD_SHIPPING_CENTS: "799",
@@ -389,7 +389,6 @@ test("launch readiness checks flat Standard and Priority prices even with old ra
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /PASS.*Shipping options/);
   assert.match(result.stdout, /Standard shipping is \$10 per mailed order/);
-  assert.match(result.stdout, /Priority upgrade adds \$10 \(\$20 total\)/);
 });
 
 test("automatic tax remains blocked without government registration confirmation", () => {

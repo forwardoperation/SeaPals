@@ -3,8 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { getStorePreorderCampaign } from "@/data/store/preorders.js";
-import { STORE_BINDER_PRODUCT_ID } from "@/data/store/binder.js";
-import { STORE_PRIORITY_UPGRADE_CENTS, STORE_STANDARD_SHIPPING_CENTS } from "@/data/store/shipping.js";
+import { STORE_STANDARD_SHIPPING_CENTS } from "@/data/store/shipping.js";
 import { formatMoney } from "@/lib/store/cart.mjs";
 import {
   getStoreProductById,
@@ -158,9 +157,6 @@ export default function ProductDetails({
             <h2 id="product-delivery-heading" className="text-xl font-black tracking-tight text-white">Ordering &amp; delivery</h2>
             <p className="mt-3 text-sm leading-6 text-cyan-100">
               Standard shipping is {formatMoney(STORE_STANDARD_SHIPPING_CENTS, currency)} per order.
-              {product.id !== STORE_BINDER_PRODUCT_ID && (
-                <> Priority Mail is an additional {formatMoney(STORE_PRIORITY_UPGRADE_CENTS, currency)} per order.</>
-              )}
             </p>
             {product.preorder ? (
               <div className="mt-3 rounded-2xl border border-amber-200/40 bg-amber-950/45 px-4 py-4 text-sm leading-6 text-amber-100">

@@ -1,4 +1,5 @@
 export const STORE_STANDARD_SHIPPING_CENTS = 1000;
+// Previously sold upgrades still appear on receipts and Stripe payment events.
 export const STORE_PRIORITY_UPGRADE_CENTS = 1000;
 export const STORE_MAX_SHIPPING_WEIGHT_OUNCES = 128;
 
@@ -13,16 +14,6 @@ export const storeShippingOptionDefinitions = Object.freeze([
     amountCents: STORE_STANDARD_SHIPPING_CENTS,
     deliveryEstimateMinDays: 2,
     deliveryEstimateMaxDays: 7,
-  }),
-  Object.freeze({
-    id: "priority-upgrade",
-    displayName: "USPS Priority Mail",
-    shortName: "Priority",
-    description: "Estimated 2–3 business days in transit after dispatch.",
-    fulfillmentMethod: "shipping",
-    amountCents: STORE_STANDARD_SHIPPING_CENTS + STORE_PRIORITY_UPGRADE_CENTS,
-    deliveryEstimateMinDays: 2,
-    deliveryEstimateMaxDays: 3,
   }),
   Object.freeze({
     id: "pickup-elverson-pa",

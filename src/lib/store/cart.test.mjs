@@ -216,12 +216,6 @@ test("the default storefront is limited to the thirteen approved products", () =
           deliveryEstimateMinDays: 2,
           deliveryEstimateMaxDays: 7,
         },
-        {
-          id: "priority-upgrade",
-          amountCents: 2000,
-          deliveryEstimateMinDays: 2,
-          deliveryEstimateMaxDays: 3,
-        },
       ]
     );
   });
@@ -251,7 +245,6 @@ test("the catalog ignores obsolete shipping prices and exposes free pickup when 
         })),
         [
           { id: "standard", amountCents: 1000, pickupLocation: null },
-          { id: "priority-upgrade", amountCents: 2000, pickupLocation: null },
           { id: "pickup-elverson-pa", amountCents: 0, pickupLocation: "Elverson, PA" },
         ]
       );
@@ -878,22 +871,14 @@ test("quoteCart supports kits and accessories without deck ids", () => {
 });
 
 test("quoteCart snapshots the selected fulfillment option and its server price", () => {
-  assert.throws(
-    () => quoteCart([{ productId: "starter-kit", quantity: 1 }], products, {
-      fulfillmentOption: { id: "priority" },
-    }),
-    { code: "invalid_shipping_option" }
-  );
-
-  const priorityQuote = quoteCart(
-    [{ productId: "starter-kit", quantity: 1 }],
-    products,
-    { fulfillmentOption: { id: "priority-upgrade", amountCents: 1 } }
-  );
-  assert.equal(priorityQuote.fulfillmentOptionId, "priority-upgrade");
-  assert.equal(priorityQuote.fulfillmentOptionName, "USPS Priority Mail");
-  assert.equal(priorityQuote.shippingCents, 2000);
-  assert.equal(priorityQuote.totalCents, 6400);
+  for (const id of ["priority", "priority-upgrade"]) {
+    assert.throws(
+      () => quoteCart([{ productId: "starter-kit", quantity: 1 }], products, {
+        fulfillmentOption: { id, amountCents: 2000 },
+      }),
+      { code: "invalid_shipping_option" }
+    );
+  }
 
   const pickupQuote = quoteCart(
     [{ productId: "starter-kit", quantity: 1 }],
@@ -968,18 +953,6 @@ test("quoteCart snapshots an independent fixed per-order production option", () 
   assert.equal(expeditedQuote.shippingCents, 1000);
   assert.equal(expeditedQuote.totalCents, 10_800);
 
-  const rushWithPriority = quoteCart(
-    [{ productId: "oceanic-dive-pack", quantity: 2 }],
-    products,
-    {
-      productionOption: { id: "expedited-production" },
-      fulfillmentOption: { id: "priority-upgrade" },
-    }
-  );
-  assert.equal(rushWithPriority.productionCents, 1000);
-  assert.equal(rushWithPriority.shippingCents, 2000);
-  assert.equal(rushWithPriority.totalCents, 5000);
-
   assert.throws(
     () =>
       quoteCart([{ productId: "starter-kit", quantity: 1 }], products, {
@@ -1053,17 +1026,10 @@ test("one Starter Kit and two different Dive Packs share one $10 shipping charge
       assert.equal(quote.subtotalCents, 7000);
       assert.equal(quote.shippingCents, 1000);
       assert.equal(quote.totalCents, 8000);
-
-      const priority = quoteCart(items, configuration.products, {
-        fulfillmentOption: { id: "priority-upgrade" },
-      });
-      assert.equal(priority.fulfillmentType, "mixed");
-      assert.equal(priority.shippingCents, 2000);
-      assert.equal(priority.totalCents, 9000);
-      assert.equal(priority.productionCents, 0);
+      assert.equal(quote.fulfillmentType, "mixed");
+      assert.equal(quote.productionCents, 0);
       assert.throws(
         () => quoteCart(items, configuration.products, {
-          fulfillmentOption: { id: "priority-upgrade" },
           productionOption: { id: "expedited-production" },
         }),
         { code: "preorder_expedited_unavailable" }
@@ -1081,10 +1047,6 @@ test("the $10 order rate covers single packs through the eight-pound limit", () 
   ]) {
     const items = [{ productId, quantity }];
     assert.equal(quoteCart(items, products).shippingCents, 1000);
-    const priority = quoteCart(items, products, {
-      fulfillmentOption: { id: "priority-upgrade" },
-    });
-    assert.equal(priority.shippingCents, 2000);
   }
 
   const overweightProduct = {

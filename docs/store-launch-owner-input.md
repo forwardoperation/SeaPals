@@ -154,21 +154,17 @@ expedited order already accepted.
 ## Packing and delivery
 
 Standard Shipping & Handling is **$10 once per mailed order**, including
-binder orders. Card and accessory orders, including preorders, can upgrade to
-USPS Priority Mail for **an additional $10 per order** ($20 total shipping).
-The fee is separate from expedited production. Binders offer Standard shipping
-or free pickup. Scheduled pickup in Elverson is free for all orders.
-Checkout accepts up to 8 items and enforces a
+binder orders. Scheduled pickup in Elverson is free. Both choices apply across
+eligible cart quantities. Checkout accepts up to 8 items and enforces a
 128-ounce limit for locally fulfilled parcels.
 
 - Card and accessory orders typically ship within five business days. Eligible
   expedited orders ship within one business day. Apply the advertised lead
   time for preorders and the five-calendar-week lead time for binder orders.
-- After dispatch, Standard carrier transit is estimated at 2–7 business days
-  and USPS Priority Mail at 2–3 business days.
-- Ship within the United States. Select the service on the order through
-  Pirate Ship, enter the actual packed weight and dimensions, and tender each
-  parcel by its production dispatch deadline.
+- Standard carrier transit is estimated at 2–7 business days after production.
+- Ship within the United States. Select the economy carrier through Pirate Ship,
+  enter the actual packed weight and dimensions, and tender each parcel by its
+  production dispatch deadline.
 
 ### Historical shipping rates and parcel quotes
 
@@ -185,8 +181,9 @@ pack. Decks counted as 8 oz and Starter Kits and accessories as 16 oz each.
 | Locally fulfilled orders over 16 oz through 128 oz | $20.00 | $35.00 |
 
 Binder orders launched on 2026-11-14 with a separate $9.99 Standard rate.
-New checkouts use the $10 base rate and the optional $10 Priority upgrade
-described above.
+After the store adopted $10 flat shipping, an optional Priority upgrade
+briefly added $10 to eligible orders. Fulfill those orders using the service
+shown on their receipts. New mailed orders use the $10 Standard rate.
 
 | Historical ready-to-mail parcel | Conservative weight | Outside dimensions | Economy / Priority postage | Economy / Priority with $0.75 box |
 | --- | ---: | --- | --- | --- |

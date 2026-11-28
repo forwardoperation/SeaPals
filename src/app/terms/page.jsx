@@ -182,11 +182,8 @@ export default function TermsPage() {
           its own terms.
         </p>
         <p>
-          Standard shipping and handling costs $10 per mailed order. Card and
-          accessory orders, including pre-orders, can upgrade to USPS Priority
-          Mail for an additional $10 per order ($20 total shipping). Priority
-          changes carrier transit time after dispatch. Free scheduled local
-          pickup is available in Elverson, Pennsylvania. No pickup
+          Standard shipping and handling costs $10 per mailed order. Free
+          scheduled local pickup is available in Elverson, Pennsylvania. No pickup
           appointment is selected or confirmed during checkout. After the order
           is built, Sea Realm will email the purchaser to arrange a pickup time
           and privately provide the pickup address and instructions. The
@@ -205,8 +202,8 @@ export default function TermsPage() {
         <p>
           SeaRealm Binders cost $40 each and have a five-week lead time after
           payment before shipping or pickup. Allow additional time for carrier
-          transit. Binders use standard production and offer Standard shipping
-          or free pickup. Order binders separately from cards and accessories.
+          transit. Binders qualify for standard production only. Order binders
+          separately from cards and accessories.
         </p>
         <p>
           For other items that are not pre-orders, production timing is separate from

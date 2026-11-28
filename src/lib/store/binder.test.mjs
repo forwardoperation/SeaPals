@@ -32,11 +32,12 @@ test("binder orders cost $40 each plus one $10 shipping charge, or free pickup",
 });
 
 test("binder fulfillment restrictions are enforced against direct checkout requests", () => {
-  assert.throws(
-    () => quoteCart(items, products, { fulfillmentOption: { id: "priority-upgrade" } }),
-    { code: "binder_expedited_shipping_unavailable" }
-  );
-  assert.throws(() => quoteCart(items, products, { fulfillmentOption: { id: "priority" } }), { code: "invalid_shipping_option" });
+  for (const id of ["priority", "priority-upgrade"]) {
+    assert.throws(
+      () => quoteCart(items, products, { fulfillmentOption: { id } }),
+      { code: "invalid_shipping_option" }
+    );
+  }
   assert.throws(() => quoteCart(items, products, { productionOption: expedited }), { code: "binder_expedited_production_unavailable" });
   for (const productId of ["starter-kit", "deep-dive-pack", "accessory-set"]) {
     assert.throws(() => quoteCart([...items, { productId, quantity: 1 }], products), { code: "binder_separate_order_required" });

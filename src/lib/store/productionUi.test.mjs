@@ -46,26 +46,18 @@ test("shipping and pickup explain that they follow production", () => {
   assert.match(shipping, /email after your order is built to arrange a pickup time/);
 });
 
-test("the cart shows the Priority surcharge separately and sends the full shipping amount for verification", () => {
+test("the cart displays the selected fulfillment fee once and products disclose flat shipping", () => {
   assert.match(storefront, /const shippingCents = selectedFulfillmentOption\.amountCents/);
   assert.match(storefront, /formatMoney\(option\.amountCents, currency\)/);
-  assert.match(storefront, /shippingChargeRows\(\s*selectedFulfillmentOption\.id,\s*shippingCents,/);
-  assert.match(storefront, /shippingRows\.map\(\(\[label, amountCents\]\)/);
   assert.match(storefront, /displayedShippingCents: shippingCents/);
+  assert.match(storefront, /One flat rate for your whole order/);
+  for (const currentOffer of [storefront, productDetails, terms]) {
+    assert.doesNotMatch(currentOffer, /priority-upgrade|Priority Mail|Priority shipping upgrade/i);
+  }
   assert.match(productDetails, /formatMoney\(STORE_STANDARD_SHIPPING_CENTS, currency\)\} per order/);
-  assert.match(productDetails, /formatMoney\(STORE_PRIORITY_UPGRADE_CENTS, currency\)\} per order/);
   assert.match(terms, /\$10 per mailed order/);
-  assert.match(terms, /an additional \$10 per order \(\$20 total shipping\)/);
   assert.match(storefront, /STORE_MAX_CART_QUANTITY/);
   assert.match(storefront, /STORE_MAX_PER_PRODUCT_QUANTITY/);
-});
-
-test("switching to a binder cart resets an ineligible Priority selection", () => {
-  assert.match(storefront, /eligibleFulfillmentOptions = cartHasBinder\s*\? fulfillmentOptions\.filter/);
-  assert.match(storefront, /eligibleFulfillmentOptions\.find\(\(option\) => option\.id === selectedFulfillmentOptionId\)/);
-  assert.match(storefront, /setSelectedFulfillmentOptionId\(selectedFulfillmentOption\.id\)/);
-  assert.match(storefront, /eligibleFulfillmentOptions\.map\(\(option\)/);
-  assert.match(productDetails, /product\.id !== STORE_BINDER_PRODUCT_ID/);
 });
 
 test("scheduled pickup is arranged privately after production", () => {
