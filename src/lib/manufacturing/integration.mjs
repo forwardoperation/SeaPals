@@ -14,6 +14,7 @@ import {
   normalizedPageReprint,
 } from "./workflow.mjs";
 import { validateBoosterPool } from "./boosters.mjs";
+import { PROMO_ARTWORK, PROMO_INSERT_VERSION, validPromoAsset } from "./promoArtwork.mjs";
 import { BOOSTER_PRODUCTS, fixedSheetAssets, fixedSheetLabel, FLYER_RECIPE_VERSION, FLYER_SOURCES, productPrintAssets } from "./recipes.mjs";
 import { isFlyerSheet, printSidesForSheet } from "./sheetKinds.mjs";
 import { validFixedSheetPositions, validFixedSheetOutputPositions } from "./sourceGeometry.mjs";
@@ -184,6 +185,11 @@ export function validateRelease(release) {
   )
     throw new Error("A versioned artwork release and catalog are required.");
   const boosterCatalog = releaseBoosterCatalog(release);
+  if ((release.promoInsertVersion !== undefined || release.assets?.[PROMO_ARTWORK.id]) &&
+      (release.promoInsertVersion !== PROMO_INSERT_VERSION ||
+       !validPromoAsset(release.assets?.[PROMO_ARTWORK.id]) ||
+       release.printTemplates?.fronts?.nodeId !== "4311:139557"))
+    throw new Error("The promo release requires the native promo artwork and the Epson front template.");
   if (release.flyerVersion !== undefined && release.flyerVersion !== FLYER_RECIPE_VERSION)
     throw new Error("Unsupported Starter Kit flyer recipe.");
   if (release.flyerVersion === FLYER_RECIPE_VERSION && FLYER_SOURCES.some(source => !release.assets?.[source.id]))
@@ -348,26 +354,14 @@ export function manufacturingService(db) {
       const art = r.release_id
         ? await release(r.release_id)
         : { releaseId: "stock-only", catalog: [], assets: {} };
+      const request = validateOrderRequest({
+        orderId: o.id, orderNumber: o.order_number,
+        items: o.store_order_items.map(item => ({ productId: item.product_id, quantity: item.quantity })),
+      });
       if (!r.manifest_text) {
-        requireOrderArtwork(
-          productionItemsForPlan(
-            o.store_order_items.map((i) => ({
-              productId: i.product_id,
-              quantity: i.quantity,
-            })),
-            r.inventory_plan,
-          ),
-          art,
-        );
+        requireOrderArtwork(productionItemsForPlan(request.items, r.inventory_plan), art);
         const manifest = createManufacturingManifest({
-          request: {
-            orderId: o.id,
-            orderNumber: o.order_number,
-            items: o.store_order_items.map((i) => ({
-              productId: i.product_id,
-              quantity: i.quantity,
-            })),
-          },
+          request,
           catalog: releaseBoosterCatalog(art),
           artworkRelease: art.releaseId,
           printTemplates: art.printTemplates,
@@ -383,17 +377,7 @@ export function manufacturingService(db) {
         });
       }
       const unpacked = unpack(r);
-      assertRequestMatchesManifest(
-        {
-          orderId: o.id,
-          orderNumber: o.order_number,
-          items: o.store_order_items.map((i) => ({
-            productId: i.product_id,
-            quantity: i.quantity,
-          })),
-        },
-        unpacked.manifest,
-      );
+      assertRequestMatchesManifest(request, unpacked.manifest);
       const check = preflightPrintAssets(unpacked.manifest, art);
       if (!check.ready)
         throw new Error(

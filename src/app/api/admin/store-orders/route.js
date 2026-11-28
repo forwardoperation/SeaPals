@@ -5,29 +5,9 @@ import {
   updateStoreOrderFulfillment,
 } from "@/lib/store/orders";
 import { isStoreFulfillmentStatus } from "@/lib/store/fulfillmentStatus.mjs";
+import { storeOrderAdminAuthorized as isAuthorized } from "@/lib/store/adminOrderAuth.mjs";
 
 export const runtime = "nodejs";
-
-function constantTimeTokenEqual(first, second) {
-  const a = String(first ?? "");
-  const b = String(second ?? "");
-  let difference = a.length ^ b.length;
-  const length = Math.max(a.length, b.length);
-
-  for (let index = 0; index < length; index += 1) {
-    difference |= (a.charCodeAt(index) || 0) ^ (b.charCodeAt(index) || 0);
-  }
-  return difference === 0;
-}
-function isAuthorized(request) {
-  const configuredToken = process.env.STORE_ADMIN_TOKEN?.trim();
-  const providedToken = request.headers.get("x-admin-token")?.trim();
-  return Boolean(
-    configuredToken &&
-      providedToken &&
-      constantTimeTokenEqual(configuredToken, providedToken)
-  );
-}
 
 function cleanText(value, maxLength) {
   return String(value ?? "").trim().slice(0, maxLength);

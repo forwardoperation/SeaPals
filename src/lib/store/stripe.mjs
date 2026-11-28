@@ -569,6 +569,10 @@ export async function createStripeCheckoutSession({
     fulfillmentOption.fulfillmentMethod
   );
   form.set("payment_intent_data[description]", `SeaRealm order ${order.orderNumber}`);
+  const promoReward = quote.items.find((item) => item.isPromoReward);
+  if (promoReward) {
+    form.set("metadata[reef_promo_packs]", String(promoReward.quantity));
+  }
   for (const prefix of ["metadata", "payment_intent_data[metadata]"]) {
     form.set(`${prefix}[fulfillment_type]`, getStoreOrderFulfillmentType(quote.items));
   }

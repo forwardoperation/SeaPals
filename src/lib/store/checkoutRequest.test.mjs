@@ -76,3 +76,12 @@ test("fingerprints are stable across item ordering and request IDs require UUIDs
   assert.equal(normalizeCheckoutRequestId(firstId.toUpperCase()), firstId);
   assert.equal(normalizeCheckoutRequestId("not-a-uuid"), null);
 });
+
+test("changing or clearing a promo code rotates the request id while printed formatting does not", () => {
+  const codeInput = { ...input, promoCode: "1234-abcd-1234-abcd" };
+  const initial = getOrCreateCheckoutRequest(null, codeInput, () => firstId);
+  assert.equal(getOrCreateCheckoutRequest(initial, { ...input, promoCode: "1234ABCD1234ABCD" }, () => secondId).id, firstId);
+  for (const promoCode of ["0123456789ABCDEF", null]) {
+    assert.equal(getOrCreateCheckoutRequest(initial, { ...input, promoCode }, () => secondId).id, secondId);
+  }
+});

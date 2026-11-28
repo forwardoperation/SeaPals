@@ -138,6 +138,7 @@ export default async function StoreSuccessPage({ searchParams }) {
   const fulfillment = getFulfillmentDetails(session);
   const shippingCharges = paidSessionShippingChargeRows(session);
   const production = getProductionDetails(session);
+  const promoPacks = Number(session?.metadata?.reef_promo_packs);
   let preorderPaymentRecord = null;
   try {
     preorderPaymentRecord = await getStorePreorderPaymentRecord(session);
@@ -208,6 +209,12 @@ export default async function StoreSuccessPage({ searchParams }) {
                 </dt>
                 <dd className="font-black text-white">{paymentState}</dd>
               </div>
+              {paymentComplete && [2, 4].includes(promoPacks) && (
+                <div className="flex flex-col gap-1 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+                  <dt className="text-sm font-bold text-cyan-100/70">Promo included</dt>
+                  <dd className="font-black text-white">{promoPacks} free Reef Dive Packs</dd>
+                </div>
+              )}
               {preorderConfirmation ? (
                 <div className="flex flex-col gap-1 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
                   <dt className="text-sm font-bold text-cyan-100/70">Pre-order fulfillment</dt>

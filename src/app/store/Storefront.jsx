@@ -22,6 +22,7 @@ import {
   STORE_MAX_PER_PRODUCT_QUANTITY,
 } from "@/lib/store/cart.mjs";
 import { getOrCreateCheckoutRequest } from "@/lib/store/checkoutRequest.mjs";
+import { normalizeReefPromoCode, reefPromoPackCount } from "@/lib/store/reefPromo.mjs";
 import { shippingChargeRows } from "@/lib/store/shippingChargeRows.mjs";
 import {
   parseCheckoutRequestStorage,
@@ -344,6 +345,7 @@ export default function Storefront({
   const [cartReady, setCartReady] = useState(false);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [checkoutError, setCheckoutError] = useState("");
+  const [promoCode, setPromoCode] = useState("");
   const [isCartSummaryAhead, setIsCartSummaryAhead] = useState(true);
   const cartSummaryRef = useRef(null);
   const checkoutRequestRef = useRef(null);
@@ -392,6 +394,17 @@ export default function Storefront({
         window.sessionStorage.getItem(CHECKOUT_REQUEST_STORAGE_KEY),
         Date.now()
       );
+      // A return from an open Stripe session should reuse its held code and
+      // idempotency key, including when payment is still pending.
+      if (checkoutRequestRef.current) {
+        const saved = JSON.parse(checkoutRequestRef.current.fingerprint);
+        const heldCode = normalizeReefPromoCode(saved?.promoCode);
+        if (heldCode) {
+          setPromoCode(heldCode.match(/.{4}/g).join("-"));
+          setSelectedFulfillmentOptionId(saved.fulfillmentOptionId);
+          setSelectedProductionOptionId(saved.productionOptionId);
+        }
+      }
     } catch {
       checkoutRequestRef.current = null;
     }
@@ -409,6 +422,7 @@ export default function Storefront({
     [cart, productById]
   );
   const cartHasPreorders = cartItems.some(({ product }) => product.preorder);
+  const promoPacks = reefPromoPackCount(cartItems.map(({ product }) => product));
   const cartHasBinder = cartContainsStoreBinder(cartItems);
   const eligibleFulfillmentOptions = cartHasBinder
     ? fulfillmentOptions.filter((option) => option.id !== "priority-upgrade")
@@ -585,11 +599,22 @@ export default function Storefront({
 
     if (!cartItems.length || isCheckingOut) return;
 
+    const normalizedPromoCode = normalizeReefPromoCode(promoCode);
+    if (normalizedPromoCode === null) {
+      setCheckoutError("Enter the 16-character code from your promo card.");
+      return;
+    }
+    if (normalizedPromoCode && !promoPacks) {
+      setCheckoutError("Add a Starter Kit or an Expansion Deck, or clear the promo code.");
+      return;
+    }
+
     setCheckoutError("");
     setIsCheckingOut(true);
     const checkoutInput = {
       fulfillmentOptionId: selectedFulfillmentOption.id,
       displayedShippingCents: shippingCents,
+      promoCode: normalizedPromoCode || null,
       productionOptionId: selectedProductionOption.id,
       items: cartItems.map(({ product, quantity }) => ({
         productId: product.id,
@@ -1057,6 +1082,36 @@ export default function Storefront({
                     </li>
                   ))}
                 </ul>
+
+                {(promoPacks > 0 || promoCode) && (
+                  <div className="space-y-2 border-t border-white/20 pt-4">
+                    <label htmlFor="reef-promo-code" className="block text-sm font-black text-white">
+                      Reef Dive Pack promo code <span className="font-normal">(optional)</span>
+                    </label>
+                    <input
+                      id="reef-promo-code"
+                      type="text"
+                      autoComplete="off"
+                      spellCheck={false}
+                      autoCapitalize="characters"
+                      maxLength={64}
+                      placeholder="XXXX-XXXX-XXXX-XXXX"
+                      value={promoCode}
+                      disabled={isCheckingOut}
+                      aria-describedby="reef-promo-description"
+                      onChange={(event) => {
+                        setPromoCode(event.target.value);
+                        setCheckoutError("");
+                      }}
+                      className="w-full rounded-lg border border-white/25 bg-slate-950/50 px-3 py-2 font-mono text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-300"
+                    />
+                    <p id="reef-promo-description" className="text-xs leading-5 text-cyan-100/85">
+                      {promoPacks
+                        ? `A valid printed code adds ${promoPacks} free Reef Dive Packs to this order. One code per order.`
+                        : "Add a Starter Kit or an Expansion Deck to redeem your code."}
+                    </p>
+                  </div>
+                )}
 
                 {cartHasPreorders ? (
                   <div className="rounded-xl border border-amber-200/40 bg-amber-950/45 px-4 py-3 text-sm leading-6 text-amber-100">

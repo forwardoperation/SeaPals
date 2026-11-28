@@ -19,6 +19,7 @@ import {
   STORE_MAX_SHIPPING_WEIGHT_OUNCES,
   storeShippingOptionDefinitions,
 } from "../../data/store/shipping.js";
+import { normalizeReefPromoCode, reefPromoPackCount } from "./reefPromo.mjs";
 
 export const STORE_MAX_PER_PRODUCT_QUANTITY = 8;
 export const STORE_MAX_CART_QUANTITY = 8;
@@ -182,6 +183,7 @@ export function quoteCart(
   products,
   {
     fulfillmentOption = null,
+    promoCode = null,
     productionOption = null,
     shippingOption = null,
     maxPerProduct = STORE_MAX_PER_PRODUCT_QUANTITY,
@@ -298,6 +300,41 @@ export function quoteCart(
     );
   }
 
+  const normalizedPromoCode = normalizeReefPromoCode(promoCode);
+  if (normalizedPromoCode === null) {
+    throw new CartValidationError("Enter the 16-character code from your promo card.", "invalid_promo_code");
+  }
+  if (normalizedPromoCode) {
+    const quantity = reefPromoPackCount(quotedItems);
+    if (!quantity) {
+      throw new CartValidationError("Add a Starter Kit or an Expansion Deck to redeem this code.", "promo_ineligible");
+    }
+    const pack = productsById.get("reef-dive-pack");
+    if (!pack?.available || !Number.isSafeInteger(pack.shippingWeightOunces) || pack.shippingWeightOunces < 1) {
+      throw new CartValidationError("Reef Dive Packs are currently unavailable. Remove the code or try again later.", "promo_reward_unavailable");
+    }
+    const lineShippingWeightOunces = quantity * pack.shippingWeightOunces;
+    quotedItems.push({
+      productId: pack.id,
+      sku: pack.sku,
+      deckId: null,
+      category: pack.category,
+      name: "Reef Dive Pack (promo)",
+      isPromoReward: true,
+      ...getStoreItemFulfillmentSnapshot(pack),
+      checkoutDescription: "Free Reef Dive Pack included with your promo code.",
+      image: pack.image,
+      taxCode: pack.taxCode ?? null,
+      shippingWeightOunces: pack.shippingWeightOunces,
+      quantity,
+      unitAmountCents: 0,
+      lineTotalCents: 0,
+      lineShippingWeightOunces,
+    });
+    totalQuantity += quantity;
+    shippingWeightOunces += lineShippingWeightOunces;
+  }
+
   if (
     !Number.isSafeInteger(shippingWeightOunces) ||
     shippingWeightOunces > STORE_MAX_SHIPPING_WEIGHT_OUNCES
@@ -344,6 +381,7 @@ export function quoteCart(
 
   return {
     items: quotedItems,
+    promoCode: normalizedPromoCode || null,
     containsPreorders,
     fulfillmentType: getStoreOrderFulfillmentType(quotedItems),
     preorderCampaign: containsPreorders ? getStorePreorderCampaign(now) : null,

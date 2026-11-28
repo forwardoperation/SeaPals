@@ -10,6 +10,9 @@ import {
   figmaImageRoutes,
 } from "../../../scripts/manufacturing/sync-figma.mjs";
 import { conditionOutputMapping } from "./sourceGeometry.mjs";
+import { PROMO_ARTWORK, PROMO_INSERT_VERSION, validatePromoFrame } from "./promoArtwork.mjs";
+import { promoPrintService } from "./promoPrintService.mjs";
+import { validatePromoPrintJob } from "../../../scripts/manufacturing/promo-print.mjs";
 import { contentHash, generateBooster } from "./boosters.mjs";
 import { requireOrderArtwork, validateRelease } from "./integration.mjs";
 import { PRINT_BACKGROUNDS } from "./backdrops.mjs";
@@ -43,6 +46,7 @@ function releaseFor(selected) {
     catalog: selected.catalog, printTemplates: selected.templates,
     exportScope: selected.exportScope,
     ...(selected.flyerVersion ? { flyerVersion: selected.flyerVersion } : {}),
+    ...(selected.promoInsertVersion ? { promoInsertVersion: selected.promoInsertVersion } : {}),
     assets: Object.fromEntries(selected.sources.filter((item) => item.nodeId).map((item) => {
       const background = Object.values(PRINT_BACKGROUNDS).find((value) => value.assetId === item.id);
       const hash = contentHash(item.id);
@@ -51,6 +55,7 @@ function releaseFor(selected) {
         ...(item.kind === "flyer" ? { kind: "flyer" } : {}),
         width: background?.assetWidth ?? background?.width ?? (item.kind === "card" ? 750 : 2550),
         height: background?.assetHeight ?? background?.height ?? (item.kind === "card" ? 1050 : 3300),
+        ...(item.kind === "promo" ? { width: item.width, height: item.height, kind: item.kind } : {}),
         ...(item.kind === "sheet" ? { positions: Array.from({ length: ["sheet-murky-water-7", "sheet-stinging-fortress-7", "sheet-disruption-7"].includes(item.id) ? 8 : 9 }, (_, index) => ({ x: 167 + index % 3 * 720, y: 106 + Math.floor(index / 3) * 1008, width: 720, height: 1008 })) } : {}),
         ...(item.preserveSourcePositions || item.outputProfile ? nativeConditionMetadata(item) : {}),
       }];
@@ -61,7 +66,7 @@ function releaseFor(selected) {
 test("omitting products preserves the full export and its existing cache hash", () => {
   assert.equal(parseProducts([]), null);
   assert.equal(selectProductArtwork(source), source);
-  assert.equal(source.sources.length, 272);
+  assert.equal(source.sources.length, 273);
   assert.equal(source.exportScope, undefined);
 });
 
@@ -140,7 +145,7 @@ test("comma-separated selections are deterministic and share common back/backgro
 
 test("fixed products select their complete sheets and shared assets", () => {
   const selected = selectProductArtwork(source, ["coral-garden"]);
-  assert.equal(selected.sources.length, 9);
+  assert.equal(selected.sources.length, 10);
   assert.equal(selected.sources.filter((item) => item.kind === "sheet").length, 7);
   assert.ok(selected.sources.every((item) => item.kind !== "card"));
   assert.deepEqual(selected.catalog, source.catalog);
@@ -167,7 +172,7 @@ test("the recurring refresh retains all 15 products and every deck and Condition
   assert.deepEqual(products, [...Object.keys(FIXED_PRODUCTS), ...Object.keys(BOOSTER_PRODUCTS)].sort());
   assert.equal(products.length, 15);
   const selected = selectProductArtwork(source, products);
-  assert.equal(selected.sources.length, 272);
+  assert.equal(selected.sources.length, 273);
   assert.equal(selected.sources.filter(item => item.kind === "sheet").length, 51);
   assert.deepEqual(ids(selected.sources), ids(source.sources));
   const release = validateRelease(releaseFor(selected));
@@ -182,7 +187,7 @@ test("the recurring refresh retains all 15 products and every deck and Condition
 test("Starter Kit exports include both native flyers while other products retain their scope", () => {
   const selected = selectProductArtwork(source, ["starter-kit"]);
   assert.equal(selected.flyerVersion, FLYER_RECIPE_VERSION);
-  assert.equal(selected.sources.length, 20, "16 card sheets, two flyers and two shared templates");
+  assert.equal(selected.sources.length, 21, "16 card sheets, two flyers, one promo card and two shared templates");
   assert.deepEqual(selected.sources.filter(item => item.kind === "flyer"), FLYER_SOURCES);
   assert.equal(productPrintAssets("starter-kit", selected.flyerVersion).length, 18);
   assert.equal(selectProductArtwork(source, ["conditions-deck"]).flyerVersion, undefined);
@@ -213,4 +218,51 @@ test("flyer sync exports exact full-frame Letter bounds without card-grid normal
     assert.throws(() => validateFlyerSource({ ...node, clipsContent: false }, source), /complete native Letter flyer/);
     assert.throws(() => validateFlyerSource({ ...node, absoluteBoundingBox: { width: 720, height: 1008 } }, source), /complete native Letter flyer/);
   }
+});
+
+test("qualifying product releases pin the native promo and its measured code field", () => {
+  const a = PROMO_ARTWORK;
+  for (const id of ["starter-kit", "coral-garden", "blue-water"]) {
+    const selected = selectProductArtwork(source, [id]);
+    assert.equal(selected.promoInsertVersion, PROMO_INSERT_VERSION);
+    const release = releaseFor(selected);
+    validateRelease(release);
+    release.assets[a.id].width += 1;
+    assert.throws(() => validateRelease(release), /promo release/);
+  }
+  for (const id of ["reef-dive-pack", "conditions-deck", "accessory-set"]) {
+    const selected = selectProductArtwork(source, [id]);
+    assert.equal(selected.promoInsertVersion, undefined);
+    assert.ok(!selected.sources.some(item => item.id === a.id));
+  }
+  const node = { id:a.nodeId, type:"FRAME", clipsContent:true, absoluteBoundingBox:{ x:100, y:200, width:a.width, height:a.height },
+    children:[{ id:a.codeBoxNodeId, type:"RECTANGLE", absoluteBoundingBox:{ x:180, y:475, width:579, height:153 } }] };
+  validatePromoFrame(node);
+  node.children[0].absoluteBoundingBox.y += 25;
+  assert.throws(() => validatePromoFrame(node), /code field/);
+  assert.match(figmaImageRoutes("file", [a], "version")[0], /use_absolute_bounds=true/);
+});
+
+test("the paid-order claim converts the SQL sheet into an Epson job with only its two private assets", async () => {
+  const release = releaseFor(selectProductArtwork(source, ["coral-garden"]));
+  const orderId = "00000000-0000-4000-8000-000000000001";
+  const token = "00000000-0000-4000-8000-000000000002";
+  const jobRow = { order_id: orderId, order_number: "SP-PROOF", release_id: release.releaseId,
+    sheets: [{ unitIndex: 1, productId: "coral-garden", codes: ["0000-0000-0000-0001", "0000-0000-0000-0002", "0000-0000-0000-0003"] }] };
+  const db = {
+    rpc(name, args) {
+      assert.equal(name, "claim_store_reef_promo_print");
+      assert.deepEqual(args, { p_token: token, p_allow_test: false });
+      return { data: jobRow };
+    },
+    from(table) { assert.equal(table, "manufacturing_releases"); return this; },
+    select() { return this; },
+    eq(field, id) { assert.equal(field, "id"); assert.equal(id, release.releaseId); return this; },
+    single() { return { data: { manifest_text: JSON.stringify(release) } }; },
+  };
+  const job = await promoPrintService(db).claim(token, false);
+  const { assetIds } = validatePromoPrintJob(job);
+  assert.deepEqual(Object.keys(job.release.assets).sort(), assetIds.sort());
+  assert.equal(job.sheets[0].unit, 1);
+  assert.equal(job.sheets[0].codes.length, 3);
 });

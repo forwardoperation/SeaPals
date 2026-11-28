@@ -47,7 +47,9 @@ export function buildStoreOrderReservationArguments({
     p_shipping_cents: quote.shippingCents,
     p_total_cents: quote.totalCents,
     p_inventory_reserved_until: inventoryReservedUntil,
-    p_items: quote.items.map((item) => ({
+    // The database independently adds and reserves the gift in the same
+    // transaction that validates the printed code.
+    p_items: quote.items.filter((item) => !item.isPromoReward).map((item) => ({
       product_id: item.productId,
       product_category: item.category || "uncategorized",
       sku: item.sku,
@@ -72,8 +74,15 @@ export function storePreorderBackendIsMissing(error) {
 export async function reserveStoreOrderInventory(
   supabase,
   rpcArguments,
-  { containsPreorders = false } = {}
+  { containsPreorders = false, promoCode = null } = {}
 ) {
+  const promoResult = await supabase.rpc("reserve_store_order_with_promo", {
+    ...rpcArguments,
+    p_promo_code: promoCode,
+  });
+  if (promoCode || !storePreorderBackendIsMissing(promoResult.error)) {
+    return promoResult;
+  }
   const result = await supabase.rpc("reserve_store_order_with_preorders", rpcArguments);
   if (!containsPreorders && storePreorderBackendIsMissing(result.error)) {
     // An older deployment can still accept ordinary Dive Pack/accessory

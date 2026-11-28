@@ -68,7 +68,8 @@ export function readOnlyAuditFetch(origin, fetchImpl = fetch) {
   return async (input, init = {}) => {
     const target = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
     const method = (init.method ?? input?.method ?? 'GET').toUpperCase();
-    const reads = ['/rest/v1/manufacturing_releases', '/rest/v1/manufacturing_orders', '/rest/v1/manufacturing_settings', `/storage/v1/bucket/${ARTWORK_BUCKET}`];
+    const reads = ['/rest/v1/manufacturing_releases', '/rest/v1/manufacturing_orders', '/rest/v1/manufacturing_settings',
+      '/rest/v1/store_reef_promo_print_jobs', `/storage/v1/bucket/${ARTWORK_BUCKET}`];
     if (target.origin !== origin || !(method === 'GET' && reads.includes(target.pathname) || method === 'POST' && target.pathname === `/storage/v1/object/list/${ARTWORK_BUCKET}`)) fail('The storage audit refused a non-read-only or out-of-scope request.');
     return fetchImpl(input, { ...init, redirect: 'error', signal: AbortSignal.timeout(60_000) });
   };
@@ -82,10 +83,24 @@ export async function collectArtworkSnapshot(db) {
       readRows('manufacturing_orders', 'order_id,release_id,manifest_text,phase', 'order_id'),
       db.from('manufacturing_settings').select('active_release,artwork_cleanup_token,artwork_cleanup_started_at').eq('id', true).single(),
     ]);
+    // Pre-promo databases have no orders in this queue. Once any promo release
+    // exists, an absent/unreadable queue is an incomplete reference snapshot.
+    const hasPromoArt = releases.some(row => JSON.parse(row.manifest_text)?.promoInsertVersion);
+    const promoJobs = await collectCountedRows(async (offset, size) => {
+      const page = await db.from('store_reef_promo_print_jobs').select('order_id,release_id', { count: 'exact' })
+        .order('order_id').range(offset, offset + size - 1);
+      if (!hasPromoArt && offset === 0 && ['42P01', 'PGRST205'].includes(page.error?.code))
+        return { data: [], error: null, count: 0 };
+      return page;
+    }, { key: 'order_id' });
     const setting = successful(result, 'Retention registry');
     if (!(setting.artwork_cleanup_token === null || typeof setting.artwork_cleanup_token === 'string') || !(setting.artwork_cleanup_started_at === null || typeof setting.artwork_cleanup_started_at === 'string')) fail('Retention registry is incomplete; apply manufacturing-artwork-retention.sql.');
     if ((setting.artwork_cleanup_token === null) !== (setting.artwork_cleanup_started_at === null)) fail('Cleanup registry fields are inconsistent.');
-    return { releases, jobs, setting };
+    // A customer may have a card job and an independent coupon print job with
+    // different release pins. The latter needs no serialized card manifest.
+    return { releases, jobs: [...jobs, ...promoJobs.map(row => ({
+      order_id: `promo:${row.order_id}`, release_id: row.release_id, manifest_text: null,
+    }))], setting };
   };
   const before = await references();
   const readObjects = () => collectArtworkObjects((prefix, options) => db.storage.from(ARTWORK_BUCKET).list(prefix, options));

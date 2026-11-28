@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { randomUUID, createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { renderJob, verifiedPng } from "./render.mjs";
+import { renderPromoOrder, validatePromoPrintJob } from "./promo-print.mjs";
 import { preflightPrintAssets } from "../../src/lib/manufacturing/printPlan.mjs";
 import { printSidesForSheet } from "../../src/lib/manufacturing/sheetKinds.mjs";
 import { PRIVATE_ROOT as privateRoot, atomicJson } from "./orders.mjs";
@@ -72,7 +73,7 @@ export async function submitPdf(config, job, {
   receiptRoot = path.join(privateRoot, "print-receipts"),
 } = {}) {
   if (config.calibrationConfirmed !== true)
-    throw new Error("Calibrate and confirm both printer profiles before submission.");
+    throw new Error("Calibrate and confirm the printer profile before submission.");
   assertCanSubmit();
   const prepared = await prepare(config, job);
   const sourceBytes = await readFile(job.file), preparedBytes = await readFile(prepared.file);
@@ -184,12 +185,13 @@ export function agentClient(siteOrigin, token, fetchImpl = fetch) {
         }
       }
     },
-    async download(job, id) {
+    async download(job, id, kind) {
       const url = new URL(endpoint);
       url.search = new URLSearchParams({
         orderId: job.order_id,
         leaseToken: job.lease_token,
         assetId: id,
+        ...(kind === "promo" ? { kind } : {}),
       });
       const response = await fetchImpl(url, {
         headers: { Authorization: `Bearer ${token}` },
@@ -206,6 +208,64 @@ export function agentClient(siteOrigin, token, fetchImpl = fetch) {
       return bytes;
     },
   };
+}
+
+async function cachedArtwork({ job, client, assetDir, ids, kind }) {
+  await mkdir(assetDir, { recursive: true });
+  const files = {};
+  for (const id of ids) {
+    const asset = job.release.assets[id];
+    const file = path.join(assetDir, `${asset.sha256}.png`);
+    try {
+      await verifiedPng(file, asset);
+    } catch {
+      const temp = `${file}.${randomUUID()}.tmp`;
+      await writeFile(temp, await client.download(job, id, kind), { flush: true });
+      await verifiedPng(temp, asset);
+      await rename(temp, file);
+    }
+    files[id] = file;
+  }
+  return files;
+}
+
+export async function runPromoPrint({ job, client, config, root = privateRoot, print = submitPdf, prepare = preparePrinterPdf }) {
+  const common = { orderId: job.order_id, leaseToken: job.lease_token };
+  // The DB grants two minutes per renewal. Measure from request start so a
+  // suspended PC or delayed response cannot authorize a stale physical print.
+  let leaseDeadline = 0, leaseLost = false;
+  const post = async (action, extra) => {
+    const startedAt = Date.now();
+    if (!(await client.post({ action, ...common, ...extra }))?.ok)
+      throw new Error("The promo print queue did not acknowledge this action.");
+    if (action === "promo_start" || action === "promo_heartbeat")
+      leaseDeadline = Math.max(leaseDeadline, startedAt + 120_000);
+  };
+  const heartbeat = setInterval(() => {
+    post("promo_heartbeat").catch(() => { leaseLost = true; });
+  }, 30_000);
+  heartbeat.unref();
+  const assertCanSubmit = () => {
+    if (leaseLost || Date.now() >= leaseDeadline) throw new Error("Promo print lease lost. Check the order's print status.");
+  };
+  try {
+    const { assetIds } = validatePromoPrintJob(job);
+    const assetFiles = await cachedArtwork({ job, client, assetDir: path.join(root, "assets"), ids: assetIds, kind: "promo" });
+    const target = await renderPromoOrder({ job, assetFiles, outputDir: path.join(root, "promo-orders", job.order_id, job.lease_token) });
+    await prepare(config, target);
+    await post("promo_start");
+    assertCanSubmit();
+    // The durable server-side start precedes the single physical submission.
+    // A crash or unknown spool result requires staff review of these same codes.
+    await print(config, target, { assertCanSubmit });
+    await post("promo_done");
+    return { orderId: job.order_id, status: "promo_submitted", sheets: job.sheets.length };
+  } catch (error) {
+    await post("promo_block", { issue: error.message }).catch(() => {});
+    throw error;
+  } finally {
+    clearInterval(heartbeat);
+  }
 }
 export async function runJob({
   job,
@@ -294,21 +354,8 @@ export async function runJob({
         "An earlier print attempt needs operator review. Confirm the paper or authorize a reprint.",
       );
     if (state.hold) throw new Error("Order is on hold.");
-    const files = {};
-    for (const id of preflightPrintAssets(job.manifest, job.release)
-      .requiredAssetIds) {
-      const asset = job.release.assets[id],
-        file = path.join(assetDir, `${asset.sha256}.png`);
-      try {
-        await verifiedPng(file, asset);
-      } catch {
-        const temp = `${file}.${randomUUID()}.tmp`;
-        await writeFile(temp, await client.download(job, id), { flush: true });
-        await verifiedPng(temp, asset);
-        await rename(temp, file);
-      }
-      files[id] = file;
-    }
+    const files = await cachedArtwork({ job, client, assetDir,
+      ids: preflightPrintAssets(job.manifest, job.release).requiredAssetIds });
     const rendered = await render({
       manifest: job.manifest,
       release: job.release,
@@ -356,10 +403,11 @@ export async function runJob({
 }
 async function main() {
   const args = process.argv.slice(2),
+    promoOnly = args.includes("--promo-only"),
     configPath = args[args.indexOf("--config") + 1];
   if (!args.includes("--config") || !configPath)
     throw new Error(
-      "Use --config .private/manufacturing/printers.json. Use --once for one poll.",
+      "Use --config .private/manufacturing/printers.json. Use --once for one poll or --promo-only for paid-order inserts.",
     );
   const config = JSON.parse(await readFile(configPath, "utf8"));
   if (process.platform !== "win32")
@@ -369,52 +417,55 @@ async function main() {
   await access(config.sumatraPath);
   if (config.calibrationConfirmed !== true)
     throw new Error(
-      "Set calibrationConfirmed only after checking the Epson and Canon output at actual size.",
+      "Set calibrationConfirmed after checking the configured printer output at actual size.",
     );
   if (!process.env.MANUFACTURING_AGENT_TOKEN)
     throw new Error(
       "Set MANUFACTURING_AGENT_TOKEN in the local process environment.",
     );
-  for (const side of ["fronts", "backs", "ticket"])
-    printerArguments(config, { side, file: path.resolve("example.pdf") });
+  for (const side of promoOnly ? ["fronts"] : ["fronts", "backs", "ticket"])
+    printerArguments(config, { side, file: path.resolve("example.pdf"), ...(promoOnly ? { kind: "promo-insert" } : {}) });
   const client = agentClient(
     config.siteOrigin,
     process.env.MANUFACTURING_AGENT_TOKEN,
   );
-  do {
-    try {
-      const r = await client.post({
-        action: "claim",
-        leaseToken: randomUUID(),
-      });
-      if (r.job && !r.job.blocked)
-        console.log(
-          JSON.stringify(
-            await runJob({
-              job: r.job,
-              client,
-              config,
-              siteOrigin: config.siteOrigin,
-            }),
-          ),
-        );
-      else
-        console.log(
-          JSON.stringify({
-            status: r.disabled
-              ? "disabled"
-              : r.job?.blocked
-                ? "blocked"
-                : "idle",
-            orderId: r.job?.orderId,
-          }),
-        );
-    } catch (error) {
-      console.error(error.message);
+  // The independent paid-order poll can run during a long card job. Serialize
+  // physical submissions per Windows printer so the next promo can use the
+  // Epson after the current page, without interrupting an active spool attempt.
+  const printerTails = new Map();
+  const print = async (config, target, options) => {
+    const key = config[target.side].printerName.toLowerCase();
+    const prior = printerTails.get(key) ?? Promise.resolve();
+    const attempt = prior.catch(() => {}).then(() => submitPdf(config, target, options));
+    printerTails.set(key, attempt);
+    try { return await attempt; } finally {
+      if (printerTails.get(key) === attempt) printerTails.delete(key);
     }
-    if (args.includes("--once")) break;
-    await pause(15_000);
-  } while (true);
+  };
+  const poll = async (action) => {
+    do {
+      try { await action(); } catch (error) { console.error(error.message); }
+      if (args.includes("--once")) break;
+      await pause(15_000);
+    } while (true);
+  };
+  const promos = () => poll(async () => {
+    const { job } = await client.post({ action: "promo_claim", leaseToken: randomUUID() });
+    if (job) console.log(JSON.stringify(await runPromoPrint({ job, client, config, print })));
+  });
+  const cards = () => poll(async () => {
+    const r = await client.post({ action: "claim", leaseToken: randomUUID() });
+    if (r.job && !r.job.blocked) {
+      console.log(JSON.stringify(await runJob({ job: r.job, client, config, print, siteOrigin: config.siteOrigin })));
+    } else {
+      console.log(JSON.stringify({
+        status: r.disabled ? "disabled" : r.job?.blocked ? "blocked" : "idle",
+        orderId: r.job?.orderId,
+      }));
+    }
+  });
+  if (promoOnly) await promos();
+  else await Promise.all([promos(), cards()]);
 }
 if (
   process.argv[1] &&

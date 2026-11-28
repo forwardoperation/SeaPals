@@ -77,12 +77,48 @@ test('network transport cannot upload, archive, delete, invoke RPCs, or send cre
 });
 function fakeDatabase({changeReferences=false,changeObjects=false}={}){
  const s=fixture();let settingsCalls=0,rootCalls=0;
- return {from(table){return {select(){return this;},order(){return this;},range(){const data=table==='manufacturing_releases'?s.releases:s.jobs;return Promise.resolve({data:structuredClone(data),error:null,count:data.length});},eq(){return this;},single(){settingsCalls++;return Promise.resolve({data:{active_release:changeReferences&&settingsCalls>1?'old':'active',artwork_cleanup_token:null,artwork_cleanup_started_at:null},error:null});}};},storage:{getBucket:async()=>({data:s.bucket,error:null}),from(){return{list:async(prefix,{offset})=>{if(prefix===''&&offset===0)rootCalls++;const p=listing(s.objects.map((o,i)=>({...listedObject(i+1),metadata:{size:o.size},created_at:o.created_at,updated_at:o.updated_at})));if(changeObjects&&rootCalls>1)p['manufacturing/sha256'][0].metadata.size=999;return{data:p[prefix].slice(offset,offset+500),error:null};}};}}};
+ return {from(table){return {select(){return this;},order(){return this;},range(){const data=table==='manufacturing_releases'?s.releases:table==='store_reef_promo_print_jobs'?[]:s.jobs;return Promise.resolve({data:structuredClone(data),error:null,count:data.length});},eq(){return this;},single(){settingsCalls++;return Promise.resolve({data:{active_release:changeReferences&&settingsCalls>1?'old':'active',artwork_cleanup_token:null,artwork_cleanup_started_at:null},error:null});}};},storage:{getBucket:async()=>({data:s.bucket,error:null}),from(){return{list:async(prefix,{offset})=>{if(prefix===''&&offset===0)rootCalls++;const p=listing(s.objects.map((o,i)=>({...listedObject(i+1),metadata:{size:o.size},created_at:o.created_at,updated_at:o.updated_at})));if(changeObjects&&rootCalls>1)p['manufacturing/sha256'][0].metadata.size=999;return{data:p[prefix].slice(offset,offset+500),error:null};}};}}};
 }
 test('collector compares two full metadata passes and omits cleanup tokens',async()=>{
  const s=await collectArtworkSnapshot(fakeDatabase());assert.equal(s.objects.length,6);assert.equal(s.cleanupActive,false);assert.equal(JSON.stringify(s).includes('artwork_cleanup_token'),false);assert.equal(audit(s).usage.bytes,210);
  await assert.rejects(()=>collectArtworkSnapshot(fakeDatabase({changeReferences:true})),/changed during/);
  await assert.rejects(()=>collectArtworkSnapshot(fakeDatabase({changeObjects:true})),/changed during/);
+});
+test('paid-order inserts pin their release independently of the same customer card job', async () => {
+  const db = fakeDatabase(), fallback = db.from.bind(db);
+  db.from = table => {
+    if (table !== 'store_reef_promo_print_jobs') return fallback(table);
+    return { select(fields) { assert.equal(fields, 'order_id,release_id'); return this; }, order() { return this; },
+      range() { return { data: [{ order_id: 'job1', release_id: 'old' }], error: null, count: 1 }; } };
+  };
+  const snapshot = await collectArtworkSnapshot(db);
+  assert.equal(audit(snapshot).jobCount, 2);
+  assert.deepEqual(audit(snapshot).protectedReleaseIds, ['active', 'job-release', 'old']);
+  assert.throws(() => audit(snapshot, { archiveReleaseIds: ['old'] }), /unpinned/);
+});
+test('an absent legacy promo queue is allowed only before any promo artwork is published', async () => {
+  const db = fakeDatabase(), fallback = db.from.bind(db);
+  let hasPromoArt = false, code = 'PGRST205';
+  db.from = table => {
+    const query = fallback(table);
+    if (table === 'store_reef_promo_print_jobs')
+      query.range = async () => ({ error: { code }, data: null, count: null });
+    if (hasPromoArt && table === 'manufacturing_releases') {
+      const range = query.range;
+      query.range = async (...args) => {
+        const page = await range(...args);
+        const entry = page.data[0];
+        entry.manifest_text = JSON.stringify({ ...JSON.parse(entry.manifest_text), promoInsertVersion: 'reef-dive-promo-v1' });
+        return page;
+      };
+    }
+    return query;
+  };
+  assert.equal((await collectArtworkSnapshot(db)).jobs.length, 1);
+  hasPromoArt = true;
+  await assert.rejects(collectArtworkSnapshot(db), /metadata.*failed/);
+  hasPromoArt = false; code = '42501';
+  await assert.rejects(collectArtworkSnapshot(db), /metadata.*failed/);
 });
 test('CLI requires explicit project and exposes no apply/delete argument',()=>{
  assert.equal(parseAuditArguments(['--project-ref','abcdefghijklmnopqrst']).graceDays,7);assert.deepEqual(parseAuditArguments(['--project-ref','abcdefghijklmnopqrst','--archive-release','old']).archiveReleaseIds,['old']);

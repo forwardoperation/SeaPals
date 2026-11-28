@@ -18,20 +18,31 @@ test("ordinary orders alone can fall back before the preorder migration is insta
     const reserved = { data: { id: "reserved" }, error: null };
     const supabase = { rpc: async (name, args) => {
       calls.push({ name, args });
-      return calls.length === 1 ? missing : reserved;
+      return name === "reserve_store_order_inventory" ? reserved : missing;
     } };
     const args = { p_items: [] };
     assert.equal(await reserveStoreOrderInventory(supabase, args, { containsPreorders }),
       containsPreorders ? missing : reserved);
     assert.deepEqual(calls.map((call) => call.name), containsPreorders
-      ? ["reserve_store_order_with_preorders"]
-      : ["reserve_store_order_with_preorders", "reserve_store_order_inventory"]);
-    assert.ok(calls.every((call) => call.args === args));
+      ? ["reserve_store_order_with_promo", "reserve_store_order_with_preorders"]
+      : ["reserve_store_order_with_promo", "reserve_store_order_with_preorders", "reserve_store_order_inventory"]);
+    assert.deepEqual(calls[0].args, { ...args, p_promo_code: null });
+    assert.ok(calls.slice(1).every((call) => call.args === args));
   }
   let attempts = 0;
   const blocked = { data: null, error: { code: "42501" } };
   assert.equal(await reserveStoreOrderInventory({ rpc: async () => { attempts++; return blocked; } }, {}), blocked);
   assert.equal(attempts, 1);
+});
+
+test("a printed code cannot fall back to a reservation without promotion validation", async () => {
+  const missing = { data: null, error: { code: "PGRST202" } };
+  const calls = [];
+  const supabase = { rpc: async (name, args) => { calls.push([name, args]); return missing; } };
+  const args = { p_items: [] };
+  const promoCode = "1234567890ABCDEF";
+  assert.equal(await reserveStoreOrderInventory(supabase, args, { promoCode }), missing);
+  assert.deepEqual(calls, [["reserve_store_order_with_promo", { ...args, p_promo_code: promoCode }]]);
 });
 
 test("inventory reservations use the same one-hour deadline for the ledger and Stripe", () => {

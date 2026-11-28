@@ -93,6 +93,11 @@ globalThis.fetch = async (input) => {
     payload = fixtures.supabasePreorderContract;
   } else if (
     url.hostname === "example.supabase.co" &&
+    url.pathname === "/rest/v1/rpc/check_store_reef_promo_contract_v1"
+  ) {
+    payload = fixtures.supabaseReefPromoContract;
+  } else if (
+    url.hostname === "example.supabase.co" &&
     url.pathname === "/rest/v1/rpc/check_store_pa_quarterly_report_contract_v1"
   ) {
     payload = fixtures.supabasePaQuarterlyReportContract;
@@ -194,6 +199,7 @@ function runOnlineLiveCheck(fixtureOverrides = {}, environmentOverrides = {}) {
     ],
     supabaseInventoryContract: true,
     supabasePreorderContract: true,
+    supabaseReefPromoContract: true,
     supabasePaQuarterlyReportContract: true,
     supabaseInventory: storeLaunchProductIds.map((productId) => ({
       sku: storeProductDefinitionsById.get(productId).sku,
@@ -270,6 +276,13 @@ test("launch readiness names a missing approved product", () => {
   assert.equal(result.status, 1);
   assert.match(result.stdout, /TODO.*Exact approved launch allowlist/);
   assert.match(result.stdout, /blue-water/);
+});
+
+test("online launch checks both the promo redemption ledger and print queue", () => {
+  const result = runOnlineLiveCheck({ supabaseReefPromoContract: false });
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /TODO.*Supabase Reef promo codes and print queue/);
+  assert.match(result.stdout, /store-reef-promo-prints\.sql/);
 });
 
 test("launch readiness rejects prepared products outside the approved allowlist", () => {

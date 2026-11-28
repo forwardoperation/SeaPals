@@ -19,6 +19,43 @@ status, artwork eligibility, deployment steps, and commands.
 
 ## Confirmed production rules
 
+### Promo sheets for paid online orders
+
+Successful payment queues one separate Epson sheet per purchased Starter Kit or
+Expansion Deck, including items fulfilled from stock and preorders. The sheets
+print independently of workshop card jobs. Each Starter Kit sheet carries six
+unique codes and each Expansion Deck sheet carries three. Pack each sheet with
+the item named on it. Stock builds and purchases of individual Dive Packs do
+not generate sheets.
+
+The private artwork sync imports `free-dive-pack-promo` (Promos frame
+`4739:19175`) and verifies its code field. Each coupon occupies a slot on
+the existing `die-cut-front-epson-template` (Page_Templates frame
+`4311:139557`). The helper sends one Letter PDF per order. Each page identifies
+its order and product. Under **Admin → Orders**, open the order to check the
+sheet count and printer status. Inspect the output if a submission needs review.
+Staff can confirm it or reprint the same sheets with their original codes.
+
+To activate, apply `supabase/store-reef-promos.sql` followed by
+`supabase/store-reef-promo-prints.sql` to the store with the existing workshop
+migrations. Deploy the updated Worker, run the normal private artwork sync
+and publish its promo-capable release, then restart the updated workshop
+printer helper. Orders paid after the queue migration wait for the helper and
+artwork. Existing paid orders are not backfilled. The normal helper polls both
+queues. For a dedicated Epson station, run the existing helper with
+`--promo-only` and the configured printer profile. The promo queue follows
+`MANUFACTURING_ENABLED` by default. Set `STORE_PROMO_PRINTING_ENABLED` to
+`true` or `false` to control it independently.
+
+Use one printed code per checkout. A cart with any Starter Kit earns four free
+Reef Dive Packs. A cart with one or more Expansion Decks earns two when it has
+no Starter Kit. Codes activate the first time the source order is marked
+shipped or ready for pickup and are valid for 30 days. Bonus packs appear on
+the paid order as a separate zero-price line and use the same Reef stock as
+purchased packs.
+
+### Card production
+
 - Each booster contains five commons, three uncommons, and one rare slot.
 - A pack uses only printings in its own Reef, Deep, or Oceanic set list. There
   is no shared pool of action cards across sets.

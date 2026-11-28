@@ -147,6 +147,7 @@ export async function POST(request) {
     quote = quoteCart(payload?.items, configuration.products, {
       fulfillmentOption,
       productionOption,
+      promoCode: payload?.promoCode,
     });
     if (quote.fulfillmentMethod === "shipping" && payload?.displayedShippingCents !== quote.shippingCents) {
       return json(
@@ -222,7 +223,11 @@ export async function POST(request) {
       }
     }
 
-    console.error("Store checkout failed", error);
+    if (error instanceof OrderStoreError &&
+        ["promo_unavailable", "promo_ineligible", "checkout_request_conflict", "promo_backend_not_ready"].includes(error.code)) {
+      return json({ error: error.message, code: error.code }, error.status);
+    }
+    console.error("Store checkout failed", quote.promoCode ? error.code || error.name : error);
     const status = inventoryReleaseFailed
       ? 503
       : error instanceof StripeApiError || error instanceof OrderStoreError

@@ -21,6 +21,7 @@ import {
   reconcilePaSalesTaxPeriod,
 } from "@/lib/store/paSalesTaxReturn.mjs";
 import { shippingChargeRows } from "@/lib/store/shippingChargeRows.mjs";
+import PromoPrintPanel from "./PromoPrintPanel";
 
 const TOKEN_STORAGE_KEY = "seapals-store-admin-token";
 
@@ -602,7 +603,7 @@ function Totals({ order }) {
   );
 }
 
-function OrderCard({ order, onSave, saving }) {
+function OrderCard({ order, adminToken, onSave, saving }) {
   const detailsId = useId();
   const [expanded, setExpanded] = useState(false);
   const [fulfillmentStatus, setFulfillmentStatus] = useState(
@@ -929,6 +930,9 @@ function OrderCard({ order, onSave, saving }) {
                   No line items were returned for this order.
                 </p>
               ) : null}
+              {isPaid(order) && order.store_order_items?.some((item) =>
+                item.product_id === "starter-kit" || item.product_category === "expansion-decks"
+              ) && <PromoPrintPanel orderId={order.id} adminToken={adminToken} />}
             </section>
 
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-1">
@@ -2509,6 +2513,7 @@ export default function OrdersDashboard() {
               <OrderCard
                 key={order.id}
                 order={order}
+                adminToken={adminToken}
                 onSave={saveFulfillment}
                 saving={savingId === order.id}
               />

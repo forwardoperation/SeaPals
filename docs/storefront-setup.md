@@ -421,11 +421,22 @@ carrier service or guarantee delivery within one day. The $10 fee appears once
 per order regardless of its item count; do not fold it into a product price or
 create a rush SKU.
 
-Keep `STRIPE_ALLOW_PROMOTION_CODES=false`. The readiness checker fails closed
-if it is enabled because the private order ledger does not yet reconcile a
-`discount_cents` field against Stripe Checkout's
-`total_details.amount_discount`. Add and verify that reconciliation before
-offering any promotion code, or staff totals can disagree with Stripe.
+Keep `STRIPE_ALLOW_PROMOTION_CODES=false`. The readiness checker enforces
+this setting because the store ledger does not reconcile Stripe discounts.
+Customers enter printed Reef Dive Pack codes in the store cart. The store
+reserves the code and the bonus packs together, then sends a $0 product line
+to Stripe Checkout. A completed payment spends the code. A verified terminal
+unpaid checkout releases both the code and the packs.
+
+Apply `supabase/store-reef-promos.sql` after `supabase/store-preorders.sql`.
+Once the workshop migrations are installed, apply
+`supabase/store-reef-promo-prints.sql` to queue inserts on payment. Each
+purchased Starter Kit gets six codes and each purchased Expansion Deck gets
+three. The 30-day redemption period starts when the order is marked Shipped
+or Ready for Pickup, or Picked Up if staff skip the readiness step. On a
+later qualifying purchase, one code adds four Reef Dive Packs if the cart
+includes a Starter Kit, or two with an Expansion Deck. See the
+[workshop instructions](manufacturing-workflow.md) for Epson printing.
 
 Keep `STORE_SHOW_FUTURE_PRODUCTS=false` for the launch store. Run
 `npm.cmd run store:check:online` against the exact twelve-product production

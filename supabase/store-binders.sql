@@ -265,6 +265,11 @@ begin
     'items', v_normalized_items
   );
 
+  -- Retain the paid-only fingerprint for existing clients and pre-promo orders.
+  if p_items #>> '{0,reef_promo_reserved}' = 'true' then
+    v_request_snapshot := v_request_snapshot || '{"reef_promo_reserved":true}'::jsonb;
+  end if;
+
   -- Serialize identical HTTP request IDs before checking the unique index.
   perform pg_advisory_xact_lock(
     hashtextextended(p_checkout_request_id::text, 0)

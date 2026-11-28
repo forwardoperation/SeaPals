@@ -88,10 +88,30 @@ export async function createPendingStoreOrder({
   const { data, error } = await reserveStoreOrderInventory(
     supabase,
     rpcArguments,
-    { containsPreorders: quote.containsPreorders }
+    { containsPreorders: quote.containsPreorders, promoCode: quote.promoCode }
   );
 
   if (error) {
+    if (error.message === "store_promo_unavailable") {
+      throw new OrderStoreError("This promo code is invalid, expired, or already in use.", {
+        code: "promo_unavailable", status: 409,
+      });
+    }
+    if (error.message === "store_promo_ineligible") {
+      throw new OrderStoreError("Add a Starter Kit or an Expansion Deck to redeem this code.", {
+        code: "promo_ineligible", status: 400,
+      });
+    }
+    if (error.message === "store_checkout_request_conflict" || error.message === "store_checkout_request_closed") {
+      throw new OrderStoreError("That checkout has changed or closed. Start checkout again with your current cart.", {
+        code: "checkout_request_conflict", status: 409,
+      });
+    }
+    if (quote.promoCode && storePreorderBackendIsMissing(error)) {
+      throw new OrderStoreError("Promo checkout is temporarily unavailable. Try again later to use your code.", {
+        code: "promo_backend_not_ready", status: 503,
+      });
+    }
     await releaseOrderInventoryBestEffort(
       supabase,
       id,
