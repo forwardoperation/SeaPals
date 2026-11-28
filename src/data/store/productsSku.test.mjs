@@ -315,6 +315,7 @@ test("the Starter Kit, Accessories Kit, and prepared components preserve the own
     "1 Conditions Deck (18 cards)",
     "7 dice: D4, D6, D8, D10, D12, D20, and D100",
     "15 Reef Point tokens",
+    "1 sheet of 6 single-use promo codes. Redeem one per future Starter Kit order for 6 free Reef Dive Packs.",
   ]);
   assert.equal(productsById.get("starter-kit")?.defaultPriceCents, 5000);
   assert.equal(productsById.get("conditions-deck")?.cardsIncluded, 18);

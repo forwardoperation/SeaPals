@@ -1,7 +1,7 @@
 import { assetKey, validateRelease } from "./integration.mjs";
 import { PROMO_ARTWORK, PROMO_INSERT_VERSION } from "./promoArtwork.mjs";
 
-const statusFields = "status,sheet_count,issue,updated_at";
+const statusFields = "status,sheet_count,issue,updated_at,offer_version";
 
 async function result(query) {
   const { data, error } = await query;
@@ -49,7 +49,12 @@ export function promoPrintService(db) {
       const release = await artwork(row.release_id);
       return Object.hasOwn(release.assets, id) ? assetKey(release.assets[id]) : null;
     },
-    status: orderId => result(db.from("store_reef_promo_print_jobs").select(statusFields).eq("order_id", orderId).maybeSingle()),
+    async status(orderId) {
+      const job = await result(db.from("store_reef_promo_print_jobs").select(statusFields).eq("order_id", orderId).maybeSingle());
+      if (!job) return null;
+      const { offer_version, ...summary } = job;
+      return offer_version === 1 ? { ...summary, retired: true } : summary;
+    },
     review: (orderId, action, expectedUpdatedAt) => result(db.rpc("admin_store_reef_promo_print", {
       p_order: orderId, p_action: action, p_expected: expectedUpdatedAt,
     })),

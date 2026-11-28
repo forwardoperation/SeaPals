@@ -93,7 +93,7 @@ globalThis.fetch = async (input) => {
     payload = fixtures.supabasePreorderContract;
   } else if (
     url.hostname === "example.supabase.co" &&
-    url.pathname === "/rest/v1/rpc/check_store_reef_promo_contract_v1"
+    url.pathname === "/rest/v1/rpc/check_store_reef_promo_contract_v2"
   ) {
     payload = fixtures.supabaseReefPromoContract;
   } else if (
@@ -283,6 +283,8 @@ test("online launch checks both the promo redemption ledger and print queue", ()
   assert.equal(result.status, 1);
   assert.match(result.stdout, /TODO.*Supabase Reef promo codes and print queue/);
   assert.match(result.stdout, /store-reef-promo-prints\.sql/);
+  const decksOnly = runOnlineLiveCheck({ supabaseReefPromoContract: false }, { STORE_AVAILABLE_PRODUCT_IDS: "coral-garden" });
+  assert.doesNotMatch(decksOnly.stdout, /Supabase Reef promo codes and print queue/);
 });
 
 test("launch readiness rejects prepared products outside the approved allowlist", () => {

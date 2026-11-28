@@ -209,7 +209,7 @@ export default async function StoreSuccessPage({ searchParams }) {
                 </dt>
                 <dd className="font-black text-white">{paymentState}</dd>
               </div>
-              {paymentComplete && [2, 4].includes(promoPacks) && (
+              {paymentComplete && Number.isSafeInteger(promoPacks) && promoPacks > 0 && (
                 <div className="flex flex-col gap-1 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
                   <dt className="text-sm font-bold text-cyan-100/70">Promo included</dt>
                   <dd className="font-black text-white">{promoPacks} free Reef Dive Packs</dd>

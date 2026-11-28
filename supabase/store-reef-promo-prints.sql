@@ -11,8 +11,13 @@ create table if not exists public.store_reef_promo_print_jobs (
   leased_until timestamptz,
   issue text,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  offer_version smallint not null default 2
 );
+-- Existing jobs retain the artwork and terms they were created with. They
+-- remain available for auditing and cannot be claimed by the new printer.
+alter table public.store_reef_promo_print_jobs add column if not exists offer_version smallint not null default 1;
+alter table public.store_reef_promo_print_jobs alter column offer_version set default 2;
 create index if not exists store_reef_promo_print_queue on public.store_reef_promo_print_jobs(created_at)
   where status in ('queued','preparing','submitting');
 alter table public.store_reef_promo_print_jobs enable row level security;
@@ -64,18 +69,18 @@ begin
   perform pg_advisory_xact_lock(hashtextextended(p_token::text,0));
   -- Once a sheet may have reached the spooler only staff can submit it again.
   update store_reef_promo_print_jobs set status='needs_review',issue='Check the Epson output before reprinting.',
-    leased_until=null,updated_at=clock_timestamp() where status='submitting' and leased_until<=now();
+    leased_until=null,updated_at=clock_timestamp() where offer_version=2 and status='submitting' and leased_until<=now();
   select * into job from store_reef_promo_print_jobs where lease_token=p_token;
   if found then
-    if job.status<>'preparing' or job.leased_until<=now() then return null; end if;
+    if job.offer_version<>2 or job.status<>'preparing' or job.leased_until<=now() then return null; end if;
     select * into purchase from store_orders where id=job.order_id;
     if not store_reef_promo_printable(purchase) or not (purchase.payment_livemode or p_allow_test) then return null; end if;
   else
     -- A shared settings lock serializes the pin with release activation and archive.
     select r.id into active_id from manufacturing_settings s join manufacturing_releases r on r.id=s.active_release
-      where s.id and r.manifest_text::jsonb->>'promoInsertVersion'='reef-dive-promo-v1' for share of s,r;
+      where s.id and r.manifest_text::jsonb->>'promoInsertVersion'='reef-dive-promo-v2' for share of s,r;
     select q.* into job from store_reef_promo_print_jobs q join store_orders o on o.id=q.order_id
-      where (q.status='queued' or (q.status='preparing' and q.leased_until<=now()))
+      where q.offer_version=2 and (q.status='queued' or (q.status='preparing' and q.leased_until<=now()))
         and (q.release_id is not null or active_id is not null)
         and (o.payment_livemode or p_allow_test) and store_reef_promo_printable(o)
       order by q.created_at,q.order_id limit 1 for update of o,q skip locked;
@@ -95,7 +100,7 @@ declare job store_reef_promo_print_jobs; purchase store_orders;
 begin
   select * into purchase from store_orders where id=p_order for share;
   select * into job from store_reef_promo_print_jobs where order_id=p_order for update;
-  if not found or p_token is null or job.lease_token is distinct from p_token then raise exception 'Invalid promo print lease'; end if;
+  if not found or job.offer_version<>2 or p_token is null or job.lease_token is distinct from p_token then raise exception 'Invalid promo print lease'; end if;
   if p_action='done' and job.status='submitted' then return true; end if;
   if p_action='block' and job.status='needs_review' then return true; end if;
   if job.status not in ('preparing','submitting') or job.leased_until is null or job.leased_until<=now() then
@@ -121,7 +126,7 @@ begin
   select * into purchase from store_orders where id=p_order for share;
   select * into job from store_reef_promo_print_jobs where order_id=p_order for update;
   if not found or job.updated_at is distinct from p_expected then raise exception 'Reload the order to see the current print status'; end if;
-  if p_action='reprint' and job.status in ('submitted','needs_review') and store_reef_promo_printable(purchase) then
+  if p_action='reprint' and job.offer_version=2 and job.status in ('submitted','needs_review') and store_reef_promo_printable(purchase) then
     update store_reef_promo_print_jobs set status='queued',issue=null,lease_token=null,leased_until=null,updated_at=clock_timestamp()
       where order_id=p_order returning * into job;
   elsif p_action='confirm' and job.status='needs_review' then
@@ -131,15 +136,18 @@ begin
   return jsonb_build_object('status',job.status,'sheet_count',job.sheet_count,'issue',job.issue,'updated_at',job.updated_at);
 end $$;
 
-create or replace function public.check_store_reef_promo_contract_v1() returns boolean
+drop function if exists public.check_store_reef_promo_contract_v1();
+create or replace function public.check_store_reef_promo_contract_v2() returns boolean
 language sql stable security definer set search_path=public,pg_temp as $$
-  select exists(select 1 from pg_trigger where tgrelid='public.store_orders'::regclass and tgname='enqueue_store_reef_promo_print' and tgenabled<>'D')
+  select public.store_reef_promo_pack_count('starter-kit', 'SP-KIT-STARTER')=6
+    and public.store_reef_promo_pack_count('blue-water','SP-DECK-BLUE-WATER')=0
+    and exists(select 1 from pg_trigger where tgrelid='public.store_orders'::regclass and tgname='enqueue_store_reef_promo_print' and tgenabled<>'D')
     and exists(select 1 from pg_trigger where tgrelid='public.store_orders'::regclass and tgname='update_store_reef_promo_lifecycle' and tgenabled<>'D')
     and exists(select 1 from pg_trigger where tgrelid='public.store_orders'::regclass and tgname='activate_store_reef_promo_codes' and tgenabled<>'D')
     and (select count(*)=5 and bool_and(has_function_privilege('service_role',p.oid,'execute') and
         not has_function_privilege('anon',p.oid,'execute') and not has_function_privilege('authenticated',p.oid,'execute'))
       from pg_proc p where p.pronamespace='public'::regnamespace and p.proname in
-      ('issue_store_promo_codes','reserve_store_order_with_promo','claim_store_reef_promo_print','update_store_reef_promo_print','admin_store_reef_promo_print'))
+      ('issue_store_promo_codes','reserve_store_order_with_promo_v2','claim_store_reef_promo_print','update_store_reef_promo_print','admin_store_reef_promo_print'))
     and not has_table_privilege('anon','public.store_reef_promo_codes','select')
     and not has_table_privilege('authenticated','public.store_reef_promo_codes','select');
 $$;
@@ -147,8 +155,8 @@ $$;
 revoke all on function public.store_reef_promo_printable(public.store_orders),public.enqueue_store_reef_promo_print(),
   public.protect_store_reef_promo_print_release(),public.claim_store_reef_promo_print(uuid,boolean),
   public.update_store_reef_promo_print(uuid,uuid,text,text),public.admin_store_reef_promo_print(uuid,text,timestamptz),
-  public.check_store_reef_promo_contract_v1() from public,anon,authenticated;
+  public.check_store_reef_promo_contract_v2() from public,anon,authenticated;
 grant execute on function public.claim_store_reef_promo_print(uuid,boolean),public.update_store_reef_promo_print(uuid,uuid,text,text),
-  public.admin_store_reef_promo_print(uuid,text,timestamptz),public.check_store_reef_promo_contract_v1() to service_role;
+  public.admin_store_reef_promo_print(uuid,text,timestamptz),public.check_store_reef_promo_contract_v2() to service_role;
 notify pgrst,'reload schema';
 commit;

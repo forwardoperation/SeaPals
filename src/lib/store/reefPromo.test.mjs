@@ -11,11 +11,11 @@ const products = storeProductDefinitions.map((product) => ({
 const promoCode = "1a2b-3c4d 5e6f-7809";
 const line = (productId, quantity = 1) => ({ productId, quantity });
 
-test("one code grants the highest single reward and leaves paid packs and total intact", () => {
-  for (const [cart, expected] of [
-    [[line("coral-garden", 2)], 2],
-    [[line("starter-kit", 2)], 4],
-    [[line("reef-dive-pack"), line("coral-garden", 5), line("starter-kit", 2)], 4],
+test("one code adds six packs per Starter Kit order and leaves paid packs and total intact", () => {
+  for (const cart of [
+    [line("starter-kit")],
+    [line("starter-kit", 2)],
+    [line("reef-dive-pack"), line("coral-garden", 5), line("starter-kit", 2)],
   ]) {
     const paid = quoteCart(cart, products);
     const withGift = quoteCart(cart, products, { promoCode });
@@ -24,10 +24,10 @@ test("one code grants the highest single reward and leaves paid packs and total 
     assert.deepEqual(withGift.items.slice(0, -1), paid.items);
     assert.equal(gift.sku, "SP-PACK-REEF");
     assert.equal(gift.isPromoReward, true);
-    assert.equal(gift.quantity, expected);
+    assert.equal(gift.quantity, 6);
     assert.equal(gift.unitAmountCents, 0);
     assert.equal(withGift.totalCents, paid.totalCents);
-    assert.equal(withGift.shippingWeightOunces, paid.shippingWeightOunces + 8 * expected);
+    assert.equal(withGift.shippingWeightOunces, paid.shippingWeightOunces + 8 * 6);
     assert.equal(withGift.fulfillmentType, "mixed");
     assert.deepEqual(buildStoreOrderReservationArguments({ quote: withGift }).p_items,
       buildStoreOrderReservationArguments({ quote: paid }).p_items);
@@ -35,8 +35,16 @@ test("one code grants the highest single reward and leaves paid packs and total 
 });
 
 test("ineligible carts, malformed codes, and unavailable gifts cannot start promo checkout", () => {
-  assert.throws(() => quoteCart([line("reef-dive-pack")], products, { promoCode }),
-    { code: "promo_ineligible" });
+  for (const cart of [
+    [line("reef-dive-pack")],
+    [line("coral-garden", 2)],
+    [line("coral-garden"), line("blue-water"), line("reef-dive-pack")],
+  ]) {
+    assert.throws(() => quoteCart(cart, products, { promoCode }), { code: "promo_ineligible" });
+    assert.equal(quoteCart(cart, products).items.some((item) => item.isPromoReward), false);
+  }
+  const freeStarter = products.map((p) => p.id === "starter-kit" ? { ...p, priceCents: 0 } : p);
+  assert.throws(() => quoteCart([line("starter-kit")], freeStarter, { promoCode }), { code: "promo_ineligible" });
   for (const invalid of ["not-a-code", "---", 12345, {}, ["1234567890123456"]]) {
     assert.throws(() => quoteCart([line("starter-kit")], products, { promoCode: invalid }),
       { code: "invalid_promo_code" });
@@ -71,8 +79,8 @@ test("hosted payment shows a separate zero-price line without transmitting the b
   });
   assert.equal(form.get("line_items[1][price_data][unit_amount]"), "1000");
   assert.equal(form.get("line_items[2][price_data][unit_amount]"), "0");
-  assert.equal(form.get("line_items[2][quantity]"), "4");
-  assert.equal(form.get("metadata[reef_promo_packs]"), "4");
+  assert.equal(form.get("line_items[2][quantity]"), "6");
+  assert.equal(form.get("metadata[reef_promo_packs]"), "6");
   assert.equal(form.get("metadata[fulfillment_type]"), "mixed");
   assert.equal(form.toString().includes(quote.promoCode), false);
 });

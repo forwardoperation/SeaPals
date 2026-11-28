@@ -305,9 +305,9 @@ export function quoteCart(
     throw new CartValidationError("Enter the 16-character code from your promo card.", "invalid_promo_code");
   }
   if (normalizedPromoCode) {
-    const quantity = reefPromoPackCount(quotedItems);
+    const quantity = reefPromoPackCount(quotedItems.filter((item) => item.unitAmountCents > 0).map((item) => item.productId));
     if (!quantity) {
-      throw new CartValidationError("Add a Starter Kit or an Expansion Deck to redeem this code.", "promo_ineligible");
+      throw new CartValidationError("Add a Starter Kit to redeem this code.", "promo_ineligible");
     }
     const pack = productsById.get("reef-dive-pack");
     if (!pack?.available || !Number.isSafeInteger(pack.shippingWeightOunces) || pack.shippingWeightOunces < 1) {

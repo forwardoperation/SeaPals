@@ -422,7 +422,7 @@ export default function Storefront({
     [cart, productById]
   );
   const cartHasPreorders = cartItems.some(({ product }) => product.preorder);
-  const promoPacks = reefPromoPackCount(cartItems.map(({ product }) => product));
+  const promoPacks = reefPromoPackCount(cartItems.map(({ product }) => product.id));
   const cartHasBinder = cartContainsStoreBinder(cartItems);
   const eligibleFulfillmentOptions = cartHasBinder
     ? fulfillmentOptions.filter((option) => option.id !== "priority-upgrade")
@@ -605,7 +605,7 @@ export default function Storefront({
       return;
     }
     if (normalizedPromoCode && !promoPacks) {
-      setCheckoutError("Add a Starter Kit or an Expansion Deck, or clear the promo code.");
+      setCheckoutError("Add a Starter Kit or clear the promo code.");
       return;
     }
 
@@ -1108,7 +1108,7 @@ export default function Storefront({
                     <p id="reef-promo-description" className="text-xs leading-5 text-cyan-100/85">
                       {promoPacks
                         ? `A valid printed code adds ${promoPacks} free Reef Dive Packs to this order. One code per order.`
-                        : "Add a Starter Kit or an Expansion Deck to redeem your code."}
+                        : "Add a Starter Kit to redeem your code."}
                     </p>
                   </div>
                 )}

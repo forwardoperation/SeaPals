@@ -265,18 +265,18 @@ test("paid and promotional Reef pack lines share one finished-stock allocation a
   const { db, rpc, stock } = await fixture();
   try {
     const id = randomUUID();
-    await rpc("adjust_stock", [randomUUID(), "reef-dive-pack", 7, "Opening shelf count"]);
+    await rpc("adjust_stock", [randomUUID(), "reef-dive-pack", 9, "Opening shelf count"]);
     await db.query("insert into store_orders(id,order_number) values($1,'ORDER-PROMO')", [id]);
     await db.query(`insert into store_order_items(order_id,product_id,product_name,quantity,sku)
       values($1,'reef-dive-pack','Reef Dive Pack',3,'SP-PACK-REEF'),
-            ($1,'reef-dive-pack','Reef Dive Pack (promo)',4,'SP-PACK-REEF')`, [id]);
+            ($1,'reef-dive-pack','Reef Dive Pack (promo)',6,'SP-PACK-REEF')`, [id]);
     await db.query("update store_orders set payment_status='paid' where id=$1", [id]);
     await rpc("send_to_printers", [id]);
     const job = await manufacturingService(serviceClient(db)).claim(randomUUID());
     assert.equal(job.order_id, id);
-    assert.deepEqual(job.manifest.order.items, [{ productId: "reef-dive-pack", quantity: 7 }]);
-    assert.deepEqual(job.manifest.inventoryPlan, [{ productId: "reef-dive-pack", quantity: 7, fromStock: 7, toMake: 0 }]);
-    assert.equal((await stock()).reserved, 7);
+    assert.deepEqual(job.manifest.order.items, [{ productId: "reef-dive-pack", quantity: 9 }]);
+    assert.deepEqual(job.manifest.inventoryPlan, [{ productId: "reef-dive-pack", quantity: 9, fromStock: 9, toMake: 0 }]);
+    assert.equal((await stock()).reserved, 9);
   } finally { await db.close(); }
 });
 

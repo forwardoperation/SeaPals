@@ -24,8 +24,8 @@ test("ordinary orders alone can fall back before the preorder migration is insta
     assert.equal(await reserveStoreOrderInventory(supabase, args, { containsPreorders }),
       containsPreorders ? missing : reserved);
     assert.deepEqual(calls.map((call) => call.name), containsPreorders
-      ? ["reserve_store_order_with_promo", "reserve_store_order_with_preorders"]
-      : ["reserve_store_order_with_promo", "reserve_store_order_with_preorders", "reserve_store_order_inventory"]);
+      ? ["reserve_store_order_with_promo_v2", "reserve_store_order_with_preorders"]
+      : ["reserve_store_order_with_promo_v2", "reserve_store_order_with_preorders", "reserve_store_order_inventory"]);
     assert.deepEqual(calls[0].args, { ...args, p_promo_code: null });
     assert.ok(calls.slice(1).every((call) => call.args === args));
   }
@@ -42,7 +42,7 @@ test("a printed code cannot fall back to a reservation without promotion validat
   const args = { p_items: [] };
   const promoCode = "1234567890ABCDEF";
   assert.equal(await reserveStoreOrderInventory(supabase, args, { promoCode }), missing);
-  assert.deepEqual(calls, [["reserve_store_order_with_promo", { ...args, p_promo_code: promoCode }]]);
+  assert.deepEqual(calls, [["reserve_store_order_with_promo_v2", { ...args, p_promo_code: promoCode }]]);
 });
 
 test("inventory reservations use the same one-hour deadline for the ledger and Stripe", () => {

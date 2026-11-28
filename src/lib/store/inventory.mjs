@@ -76,7 +76,7 @@ export async function reserveStoreOrderInventory(
   rpcArguments,
   { containsPreorders = false, promoCode = null } = {}
 ) {
-  const promoResult = await supabase.rpc("reserve_store_order_with_promo", {
+  const promoResult = await supabase.rpc("reserve_store_order_with_promo_v2", {
     ...rpcArguments,
     p_promo_code: promoCode,
   });

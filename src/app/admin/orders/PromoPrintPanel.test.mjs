@@ -35,3 +35,12 @@ test("physical confirmation requires inspection and code values stay off the sta
   assert.match(html, /Reprint the same sheets/);
   assert.doesNotMatch(html, /1234/);
 });
+
+test("retired offers show the original count and audit status without queue or reprint controls", () => {
+  for (const status of ["queued", "preparing", "submitting", "submitted", "needs_review"]) {
+    const html = render({ status, sheet_count: 2, retired: true });
+    assert.match(html, /Retired promo offer · 2 sheets/);
+    assert.ok(html.includes("Last recorded printer status was " + status.replaceAll("_", " ")));
+    assert.doesNotMatch(html, /<button|<input|Queued for printing/);
+  }
+});

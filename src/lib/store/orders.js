@@ -98,7 +98,7 @@ export async function createPendingStoreOrder({
       });
     }
     if (error.message === "store_promo_ineligible") {
-      throw new OrderStoreError("Add a Starter Kit or an Expansion Deck to redeem this code.", {
+      throw new OrderStoreError("Add a Starter Kit to redeem this code.", {
         code: "promo_ineligible", status: 400,
       });
     }

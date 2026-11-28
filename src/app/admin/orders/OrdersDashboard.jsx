@@ -931,7 +931,7 @@ function OrderCard({ order, adminToken, onSave, saving }) {
                 </p>
               ) : null}
               {isPaid(order) && order.store_order_items?.some((item) =>
-                item.product_id === "starter-kit" || item.product_category === "expansion-decks"
+                item.product_id === "starter-kit" && item.unit_amount_cents > 0
               ) && <PromoPrintPanel orderId={order.id} adminToken={adminToken} />}
             </section>
 

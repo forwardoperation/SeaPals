@@ -37,11 +37,11 @@ async function fixture(t) {
     release: { releaseId: "test-release", promoInsertVersion: PROMO_INSERT_VERSION,
       printTemplates: { version: PRINT_LAYOUT.version, fronts: PRINT_LAYOUT, backs: BACK_TEMPLATE }, assets },
     sheets: [{ productId: "starter-kit", unit: 1, codes: codeList(6, 1) },
-      { productId: "blue-water", unit: 1, codes: codeList(3, 7) }] };
+      { productId: "starter-kit", unit: 2, codes: codeList(6, 7) }] };
   return { root, job, assetFiles, outputDir: path.join(root, "pdf") };
 }
 
-test("paid-order PDF draws the six and three distinct codes inside the native code boxes on separate Epson pages", async t => {
+test("paid-order PDF draws six distinct promo codes inside the native code boxes for each purchased Starter Kit", async t => {
   const f = await fixture(t);
   const result = await renderPromoOrder(f), doc = await PDFDocument.load(await readFile(result.file));
   assert.equal(result.kind, "promo-insert");
@@ -90,6 +90,14 @@ test("promo queue acknowledges start before exactly one spool submission and blo
   const invalid = structuredClone(f.job);
   invalid.sheets[1].codes[0] = invalid.sheets[0].codes[0];
   assert.throws(() => validatePromoPrintJob(invalid), /distinct/);
+  for (const productId of ["blue-water", "reef-dive-pack"]) {
+    const unsupported = structuredClone(f.job);
+    unsupported.sheets[0].productId = productId;
+    assert.throws(() => validatePromoPrintJob(unsupported), /Starter Kit/);
+  }
+  const legacy = structuredClone(f.job);
+  legacy.release.promoInsertVersion = "reef-dive-promo-v1";
+  assert.throws(() => validatePromoPrintJob(legacy), /pinned artwork/);
 });
 
 test("promo artwork downloads authenticate to the promo lease independently of a production manifest", async () => {

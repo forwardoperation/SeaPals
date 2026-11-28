@@ -108,6 +108,7 @@ export const storeProductDefinitions = [
       "1 Conditions Deck (18 cards)",
       "7 dice: D4, D6, D8, D10, D12, D20, and D100",
       "15 Reef Point tokens",
+      "1 sheet of 6 single-use promo codes. Redeem one per future Starter Kit order for 6 free Reef Dive Packs.",
     ],
     includedDeckIds: ["coral-garden", "blue-water"],
     shippingWeightOunces: 16,

@@ -145,7 +145,7 @@ test("comma-separated selections are deterministic and share common back/backgro
 
 test("fixed products select their complete sheets and shared assets", () => {
   const selected = selectProductArtwork(source, ["coral-garden"]);
-  assert.equal(selected.sources.length, 10);
+  assert.equal(selected.sources.length, 9);
   assert.equal(selected.sources.filter((item) => item.kind === "sheet").length, 7);
   assert.ok(selected.sources.every((item) => item.kind !== "card"));
   assert.deepEqual(selected.catalog, source.catalog);
@@ -222,33 +222,37 @@ test("flyer sync exports exact full-frame Letter bounds without card-grid normal
 
 test("qualifying product releases pin the native promo and its measured code field", () => {
   const a = PROMO_ARTWORK;
-  for (const id of ["starter-kit", "coral-garden", "blue-water"]) {
-    const selected = selectProductArtwork(source, [id]);
-    assert.equal(selected.promoInsertVersion, PROMO_INSERT_VERSION);
-    const release = releaseFor(selected);
-    validateRelease(release);
-    release.assets[a.id].width += 1;
-    assert.throws(() => validateRelease(release), /promo release/);
-  }
-  for (const id of ["reef-dive-pack", "conditions-deck", "accessory-set"]) {
+  const starter = selectProductArtwork(source, ["starter-kit"]);
+  assert.equal(starter.promoInsertVersion, PROMO_INSERT_VERSION);
+  const release = releaseFor(starter);
+  validateRelease(release);
+  validateRelease({ ...release, promoInsertVersion: "reef-dive-promo-v1" });
+  release.assets[a.id].width += 1;
+  assert.throws(() => validateRelease(release), /promo release/);
+  for (const id of ["reef-dive-pack", "conditions-deck", "accessory-set", "coral-garden", "blue-water"]) {
     const selected = selectProductArtwork(source, [id]);
     assert.equal(selected.promoInsertVersion, undefined);
     assert.ok(!selected.sources.some(item => item.id === a.id));
   }
   const node = { id:a.nodeId, type:"FRAME", clipsContent:true, absoluteBoundingBox:{ x:100, y:200, width:a.width, height:a.height },
-    children:[{ id:a.codeBoxNodeId, type:"RECTANGLE", absoluteBoundingBox:{ x:180, y:475, width:579, height:153 } }] };
+    children:[{ id:a.codeBoxNodeId, type:"RECTANGLE", absoluteBoundingBox:{ x:180, y:475, width:579, height:153 } },
+      { id: a.headline.nodeId, type: "TEXT", characters: a.headline.text },
+      { id: a.terms.nodeId, type: "TEXT", characters: a.terms.text.replace(" One code", "\nOne code") }] };
   validatePromoFrame(node);
+  const stale = structuredClone(node);
+  stale.children[2].characters = "1 Starter Kit = 4 Free Reef Dive Packs; 1 Expansion Deck = 2 Free Reef Dive Packs";
+  assert.throws(() => validatePromoFrame(stale), /current six-pack Starter Kit offer/);
   node.children[0].absoluteBoundingBox.y += 25;
   assert.throws(() => validatePromoFrame(node), /code field/);
   assert.match(figmaImageRoutes("file", [a], "version")[0], /use_absolute_bounds=true/);
 });
 
 test("the paid-order claim converts the SQL sheet into an Epson job with only its two private assets", async () => {
-  const release = releaseFor(selectProductArtwork(source, ["coral-garden"]));
+  const release = releaseFor(selectProductArtwork(source, ["starter-kit"]));
   const orderId = "00000000-0000-4000-8000-000000000001";
   const token = "00000000-0000-4000-8000-000000000002";
   const jobRow = { order_id: orderId, order_number: "SP-PROOF", release_id: release.releaseId,
-    sheets: [{ unitIndex: 1, productId: "coral-garden", codes: ["0000-0000-0000-0001", "0000-0000-0000-0002", "0000-0000-0000-0003"] }] };
+    sheets: [{ unitIndex: 1, productId: "starter-kit", codes: Array.from({ length: 6 }, (_, index) => `0000-0000-0000-000${index + 1}`) }] };
   const db = {
     rpc(name, args) {
       assert.equal(name, "claim_store_reef_promo_print");
@@ -264,5 +268,16 @@ test("the paid-order claim converts the SQL sheet into an Epson job with only it
   const { assetIds } = validatePromoPrintJob(job);
   assert.deepEqual(Object.keys(job.release.assets).sort(), assetIds.sort());
   assert.equal(job.sheets[0].unit, 1);
-  assert.equal(job.sheets[0].codes.length, 3);
+  assert.equal(job.sheets[0].codes.length, 6);
+});
+
+test("operator print history distinguishes retired offers while preserving current job fields", async () => {
+  const summary = { status: "queued", issue: null, sheet_count: 1, updated_at: "2026-11-28T14:05:00Z" };
+  for (const offer_version of [1, 2]) {
+    const db = { from() { return this; }, eq() { return this; },
+      select(fields) { assert.ok(fields.includes("offer_version")); return this; },
+      maybeSingle() { return { data: { ...summary, offer_version } }; } };
+    assert.deepEqual(await promoPrintService(db).status("test-order"),
+      offer_version === 1 ? { ...summary, retired: true } : summary);
+  }
 });

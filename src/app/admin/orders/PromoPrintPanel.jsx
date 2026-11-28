@@ -19,6 +19,11 @@ function displayIssue(value) {
 export function PromoPrintStatus({ job, busy, onAction }) {
   const [checked, setChecked] = useState(false);
   if (!job) return <p>No separate promo sheet job is recorded for this order.</p>;
+  if (job.retired) return <>
+    <p className="font-semibold text-slate-900">Retired promo offer · {job.sheet_count} {job.sheet_count === 1 ? "sheet" : "sheets"}</p>
+    <p>Last recorded printer status was {String(job.status).replaceAll("_", " ")}. This print record is kept for order history.</p>
+    {job.issue && <p className="text-amber-900">{displayIssue(job.issue)}</p>}
+  </>;
   const review = job.status === "needs_review";
   return (
     <>

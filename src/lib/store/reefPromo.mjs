@@ -6,8 +6,8 @@ export function normalizeReefPromoCode(value) {
   return /^[0-9A-F]{16}$/.test(code) ? code : null;
 }
 
-export function reefPromoPackCount(products) {
-  if (products.some((product) => product.category === "starter-kits")) return 4;
-  if (products.some((product) => product.category === "expansion-decks")) return 2;
-  return 0;
+export const REEF_PROMO_PACK_COUNT = 6;
+
+export function reefPromoPackCount(purchasedProductIds) {
+  return purchasedProductIds.includes("starter-kit") ? REEF_PROMO_PACK_COUNT : 0;
 }

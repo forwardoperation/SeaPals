@@ -6,7 +6,6 @@ import { buildPrintingCatalog } from "../../src/lib/manufacturing/boosters.mjs";
 import {
   BOOSTER_PRODUCTS,
   FIXED_PRODUCTS,
-  DECK_FRAMES,
   fixedArtworkSources,
   fixedSheetLabel,
   productPrintAssets,
@@ -199,7 +198,7 @@ export function parseProducts(args) {
 export function selectProductArtwork(source, products = null) {
   if (products === null) return source;
   const selected = validateProducts(products), required = new Set();
-  const includePromo = selected.some(id => id === "starter-kit" || Object.hasOwn(DECK_FRAMES, id));
+  const includePromo = selected.includes("starter-kit");
   if (includePromo) required.add(PROMO_ARTWORK.id);
   for (const productId of selected) {
     const set = BOOSTER_PRODUCTS[productId];

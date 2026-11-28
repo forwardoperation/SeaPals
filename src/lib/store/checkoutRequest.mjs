@@ -1,4 +1,4 @@
-import { normalizeReefPromoCode } from "./reefPromo.mjs";
+import { normalizeReefPromoCode, REEF_PROMO_PACK_COUNT } from "./reefPromo.mjs";
 
 const CHECKOUT_REQUEST_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -32,7 +32,7 @@ export function createCheckoutRequestFingerprint({
     fulfillmentOptionId: String(fulfillmentOptionId ?? "").trim(),
     items: normalizedItems,
     productionOptionId: String(productionOptionId ?? "").trim(),
-    ...(promoCode ? { promoCode: normalizeReefPromoCode(promoCode) } : {}),
+    ...(promoCode ? { promoCode: normalizeReefPromoCode(promoCode), reefPromoPackCount: REEF_PROMO_PACK_COUNT } : {}),
   });
 }
 

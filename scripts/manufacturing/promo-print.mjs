@@ -1,7 +1,6 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { storeProductDefinitions } from "../../src/data/store/products.js";
 import { resolvePrintTemplates } from "../../src/lib/manufacturing/printPlan.mjs";
 import { PROMO_ARTWORK, PROMO_INSERT_VERSION, validPromoAsset } from "../../src/lib/manufacturing/promoArtwork.mjs";
 import { validateBackgroundAsset } from "../../src/lib/manufacturing/backdrops.mjs";
@@ -10,11 +9,6 @@ import { verifiedPng } from "./render.mjs";
 
 const POINT = 72 / 300, LETTER = [612, 792];
 const ink = rgb(0.06, 0.19, 0.25);
-const products = new Map(storeProductDefinitions.map(product => [product.id, product]));
-function codeCount(product) {
-  if (product?.category === "starter-kits") return 6;
-  return product?.category === "expansion-decks" ? 3 : 0;
-}
 
 export function validatePromoPrintJob(job) {
   if (!uuid(job?.order_id) || !uuid(job.lease_token) || !/^[A-Za-z0-9_-]{1,80}$/.test(job.order_number ?? ""))
@@ -32,12 +26,10 @@ export function validatePromoPrintJob(job) {
     throw new Error("The order has no valid promo sheet list.");
   const units = new Set(), codes = new Set();
   for (const sheet of job.sheets) {
-    const count = codeCount(products.get(sheet?.productId));
-    const key = `${sheet?.productId}-${sheet?.unit}`;
-    if (!count || !Number.isSafeInteger(sheet.unit) || sheet.unit < 1 || units.has(key) ||
-        !Array.isArray(sheet.codes) || sheet.codes.length !== count)
-      throw new Error("The promo sheet does not match its purchased unit.");
-    units.add(key);
+    if (sheet?.productId !== "starter-kit" || !Number.isSafeInteger(sheet.unit) || sheet.unit < 1 ||
+        units.has(sheet.unit) || !Array.isArray(sheet.codes) || sheet.codes.length !== 6)
+      throw new Error("Each purchased Starter Kit requires its own six-code promo sheet.");
+    units.add(sheet.unit);
     for (const code of sheet.codes) {
       if (typeof code !== "string" || !/^[A-F0-9]{4}(?:-[A-F0-9]{4}){3}$/.test(code) || codes.has(code))
         throw new Error("The promo sheet requires distinct printable codes.");
@@ -75,14 +67,14 @@ export async function renderPromoOrder({ job, assetFiles, outputDir }) {
       page.drawText(code, { x: centerX - font.widthOfTextAtSize(code, size) / 2,
         y: centerY - size * 0.30, font, size, color: ink });
     }
-    // The bottom-left slot is always empty, even on a six-code starter sheet.
+    // The bottom-left slot holds the packing label below the six coupons.
     const label = imageBox(layout.positions[6]);
     const left = label.x + 8, top = label.y + label.height - 14;
     page.drawRectangle({ x: label.x, y: top - 34, width: label.width, height: 48, color: rgb(1, 1, 1) });
     const orderText = `Order ${job.order_number}`;
     const orderSize = Math.min(11, (label.width - 16) / font.widthOfTextAtSize(orderText, 1));
     page.drawText(orderText, { x: left, y: top, size: orderSize, font, color: ink });
-    page.drawText(`${products.get(sheet.productId).shortName} / Copy ${sheet.unit}`,
+    page.drawText(`Starter Kit / Copy ${sheet.unit}`,
       { x: left, y: top - 13, size: 8, font, color: ink });
     page.drawText(`${sheet.codes.length} codes / Sheet ${index + 1} of ${job.sheets.length}`,
       { x: left, y: top - 25, size: 8, font, color: ink });

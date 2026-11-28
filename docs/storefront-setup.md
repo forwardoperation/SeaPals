@@ -431,11 +431,11 @@ unpaid checkout releases both the code and the packs.
 Apply `supabase/store-reef-promos.sql` after `supabase/store-preorders.sql`.
 Once the workshop migrations are installed, apply
 `supabase/store-reef-promo-prints.sql` to queue inserts on payment. Each
-purchased Starter Kit gets six codes and each purchased Expansion Deck gets
-three. The 30-day redemption period starts when the order is marked Shipped
+purchased Starter Kit gets a sheet with six single-use codes. The 30-day
+redemption period starts when the order is marked Shipped
 or Ready for Pickup, or Picked Up if staff skip the readiness step. On a
-later qualifying purchase, one code adds four Reef Dive Packs if the cart
-includes a Starter Kit, or two with an Expansion Deck. See the
+later order containing at least one Starter Kit, one code adds six free Reef
+Dive Packs. The limit is one code per order. See the
 [workshop instructions](manufacturing-workflow.md) for Epson printing.
 
 Keep `STORE_SHOW_FUTURE_PRODUCTS=false` for the launch store. Run

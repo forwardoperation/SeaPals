@@ -34,9 +34,13 @@ create table if not exists public.store_reef_promo_codes (
 create table if not exists public.store_reef_promo_redemptions (
   order_id uuid primary key references public.store_orders(id) deferrable initially deferred,
   code text not null references public.store_reef_promo_codes(code),
-  pack_count integer not null check (pack_count in (2,4)),
+  pack_count integer not null,
   state text not null default 'reserved' check (state in ('reserved','redeemed','released'))
 );
+-- Keep the recorded quantities of reservations made under earlier offer terms.
+alter table public.store_reef_promo_redemptions drop constraint if exists store_reef_promo_redemptions_pack_count_check;
+alter table public.store_reef_promo_redemptions add constraint store_reef_promo_redemptions_pack_count_check
+  check (pack_count in (2,4,6));
 create unique index if not exists store_reef_promo_one_use
   on public.store_reef_promo_redemptions(code) where state <> 'released';
 alter table public.store_reef_promo_codes enable row level security;
@@ -52,14 +56,7 @@ alter table public.store_order_items drop constraint if exists store_order_items
 
 create or replace function public.store_reef_promo_pack_count(product_id text, sku text)
 returns integer language sql immutable set search_path = public, pg_temp as $$
-  select case
-    when product_id = 'starter-kit' and sku = 'SP-KIT-STARTER' then 4
-    when (product_id, sku) in (
-      ('blue-water','SP-DECK-BLUE-WATER'), ('coral-garden','SP-DECK-CORAL-GARDEN'),
-      ('darkness-shroud','SP-DECK-DARKNESS-SHROUD'), ('disruption','SP-DECK-DISRUPTION'),
-      ('murky-water','SP-DECK-MURKY-WATER'), ('open-ocean-hunt','SP-DECK-OPEN-OCEAN-HUNT'),
-      ('stinging-fortress','SP-DECK-STINGING-FORTRESS')
-    ) then 2 else 0 end;
+  select case when product_id = 'starter-kit' and sku = 'SP-KIT-STARTER' then 6 else 0 end;
 $$;
 
 create or replace function public.store_reef_promo_printable(o public.store_orders) returns boolean
@@ -84,13 +81,14 @@ begin
     raise exception 'A paid customer order is required for promo issuance';
   end if;
 
-  if not exists (select 1 from store_reef_promo_codes where source_order_id = p_order) then
+  if not exists (select 1 from store_reef_promo_codes where source_order_id = p_order and product_id = 'starter-kit') then
     for slot in
       select i.product_id, u.unit_index, p.position
         from store_order_items i
         cross join lateral generate_series(1, i.quantity) u(unit_index)
-        cross join lateral generate_series(1, store_reef_promo_pack_count(i.product_id,i.sku) * 3 / 2) p(position)
+        cross join generate_series(1, 6) p(position)
        where i.order_id = p_order and not i.is_promo_reward and i.unit_amount_cents > 0
+         and store_reef_promo_pack_count(i.product_id,i.sku) > 0
     loop
       loop
         -- These 16 hex digits exclude the fixed version and variant bits of a v4 UUID.
@@ -110,7 +108,8 @@ begin
   from (
     select product_id, unit_index,
       jsonb_agg(concat_ws('-',substr(code,1,4),substr(code,5,4),substr(code,9,4),substr(code,13,4)) order by position) as codes
-    from store_reef_promo_codes where source_order_id = p_order group by product_id, unit_index
+    from store_reef_promo_codes where source_order_id = p_order and product_id = 'starter-kit'
+    group by product_id, unit_index
   ) units;
   return sheets;
 end $$;
@@ -158,7 +157,11 @@ drop trigger if exists update_store_reef_promo_lifecycle on public.store_orders;
 create trigger update_store_reef_promo_lifecycle after update of inventory_state on public.store_orders
   for each row execute function public.update_store_reef_promo_lifecycle();
 
-create or replace function public.reserve_store_order_with_promo(
+-- Older app instances fall back to ordinary checkout when the old RPC is absent.
+drop function if exists public.reserve_store_order_with_promo(
+  uuid,uuid,text,text,boolean,integer,text,text,integer,integer,text,text,text,text,integer,integer,timestamptz,jsonb,text
+);
+create or replace function public.reserve_store_order_with_promo_v2(
   p_order_id uuid, p_checkout_request_id uuid, p_order_number text, p_currency text, p_payment_livemode boolean,
   p_subtotal_cents integer, p_production_option_id text, p_production_option_name text,
   p_production_max_business_days integer, p_production_cents integer,
@@ -175,19 +178,22 @@ declare
   input_code text := upper(regexp_replace(p_promo_code, '[[:space:]-]', '', 'g'));
   prior_order uuid;
   prior_code text;
+  prior_reward_size integer;
   reward_size integer;
   reservation record;
 begin
   perform pg_advisory_xact_lock(hashtextextended(p_checkout_request_id::text, 0));
-  select o.id, r.code into prior_order, prior_code from store_orders o
+  select o.id, r.code, r.pack_count into prior_order, prior_code, prior_reward_size from store_orders o
     left join store_reef_promo_redemptions r on r.order_id = o.id
     where o.checkout_request_id = p_checkout_request_id;
   if prior_order is not null then
-    if input_code is distinct from prior_code then raise exception 'store_checkout_request_conflict'; end if;
+    if input_code is distinct from prior_code or (prior_code is not null and prior_reward_size <> 6) then
+      raise exception 'store_checkout_request_conflict';
+    end if;
   elsif input_code is not null then
     if length(p_promo_code) > 80 or input_code !~ '^[0-9A-F]{16}$' or not exists (
       select 1 from store_reef_promo_codes c join store_orders source on source.id = c.source_order_id
-       where c.code = input_code and source.payment_livemode = p_payment_livemode
+       where c.code = input_code and c.product_id = 'starter-kit' and source.payment_livemode = p_payment_livemode
          and source.reef_promo_valid_from <= now() and now() < source.reef_promo_valid_from + interval '30 days'
          and store_reef_promo_printable(source)
     ) then raise exception 'store_promo_unavailable'; end if;
@@ -236,10 +242,10 @@ end $$;
 
 revoke all on function public.store_reef_promo_pack_count(text,text), public.store_reef_promo_printable(public.store_orders),
   public.capture_store_reef_promo_fulfillment(), public.activate_store_reef_promo_codes(), public.update_store_reef_promo_lifecycle(),
-  public.issue_store_promo_codes(uuid), public.reserve_store_order_with_promo(
+  public.issue_store_promo_codes(uuid), public.reserve_store_order_with_promo_v2(
     uuid,uuid,text,text,boolean,integer,text,text,integer,integer,text,text,text,text,integer,integer,timestamptz,jsonb,text
   ) from public, anon, authenticated, service_role;
-grant execute on function public.issue_store_promo_codes(uuid), public.reserve_store_order_with_promo(
+grant execute on function public.issue_store_promo_codes(uuid), public.reserve_store_order_with_promo_v2(
     uuid,uuid,text,text,boolean,integer,text,text,integer,integer,text,text,text,text,integer,integer,timestamptz,jsonb,text
   ) to service_role;
 notify pgrst, 'reload schema';

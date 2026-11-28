@@ -848,15 +848,15 @@ if (
     }
   }
 
-  if (availableProducts.some((id) => ["starter-kits", "expansion-decks"].includes(productDefinitions.get(id)?.category))) {
+  if (availableProducts.includes("starter-kit")) {
     try {
-      const response = await fetch(`${supabaseUrl}/rest/v1/rpc/check_store_reef_promo_contract_v1`, {
+      const response = await fetch(`${supabaseUrl}/rest/v1/rpc/check_store_reef_promo_contract_v2`, {
         method: "POST",
         headers: { ...supabaseHeaders, "Content-Type": "application/json" },
         body: "{}",
       });
       if (!response.ok || await response.json() !== true) throw new Error("Missing promo contract.");
-      addCheck("Supabase Reef promo codes and print queue", true, "The private code ledger and print queue are installed.");
+      addCheck("Supabase Reef promo codes and print queue", true, "Starter Kit issuance, six-pack redemption, and the print queue are installed.");
     } catch {
       addCheck("Supabase Reef promo codes and print queue", false,
         "Apply supabase/store-reef-promos.sql and then supabase/store-reef-promo-prints.sql after supabase/store-preorders.sql.");
