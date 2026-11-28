@@ -19,7 +19,22 @@ status, artwork eligibility, deployment steps, and commands.
 
 ## Confirmed production rules
 
-### Promo sheets for paid online orders
+### Printing promo codes
+
+For a standalone page, sign in to **Admin → Manufacturing**. Under **Starter
+Kit promo sheets**, choose **Print a new six-code sheet**. The Epson helper
+prints one Letter page with six distinct single-use codes and a sheet ID.
+This works without a customer order. Under **Recent manual sheets**, match
+the sheet ID to the paper to see its status. The codes work in the store's
+configured payment mode.
+
+If the printer jams or its result is uncertain, inspect the output. Choose
+**Reprint this sheet** for a replacement with the same codes, or **Confirm
+sheet printed** if the entire sheet is present and legible. The 30-day
+redemption period begins when the helper reports successful submission or
+staff confirms an uncertain print. A reprint keeps that original date.
+
+### Automatic inserts
 
 Successful payment queues one Epson sheet of six unique codes per purchased
 Starter Kit, including kits fulfilled from stock and preorders. The sheets
@@ -34,22 +49,25 @@ its order and product. Under **Admin → Orders**, open the order to check the
 sheet count and printer status. Inspect the output if a submission needs review.
 Staff can confirm it or reprint the same sheets with their original codes.
 
+Use one printed code at checkout with a Starter Kit to receive six free
+Reef Dive Packs for the order. Automatic insert codes activate when staff first
+mark the order shipped, ready for pickup, or picked up. They are valid for 30 days. Bonus packs appear on
+the paid order as a separate zero-price line and use the same Reef stock as
+purchased packs.
+
+### Promo printer setup
+
 To activate, apply `supabase/store-reef-promos.sql` followed by
 `supabase/store-reef-promo-prints.sql` to the store with the existing workshop
 migrations. Deploy the updated Worker, run the normal private artwork sync
-and publish the `reef-dive-promo-v2` release, then restart the updated workshop
+and publish the `reef-dive-promo-v3` release, then restart the updated workshop
 printer helper. Orders paid after the queue migration wait for the helper and
 artwork. Existing paid orders are not backfilled. The normal helper polls both
 queues. For a dedicated Epson station, run the existing helper with
 `--promo-only` and the configured printer profile. The promo queue follows
 `MANUFACTURING_ENABLED` by default. Set `STORE_PROMO_PRINTING_ENABLED` to
-`true` or `false` to control it independently.
-
-Use one printed code at checkout with a Starter Kit to receive six free
-Reef Dive Packs for the order. Codes activate the first time the source order is marked
-shipped or ready for pickup and are valid for 30 days. Bonus packs appear on
-the paid order as a separate zero-price line and use the same Reef stock as
-purchased packs.
+`true` or `false` to control it independently. To print sheets on a store using
+Stripe test keys, set `MANUFACTURING_ALLOW_TEST_ORDERS=true` in that test environment.
 
 ### Card production
 

@@ -1,6 +1,12 @@
 // Native Figma pixels from the Promos page. The printer scales this whole
 // frame, including its text field, into each calibrated Epson front slot.
-export const PROMO_INSERT_VERSION = "reef-dive-promo-v2";
+export const PROMO_INSERT_VERSION = "reef-dive-promo-v3";
+
+export function supportsPromoPrintVersion(version, kind) {
+  if (kind === "order") return version === PROMO_INSERT_VERSION || version === "reef-dive-promo-v2";
+  return kind === "manual" && version === PROMO_INSERT_VERSION;
+}
+
 export const PROMO_ARTWORK = Object.freeze({
   id: "free-dive-pack-promo",
   kind: "promo",
@@ -9,7 +15,7 @@ export const PROMO_ARTWORK = Object.freeze({
   height: 1034,
   codeBoxNodeId: "4739:19216",
   codeBox: Object.freeze({ x: 80, y: 275, width: 579, height: 153 }),
-  headline: Object.freeze({ nodeId: "4739:19176", text: "6 FREE REEF DIVE PACKS!" }),
+  headline: Object.freeze({ nodeId: "4739:19176", text: "Earn 6 Reef Dive Packs!" }),
   terms: Object.freeze({ nodeId: "4739:19218",
     text: "Buy a Starter Kit in the SeaRealm online store and enter this code at checkout. One code per order. Valid for 30 days." }),
 });

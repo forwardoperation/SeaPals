@@ -100,6 +100,39 @@ test("promo queue acknowledges start before exactly one spool submission and blo
   assert.throws(() => validatePromoPrintJob(legacy), /pinned artwork/);
 });
 
+test("a standalone request prints one identifiable Epson sheet and reprints the original six codes", async t => {
+  const f = await fixture(t);
+  const job = { ...f.job, job_kind: "manual", job_id: randomUUID(), order_id: null, order_number: "PROMO-AB12CD34",
+    sheets: f.job.sheets.slice(0, 1) };
+  assert.throws(() => validatePromoPrintJob({ ...job, sheets: f.job.sheets }), /one six-code sheet/);
+  assert.throws(() => validatePromoPrintJob({ ...job, order_id: job.job_id }), /identity/);
+  assert.throws(() => validatePromoPrintJob({ ...job, order_number: "SP-123" }), /identity/);
+  assert.throws(() => validatePromoPrintJob({ ...job, release: { ...job.release, promoInsertVersion: "reef-dive-promo-v2" } }), /pinned artwork/);
+  validatePromoPrintJob({ ...f.job, release: { ...job.release, promoInsertVersion: "reef-dive-promo-v2" } });
+  const attempts = [], pages = [];
+  const client = { async post({ action, jobId, orderId, leaseToken }) {
+    assert.equal(jobId, job.job_id); assert.equal(orderId, undefined); assert.equal(leaseToken, job.lease_token);
+    attempts.push(action); return { ok: true };
+  } };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    job.lease_token = randomUUID();
+    const result = await runPromoPrint({ ...f, job, client, config: {}, prepare: async () => {}, print: async (_config, target) => {
+      assert.equal(target.kind, "promo-insert"); assert.equal(target.sheetId, `${job.job_id}-promo`);
+      const bytes = await readFile(target.file), doc = await PDFDocument.load(bytes);
+      assert.equal(doc.getPageCount(), 1);
+      const stream = doc.context.lookup(doc.getPage(0).node.Contents().get(0));
+      const labels = [...Buffer.from(decodePDFRawStream(stream).decode()).toString("ascii").matchAll(/<([0-9A-F]+)> Tj/g)]
+        .map(match => Buffer.from(match[1], "hex").toString("ascii"));
+      assert.deepEqual(labels.slice(0, 6), job.sheets[0].codes);
+      assert.ok(labels.includes(`Manual sheet ${job.order_number}`));
+      pages.push(sha256(bytes)); attempts.push("spool");
+    } });
+    assert.equal(result.jobId, job.job_id); assert.equal(result.sheets, 1);
+  }
+  assert.equal(pages[0], pages[1]);
+  assert.deepEqual(attempts, ["promo_start", "spool", "promo_done", "promo_start", "spool", "promo_done"]);
+});
+
 test("promo artwork downloads authenticate to the promo lease independently of a production manifest", async () => {
   const expected = { order_id: randomUUID(), lease_token: randomUUID() };
   const client = agentClient("https://example.test", "test-token", async (url, options) => {
@@ -110,6 +143,13 @@ test("promo artwork downloads authenticate to the promo lease independently of a
     return new Response("ok");
   });
   await client.download(expected, PROMO_ARTWORK.id, "promo");
+  const jobId = randomUUID();
+  await agentClient("https://example.test", "test-token", async url => {
+    assert.equal(url.searchParams.get("kind"), "promo");
+    assert.equal(url.searchParams.get("jobId"), jobId);
+    assert.equal(url.searchParams.has("orderId"), false);
+    return new Response("ok");
+  }).download({ ...expected, job_id: jobId, order_id: null }, PROMO_ARTWORK.id, "promo");
 });
 
 test("Windows helper supports an Epson-only poll and can serve legacy card queues during rollout", { skip: process.platform !== "win32" }, async t => {
@@ -119,7 +159,8 @@ test("Windows helper supports an Epson-only poll and can serve legacy card queue
   const server = createServer(async (request, response) => {
     let payload = "";
     for await (const chunk of request) payload += chunk;
-    const { action } = JSON.parse(payload);
+    const { action, promoInsertVersion } = JSON.parse(payload);
+    if (action === "promo_claim") assert.equal(promoInsertVersion, PROMO_INSERT_VERSION);
     actions.push(action);
     response.writeHead(action === "promo_claim" ? 409 : 200, { "Content-Type": "application/json" });
     response.end(JSON.stringify(action === "promo_claim" ? { error: "Unknown operation." } : { job: null }));

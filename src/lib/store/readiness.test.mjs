@@ -95,6 +95,11 @@ globalThis.fetch = async (input) => {
     url.hostname === "example.supabase.co" &&
     url.pathname === "/rest/v1/rpc/check_store_reef_promo_contract_v2"
   ) {
+    payload = true;
+  } else if (
+    url.hostname === "example.supabase.co" &&
+    url.pathname === "/rest/v1/rpc/check_store_reef_promo_contract_v3"
+  ) {
     payload = fixtures.supabaseReefPromoContract;
   } else if (
     url.hostname === "example.supabase.co" &&
@@ -278,11 +283,12 @@ test("launch readiness names a missing approved product", () => {
   assert.match(result.stdout, /blue-water/);
 });
 
-test("online launch checks both the promo redemption ledger and print queue", () => {
-  const result = runOnlineLiveCheck({ supabaseReefPromoContract: false });
+test("online launch rejects an older promo schema that lacks manual sheets", () => {
+  const result = runOnlineLiveCheck({ supabaseReefPromoContract: { __mockStatus: 404, code: "PGRST202" } });
   assert.equal(result.status, 1);
   assert.match(result.stdout, /TODO.*Supabase Reef promo codes and print queue/);
   assert.match(result.stdout, /store-reef-promo-prints\.sql/);
+  assert.match(result.stdout, /manual sheets/);
   const decksOnly = runOnlineLiveCheck({ supabaseReefPromoContract: false }, { STORE_AVAILABLE_PRODUCT_IDS: "coral-garden" });
   assert.doesNotMatch(decksOnly.stdout, /Supabase Reef promo codes and print queue/);
 });

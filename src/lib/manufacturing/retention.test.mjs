@@ -84,17 +84,28 @@ test('collector compares two full metadata passes and omits cleanup tokens',asyn
  await assert.rejects(()=>collectArtworkSnapshot(fakeDatabase({changeReferences:true})),/changed during/);
  await assert.rejects(()=>collectArtworkSnapshot(fakeDatabase({changeObjects:true})),/changed during/);
 });
-test('paid-order inserts pin their release independently of the same customer card job', async () => {
+test('manual sheets and paid-order inserts pin artwork independently of customer card jobs', async () => {
   const db = fakeDatabase(), fallback = db.from.bind(db);
   db.from = table => {
     if (table !== 'store_reef_promo_print_jobs') return fallback(table);
-    return { select(fields) { assert.equal(fields, 'order_id,release_id'); return this; }, order() { return this; },
-      range() { return { data: [{ order_id: 'job1', release_id: 'old' }], error: null, count: 1 }; } };
+    return { select(fields) { assert.equal(fields, 'job_id,release_id'); return this; }, order() { return this; },
+      range() { return { data: [{ job_id: 'job1', release_id: 'old' }, { job_id: 'manual1', release_id: 'active' }], error: null, count: 2 }; } };
   };
   const snapshot = await collectArtworkSnapshot(db);
-  assert.equal(audit(snapshot).jobCount, 2);
+  assert.equal(audit(snapshot).jobCount, 3);
   assert.deepEqual(audit(snapshot).protectedReleaseIds, ['active', 'job-release', 'old']);
   assert.throws(() => audit(snapshot, { archiveReleaseIds: ['old'] }), /unpinned/);
+});
+test('older promo queues use their original order IDs as release pins', async () => {
+  const db = fakeDatabase(), fallback = db.from.bind(db);
+  db.from = table => {
+    if (table !== 'store_reef_promo_print_jobs') return fallback(table);
+    return { select(fields) { this.fields = fields; return this; }, order() { return this; },
+      range() { return this.fields === 'job_id:order_id,release_id'
+        ? { data: [{ job_id: 'job1', release_id: 'old' }], error: null, count: 1 }
+        : { data: null, error: { code: '42703' }, count: null }; } };
+  };
+  assert.deepEqual(audit(await collectArtworkSnapshot(db)).protectedReleaseIds, ['active', 'job-release', 'old']);
 });
 test('an absent legacy promo queue is allowed only before any promo artwork is published', async () => {
   const db = fakeDatabase(), fallback = db.from.bind(db);

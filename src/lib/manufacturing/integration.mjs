@@ -186,7 +186,7 @@ export function validateRelease(release) {
     throw new Error("A versioned artwork release and catalog are required.");
   const boosterCatalog = releaseBoosterCatalog(release);
   if ((release.promoInsertVersion !== undefined || release.assets?.[PROMO_ARTWORK.id]) &&
-      (!["reef-dive-promo-v1", PROMO_INSERT_VERSION].includes(release.promoInsertVersion) ||
+      (!["reef-dive-promo-v1", "reef-dive-promo-v2", PROMO_INSERT_VERSION].includes(release.promoInsertVersion) ||
        !validPromoAsset(release.assets?.[PROMO_ARTWORK.id]) ||
        release.printTemplates?.fronts?.nodeId !== "4311:139557"))
     throw new Error("The promo release requires the native promo artwork and the Epson front template.");

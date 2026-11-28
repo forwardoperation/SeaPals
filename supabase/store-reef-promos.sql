@@ -20,6 +20,18 @@ end $migration$;
 
 alter table public.store_orders add column if not exists reef_promo_valid_from timestamptz;
 
+create table if not exists public.store_reef_promo_manual_batches (
+  id uuid primary key default gen_random_uuid(),
+  request_id uuid unique not null,
+  livemode boolean not null,
+  valid_from timestamptz
+);
+-- This UUID prefix is the reference printed on the sheet and shown to staff.
+create unique index if not exists store_reef_promo_manual_ref on public.store_reef_promo_manual_batches
+  ((left(id::text,8)));
+alter table public.store_reef_promo_manual_batches enable row level security;
+revoke all on public.store_reef_promo_manual_batches from public, anon, authenticated, service_role;
+
 create table if not exists public.store_reef_promo_codes (
   code text primary key check (code ~ '^[0-9A-F]{16}$'),
   source_order_id uuid not null references public.store_orders(id),
@@ -28,6 +40,16 @@ create table if not exists public.store_reef_promo_codes (
   position integer not null check (position between 1 and 6),
   unique (source_order_id, product_id, unit_index, position)
 );
+alter table public.store_reef_promo_codes add column if not exists manual_batch_id uuid
+  references public.store_reef_promo_manual_batches(id);
+alter table public.store_reef_promo_codes alter column source_order_id drop not null;
+alter table public.store_reef_promo_codes drop constraint if exists store_reef_promo_code_source;
+alter table public.store_reef_promo_codes add constraint store_reef_promo_code_source check (
+  num_nonnulls(source_order_id,manual_batch_id)=1
+  and (manual_batch_id is null or (product_id='starter-kit' and unit_index=1))
+);
+create unique index if not exists store_reef_promo_manual_code_position
+  on public.store_reef_promo_codes(manual_batch_id,position) where manual_batch_id is not null;
 
 -- A deferred FK lets the reservation and its order be created in one transaction.
 -- Releasing an unpaid order retains the audit record and frees the printed code.
@@ -67,51 +89,52 @@ language sql stable set search_path=public,pg_temp as $$
     and not exists(select 1 from store_refunds where order_id=o.id and status in ('pending','requires_action','succeeded'));
 $$;
 
-create or replace function public.issue_store_promo_codes(p_order uuid)
-returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+create or replace function public.generate_store_reef_promo_sheet(p_order uuid,p_manual_batch uuid,p_unit integer)
+returns void language plpgsql set search_path = public, pg_temp as $$
 declare
-  purchase store_orders;
-  slot record;
   random_id text;
   candidate text;
-  sheets jsonb;
 begin
-  select * into purchase from store_orders where id = p_order for update;
-  if not found or not store_reef_promo_printable(purchase) then
-    raise exception 'A paid customer order is required for promo issuance';
-  end if;
-
-  if not exists (select 1 from store_reef_promo_codes where source_order_id = p_order and product_id = 'starter-kit') then
-    for slot in
-      select i.product_id, u.unit_index, p.position
-        from store_order_items i
-        cross join lateral generate_series(1, i.quantity) u(unit_index)
-        cross join generate_series(1, 6) p(position)
-       where i.order_id = p_order and not i.is_promo_reward and i.unit_amount_cents > 0
-         and store_reef_promo_pack_count(i.product_id,i.sku) > 0
+  for slot in 1..6 loop
     loop
-      loop
-        -- These 16 hex digits exclude the fixed version and variant bits of a v4 UUID.
-        random_id := gen_random_uuid()::text;
-        candidate := upper(left(random_id,8) || right(random_id,8));
-        insert into store_reef_promo_codes(code,source_order_id,product_id,unit_index,position)
-        values (candidate,p_order,slot.product_id,slot.unit_index,slot.position)
-        on conflict (code) do nothing;
-        exit when found;
-      end loop;
+      -- These 16 hex digits exclude the fixed version and variant bits of a v4 UUID.
+      random_id := gen_random_uuid()::text;
+      candidate := upper(left(random_id,8) || right(random_id,8));
+      insert into store_reef_promo_codes(code,source_order_id,manual_batch_id,product_id,unit_index,position)
+      values(candidate,p_order,p_manual_batch,'starter-kit',p_unit,slot) on conflict (code) do nothing;
+      exit when found;
     end loop;
-  end if;
+  end loop;
+end $$;
 
+create or replace function public.read_store_reef_promo_sheets(p_order uuid,p_manual_batch uuid)
+returns jsonb language sql stable set search_path = public, pg_temp as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'productId', product_id, 'unitIndex', unit_index, 'codes', codes
-  ) order by product_id, unit_index), '[]'::jsonb) into sheets
+  ) order by product_id, unit_index), '[]'::jsonb)
   from (
     select product_id, unit_index,
       jsonb_agg(concat_ws('-',substr(code,1,4),substr(code,5,4),substr(code,9,4),substr(code,13,4)) order by position) as codes
-    from store_reef_promo_codes where source_order_id = p_order and product_id = 'starter-kit'
+    from store_reef_promo_codes where (source_order_id=p_order or manual_batch_id=p_manual_batch) and product_id='starter-kit'
     group by product_id, unit_index
   ) units;
-  return sheets;
+$$;
+
+create or replace function public.issue_store_promo_codes(p_order uuid)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare purchase store_orders; kit_unit integer;
+begin
+  select * into purchase from store_orders where id=p_order for update;
+  if not found or not store_reef_promo_printable(purchase) then
+    raise exception 'A paid customer order is required for promo issuance';
+  end if;
+  if not exists(select 1 from store_reef_promo_codes where source_order_id=p_order and product_id='starter-kit') then
+    for kit_unit in select u from store_order_items i cross join lateral generate_series(1,i.quantity) u
+     where i.order_id=p_order and not i.is_promo_reward and i.unit_amount_cents>0
+       and store_reef_promo_pack_count(i.product_id,i.sku)>0
+    loop perform generate_store_reef_promo_sheet(p_order,null,kit_unit); end loop;
+  end if;
+  return read_store_reef_promo_sheets(p_order,null);
 end $$;
 
 -- The preorder trigger captures the paid cart first. A physical reward travels
@@ -192,10 +215,14 @@ begin
     end if;
   elsif input_code is not null then
     if length(p_promo_code) > 80 or input_code !~ '^[0-9A-F]{16}$' or not exists (
-      select 1 from store_reef_promo_codes c join store_orders source on source.id = c.source_order_id
-       where c.code = input_code and c.product_id = 'starter-kit' and source.payment_livemode = p_payment_livemode
-         and source.reef_promo_valid_from <= now() and now() < source.reef_promo_valid_from + interval '30 days'
-         and store_reef_promo_printable(source)
+      select 1 from store_reef_promo_codes c
+        left join store_orders source on source.id=c.source_order_id
+        left join store_reef_promo_manual_batches batch on batch.id=c.manual_batch_id
+       where c.code=input_code and c.product_id='starter-kit'
+         and coalesce(source.payment_livemode,batch.livemode)=p_payment_livemode
+         and coalesce(source.reef_promo_valid_from,batch.valid_from)<=now()
+         and now()<coalesce(source.reef_promo_valid_from,batch.valid_from)+interval '30 days'
+         and (batch.id is not null or store_reef_promo_printable(source))
     ) then raise exception 'store_promo_unavailable'; end if;
     select max(store_reef_promo_pack_count(item->>'product_id',item->>'sku')) into reward_size
       from jsonb_array_elements(p_items) as item where (item->>'unit_amount_cents')::integer > 0;
@@ -241,6 +268,7 @@ begin
 end $$;
 
 revoke all on function public.store_reef_promo_pack_count(text,text), public.store_reef_promo_printable(public.store_orders),
+  public.generate_store_reef_promo_sheet(uuid,uuid,integer), public.read_store_reef_promo_sheets(uuid,uuid),
   public.capture_store_reef_promo_fulfillment(), public.activate_store_reef_promo_codes(), public.update_store_reef_promo_lifecycle(),
   public.issue_store_promo_codes(uuid), public.reserve_store_order_with_promo_v2(
     uuid,uuid,text,text,boolean,integer,text,text,integer,integer,text,text,text,text,integer,integer,timestamptz,jsonb,text

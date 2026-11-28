@@ -36,6 +36,17 @@ test("physical confirmation requires inspection and code values stay off the sta
   assert.doesNotMatch(html, /1234/);
 });
 
+test("manual sheets have single-sheet recovery controls and require inspection before confirmation", () => {
+  const renderSheet = (status) => renderToStaticMarkup(createElement(PromoPrintStatus, {
+    manualSheet: true, job: { status, sheet_count: 1 },
+  }));
+  assert.doesNotMatch(renderSheet("queued"), /Reprint|Confirm/);
+  const review = renderSheet("needs_review");
+  assert.match(review, /all six codes are legible/);
+  assert.match(review, /<button[^>]*disabled=""[^>]*>Confirm sheet printed/);
+  assert.match(renderSheet("submitted"), /Reprint this sheet/);
+});
+
 test("retired offers show the original count and audit status without queue or reprint controls", () => {
   for (const status of ["queued", "preparing", "submitting", "submitted", "needs_review"]) {
     const html = render({ status, sheet_count: 2, retired: true });

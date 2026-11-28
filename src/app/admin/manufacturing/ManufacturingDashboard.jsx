@@ -5,6 +5,7 @@ import { isFlyerSheet, printSidesForSheet } from "@/lib/manufacturing/sheetKinds
 import FinishedInventory from "./FinishedInventory";
 import HoloFinishing from "./HoloFinishing";
 import StockReceiving from "./StockReceiving";
+import ManualPromoSheets from "./ManualPromoSheets";
 import { RECEIPT_RETRY_KEY, readReceiptRetry, receiptWasRejected } from "./receiving.mjs";
 import { createRefreshGuard, formatManufacturingMessage, printFeedback } from "./printFeedback.mjs";
 import { reprintReadiness, sheetDisplayLabel } from "./sheetRecovery.mjs";
@@ -12,6 +13,7 @@ import { requiresWorkTicket } from "./printStatus.mjs";
 
 const TOKEN_KEY = "seapals-store-admin-token";
 const STOCK_RETRY_KEY = "seapals-manufacturing-stock-retry";
+const manualPromoPath = "/api/admin/store/manual-promo-sheets";
 const panel = "min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm [overflow-wrap:anywhere]";
 const button =
   "rounded-xl bg-cyan-900 px-4 py-3 text-sm font-bold text-white disabled:opacity-40";
@@ -87,9 +89,9 @@ export default function ManufacturingDashboard() {
       setReceiptRetry(receipt);
     }
   }, []);
-  async function request(payload, id, { signal, credential = tokenRef.current } = {}) {
+  async function request(payload, id, { signal, credential = tokenRef.current, path = "/api/admin/manufacturing" } = {}) {
     const r = await fetch(
-      `/api/admin/manufacturing${id ? `?orderId=${encodeURIComponent(id)}` : ""}`,
+      `${path}${id ? `?orderId=${encodeURIComponent(id)}` : ""}`,
       {
         method: payload ? "POST" : "GET",
         headers: {
@@ -329,6 +331,22 @@ export default function ManufacturingDashboard() {
   }, []);
   const loadProductPages = useCallback((productId, { signal } = {}) =>
     privatePageRead("/api/admin/manufacturing?productId=" + encodeURIComponent(productId), { signal }), [privatePageRead]);
+  const loadManualPromoSheets = useCallback(({ signal }) =>
+    privatePageRead(manualPromoPath, { signal }), [privatePageRead]);
+  const updateManualPromoSheet = useCallback(async (payload) => {
+    const mutation = beginMutation();
+    if (!mutation) throw new Error("Another workshop action is in progress.");
+    try {
+      const { job } = await request(payload, null, { ...mutation, path: manualPromoPath });
+      if (!mutation.isCurrent()) throw new DOMException("Session changed.", "AbortError");
+      return job;
+    } catch (e) {
+      if (e.status === 401 && mutation.isCurrent()) invalidateSession();
+      throw e;
+    } finally {
+      if (mutation.isCurrent()) setWorking(false);
+    }
+  }, []);
   const loadPagePreview = useCallback(({ orderId, sheetId, side, assetId, signal }) => {
     const query = new URLSearchParams({ orderId, sheetId, side });
     if (assetId) query.set("assetId", assetId);
@@ -608,8 +626,8 @@ export default function ManufacturingDashboard() {
       )}
       {loggedIn && !enabled && (
         <p className="rounded-xl bg-amber-50 p-4 text-amber-900">
-          Printing is not activated yet. You can send a job to the print queue;
-          it will wait there until printing is activated.
+          Workshop production printing is paused. Production jobs sent to the queue
+          will wait until printing resumes.
         </p>
       )}
       {loggedIn && (
@@ -631,6 +649,13 @@ export default function ManufacturingDashboard() {
             onOpenJob={openPrintJob}
             sessionKey={authVersion.current}
             selected={selected}
+          />
+          <ManualPromoSheets
+            key={authVersion.current}
+            busy={busy}
+            lastUpdated={lastUpdated}
+            onLoad={loadManualPromoSheets}
+            onUpdate={updateManualPromoSheet}
           />
           <div className="grid min-w-0 grid-cols-1 items-start gap-5 lg:grid-cols-[280px_minmax(0,1fr)]">
             <aside className={`${panel} space-y-3`}>

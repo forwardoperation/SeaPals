@@ -7,6 +7,7 @@ import {
   productionPhase,
 } from "@/lib/manufacturing/integration.mjs";
 import { preflightPrintAssets } from "@/lib/manufacturing/printPlan.mjs";
+import { PROMO_INSERT_VERSION } from "@/lib/manufacturing/promoArtwork.mjs";
 import { service, promoService, json, body, bucket } from "@/lib/manufacturing/server";
 export const runtime = "nodejs";
 function promoPrintingEnabled() {
@@ -21,13 +22,23 @@ function auth(request) {
 export async function POST(request) {
   if (!auth(request)) return json({ error: "Unauthorized." }, 401);
   try {
-    const payload = await body(request),
-      s = service();
+    const payload = await body(request);
     if (!uuid(payload.leaseToken)) throw new Error("Invalid agent lease.");
     if (payload.action === "promo_claim") {
       if (!promoPrintingEnabled()) return json({ disabled: true });
+      // Earlier helpers only understand paid-order sheets and reject the new release.
+      if (payload.promoInsertVersion !== PROMO_INSERT_VERSION) return json({ job: null, updateRequired: true });
       return json({ job: await promoService().claim(payload.leaseToken, process.env.MANUFACTURING_ALLOW_TEST_ORDERS === "true") });
     }
+    if (["promo_start", "promo_done", "promo_block", "promo_heartbeat"].includes(payload.action)) {
+      const jobId = payload.jobId ?? payload.orderId;
+      if (!uuid(jobId)) throw new Error("Invalid promo print job ID.");
+      if (payload.action === "promo_start" && !promoPrintingEnabled())
+        return json({ error: "Printing is disabled." }, 409);
+      return json({ ok: await promoService().update(jobId, payload.leaseToken,
+        payload.action.slice("promo_".length), String(payload.issue ?? "").slice(0, 500)) });
+    }
+    const s = service();
     if (payload.action === "claim") {
       if (process.env.MANUFACTURING_ENABLED !== "true")
         return json({ disabled: true });
@@ -39,12 +50,6 @@ export async function POST(request) {
       });
     }
     if (!uuid(payload.orderId)) throw new Error("Invalid order ID.");
-    if (["promo_start", "promo_done", "promo_block", "promo_heartbeat"].includes(payload.action)) {
-      if (payload.action === "promo_start" && !promoPrintingEnabled())
-        return json({ error: "Printing is disabled." }, 409);
-      return json({ ok: await promoService().update(payload.orderId, payload.leaseToken,
-        payload.action.slice("promo_".length), String(payload.issue ?? "").slice(0, 500)) });
-    }
     if (payload.action === "heartbeat")
       return json({
         renewed: await s.rpc("heartbeat", {
@@ -102,15 +107,18 @@ export async function GET(request) {
       orderId = q.get("orderId"),
       token = q.get("leaseToken"),
       id = q.get("assetId");
-    if (!uuid(orderId) || !uuid(token)) throw new Error("Invalid lease.");
+    if (!uuid(token)) throw new Error("Invalid lease.");
     if (q.get("kind") === "promo") {
-      const key = await promoService().asset(orderId, token, id);
+      const jobId = q.get("jobId") ?? orderId;
+      if (!uuid(jobId)) throw new Error("Invalid promo print job ID.");
+      const key = await promoService().asset(jobId, token, id);
       if (!key) return json({ error: "Promo asset or lease unavailable." }, 404);
       const object = await (await bucket()).get(key);
       if (!object) return json({ error: "Private artwork missing." }, 404);
       return new Response(object.body, { headers: { ...PRIVATE_HEADERS,
         "Content-Type": "image/png", "Content-Length": String(object.size) } });
     }
+    if (!uuid(orderId)) throw new Error("Invalid order ID.");
     const s = service(),
       r = await s.row(orderId);
     if (

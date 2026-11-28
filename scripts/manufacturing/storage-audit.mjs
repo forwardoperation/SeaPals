@@ -86,20 +86,28 @@ export async function collectArtworkSnapshot(db) {
     // Pre-promo databases have no orders in this queue. Once any promo release
     // exists, an absent/unreadable queue is an incomplete reference snapshot.
     const hasPromoArt = releases.some(row => JSON.parse(row.manifest_text)?.promoInsertVersion);
+    let promoKey = 'job_id';
     const promoJobs = await collectCountedRows(async (offset, size) => {
-      const page = await db.from('store_reef_promo_print_jobs').select('order_id,release_id', { count: 'exact' })
-        .order('order_id').range(offset, offset + size - 1);
+      const readPage = () => db.from('store_reef_promo_print_jobs')
+        .select(promoKey === 'job_id' ? 'job_id,release_id' : 'job_id:order_id,release_id', { count: 'exact' })
+        .order(promoKey).range(offset, offset + size - 1);
+      let page = await readPage();
+      // Before standalone sheets, the customer order ID was the primary key.
+      if (offset === 0 && ['42703', 'PGRST204'].includes(page.error?.code)) {
+        promoKey = 'order_id';
+        page = await readPage();
+      }
       if (!hasPromoArt && offset === 0 && ['42P01', 'PGRST205'].includes(page.error?.code))
         return { data: [], error: null, count: 0 };
       return page;
-    }, { key: 'order_id' });
+    }, { key: 'job_id' });
     const setting = successful(result, 'Retention registry');
     if (!(setting.artwork_cleanup_token === null || typeof setting.artwork_cleanup_token === 'string') || !(setting.artwork_cleanup_started_at === null || typeof setting.artwork_cleanup_started_at === 'string')) fail('Retention registry is incomplete; apply manufacturing-artwork-retention.sql.');
     if ((setting.artwork_cleanup_token === null) !== (setting.artwork_cleanup_started_at === null)) fail('Cleanup registry fields are inconsistent.');
     // A customer may have a card job and an independent coupon print job with
     // different release pins. The latter needs no serialized card manifest.
     return { releases, jobs: [...jobs, ...promoJobs.map(row => ({
-      order_id: `promo:${row.order_id}`, release_id: row.release_id, manifest_text: null,
+      order_id: `promo:${row.job_id}`, release_id: row.release_id, manifest_text: null,
     }))], setting };
   };
   const before = await references();

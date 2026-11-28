@@ -190,7 +190,11 @@ test("a paid purchase independently queues promo sheets with stable codes and sa
     for (const name of ["store-reef-promos.sql", "store-reef-promo-prints.sql"]) {
       await f.db.exec(await readFile(new URL(`../../../supabase/${name}`, import.meta.url), "utf8"));
     }
-    assert.equal(await call("check_store_reef_promo_contract_v2", {}), true);
+    assert.equal(await call("check_store_reef_promo_contract_v3", {}), true);
+    assert.equal(await call("check_store_reef_promo_contract_v2", {}), true); // Existing readiness clients.
+    await f.db.exec("alter table store_reef_promo_print_jobs disable trigger activate_manual_reef_promo_print");
+    assert.equal(await call("check_store_reef_promo_contract_v3", {}), false);
+    await f.db.exec("alter table store_reef_promo_print_jobs enable trigger activate_manual_reef_promo_print");
     const packOrder = await f.reserve([item("reef")]);
     await f.pay(packOrder);
     const deckOrder = await f.reserve([item("deck")]);
@@ -209,9 +213,9 @@ test("a paid purchase independently queues promo sheets with stable codes and sa
     assert.equal((await state(source.id)).sheet_count, 2);
     assert.equal((await f.db.query("select count(*)::integer as n from store_reef_promo_codes where source_order_id=$1", [source.id])).rows[0].n, 12);
     assert.equal((await f.db.query("select print_requested_at from manufacturing_orders where order_id=$1", [source.id])).rows[0].print_requested_at, null);
-    await f.rpc("manufacturing_publish", { p_id: "legacy-art", p_manifest: '{"promoInsertVersion":"reef-dive-promo-v1"}' });
+    await f.rpc("manufacturing_publish", { p_id: "legacy-art", p_manifest: '{"promoInsertVersion":"reef-dive-promo-v2"}' });
     assert.equal(await claim(randomUUID()), null);
-    await f.rpc("manufacturing_publish", { p_id: "promo-art", p_manifest: '{"promoInsertVersion":"reef-dive-promo-v2"}' });
+    await f.rpc("manufacturing_publish", { p_id: "promo-art", p_manifest: '{"promoInsertVersion":"reef-dive-promo-v3"}' });
     const firstToken = randomUUID();
     const first = await claim(firstToken);
     assert.equal(first.order_id, source.id);
@@ -255,6 +259,103 @@ test("a paid purchase independently queues promo sheets with stable codes and sa
     await f.db.exec("set role authenticated");
     await assert.rejects(claim(randomUUID()), /permission denied/);
     await assert.rejects(f.db.query("select * from store_reef_promo_print_jobs"), /permission denied/);
+  } finally { await f.db.close(); }
+});
+
+test("manual sheets create no orders, activate on submission or confirmation, and reprint the same codes", async () => {
+  const f = await fixture({ manufacturing: true });
+  const call = async (name, args) => (await f.rpc(name, args))[0][name];
+  const request = (id, live) => call("request_manual_reef_promo_print", { p_request_id: id, p_livemode: live });
+  const list = () => call("list_manual_reef_promo_prints", { p_limit: 10 });
+  const claim = (allowTest) => call("claim_store_reef_promo_print", { p_token: randomUUID(), p_allow_test: allowTest });
+  const update = (job, action) => call("update_store_reef_promo_print", {
+    p_order: job.job_id, p_token: job.lease_token, p_action: action, p_issue: null,
+  });
+  const review = async (id, action, kind = "manual") => call("admin_store_reef_promo_print", {
+    p_order: id, p_expected: (await list()).find((job) => job.job_id === id).updated_at, p_action: action, p_kind: kind,
+  });
+  try {
+    for (const name of ["store-reef-promos.sql", "store-reef-promo-prints.sql"]) {
+      await f.db.exec(await readFile(new URL(`../../../supabase/${name}`, import.meta.url), "utf8"));
+    }
+    // Force the first two distinct UUIDs to share their printed reference.
+    await f.db.exec(`create sequence manual_reference_test;
+      alter table store_reef_promo_manual_batches alter column id set default
+      (case nextval('manual_reference_test') when 1 then 'abcdef12-0000-4000-8000-000000000001'::uuid
+       when 2 then 'abcdef12-0000-4000-8000-000000000002'::uuid else gen_random_uuid() end);`);
+    const testJob = await request(randomUUID(), false);
+    const id = randomUUID();
+    const [live, duplicate] = await Promise.all([request(id, true), request(id, true)]);
+    assert.deepEqual(duplicate, live);
+    assert.deepEqual(await request(id, false), live);
+    assert.notEqual(live.job_id, testJob.job_id);
+    assert.equal(testJob.order_number, "PROMO-ABCDEF12");
+    assert.notEqual(live.order_number, testJob.order_number);
+    assert.equal(live.request_id, id);
+    assert.equal(live.sheet_count, 1);
+    assert.equal(live.status, "queued");
+    assert.equal(live.job_kind, "manual");
+    assert.match(live.order_number, /^PROMO-[0-9A-F]{8}$/);
+    assert.equal(live.valid_from, null);
+    assert.equal(live.livemode, true);
+    assert.equal(Object.hasOwn(live, "codes"), false);
+    assert.deepEqual((await list()).map((job) => job.job_id), [live.job_id, testJob.job_id]);
+    assert.deepEqual((await f.db.query("select (select count(*)::int from store_orders) orders, (select count(*)::int from manufacturing_orders) workshop, (select count(*)::int from store_reef_promo_codes where manual_batch_id is not null) codes")).rows, [
+      { orders: 0, workshop: 0, codes: 12 },
+    ]);
+    await f.rpc("manufacturing_publish", { p_id: "promo-v2", p_manifest: '{"promoInsertVersion":"reef-dive-promo-v2"}' });
+    assert.equal(await claim(true), null);
+    await f.rpc("manufacturing_publish", { p_id: "promo-v3", p_manifest: '{"promoInsertVersion":"reef-dive-promo-v3"}' });
+    const first = await claim(false);
+    assert.equal(first.job_id, live.job_id);
+    assert.equal(first.order_id, null);
+    assert.equal(first.job_kind, "manual");
+    assert.equal(first.release_id, "promo-v3");
+    assert.equal(first.order_number, live.order_number);
+    const [sheet] = first.sheets;
+    assert.equal(sheet.productId, "starter-kit");
+    assert.equal(sheet.unitIndex, 1);
+    assert.equal(new Set(sheet.codes).size, 6);
+    assert.equal(await claim(false), null);
+    await update(first, "start");
+    await update(first, "heartbeat");
+    await assert.rejects(f.reserve([item("starter")], { promo: sheet.codes[0] }), /store_promo_unavailable/);
+    await update(first, "done");
+    await update(first, "done");
+    const activation = (await list()).find((job) => job.job_id === live.job_id).valid_from;
+    assert.ok(activation);
+    await assert.rejects(review(live.job_id, "reprint", "order"), /Reload the order/);
+    await review(live.job_id, "reprint");
+    const reprint = await claim(false);
+    assert.deepEqual(reprint.sheets, first.sheets);
+    await update(reprint, "start");
+    await update(reprint, "done");
+    assert.equal((await list()).find((job) => job.job_id === live.job_id).valid_from, activation);
+    await assert.rejects(f.reserve([item("deck")], { promo: sheet.codes[0] }), /store_promo_ineligible/);
+    const reserved = await f.reserve([item("starter")], { promo: sheet.codes[0] });
+    assert.equal((await f.stock("reef")).reserved_quantity, 6);
+    await assert.rejects(f.reserve([item("starter")], { promo: sheet.codes[0] }), /store_promo_unavailable/);
+    await f.rpc("fail_store_order_checkout_and_release_inventory", { p_order_id: reserved.id, p_reason: "Checkout session expired" });
+
+    const testPrint = await claim(true);
+    assert.equal(testPrint.job_id, testJob.job_id);
+    await update(testPrint, "start");
+    await update(testPrint, "block");
+    const testCode = testPrint.sheets[0].codes[0];
+    const testCart = { promo: testCode, args: { p_payment_livemode: false } };
+    await assert.rejects(f.reserve([item("starter")], testCart), /store_promo_unavailable/);
+    const confirmed = await review(testJob.job_id, "confirm");
+    assert.ok(confirmed.valid_from);
+    await assert.rejects(f.reserve([item("starter")], { promo: testCode }), /store_promo_unavailable/);
+    await f.pay(await f.reserve([item("starter")], testCart));
+    assert.equal((await f.stock("reef")).on_hand_quantity, 4);
+    await f.db.query("update store_reef_promo_manual_batches set valid_from=now()-interval '30 days' where id=$1", [live.job_id]);
+    await assert.rejects(f.reserve([item("starter")], { promo: sheet.codes[1] }), /store_promo_unavailable/);
+    await f.db.exec("set role authenticated");
+    await assert.rejects(request(randomUUID(), true), /permission denied/);
+    await assert.rejects(list(), /permission denied/);
+    await assert.rejects(f.db.query("select * from store_reef_promo_manual_batches"), /permission denied/);
+    await assert.rejects(f.db.query("select read_store_reef_promo_sheets(null, $1)", [live.job_id]), /permission denied/);
   } finally { await f.db.close(); }
 });
 

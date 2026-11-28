@@ -227,6 +227,7 @@ test("qualifying product releases pin the native promo and its measured code fie
   const release = releaseFor(starter);
   validateRelease(release);
   validateRelease({ ...release, promoInsertVersion: "reef-dive-promo-v1" });
+  validateRelease({ ...release, promoInsertVersion: "reef-dive-promo-v2" });
   release.assets[a.id].width += 1;
   assert.throws(() => validateRelease(release), /promo release/);
   for (const id of ["reef-dive-pack", "conditions-deck", "accessory-set", "coral-garden", "blue-water"]) {
@@ -239,6 +240,9 @@ test("qualifying product releases pin the native promo and its measured code fie
       { id: a.headline.nodeId, type: "TEXT", characters: a.headline.text },
       { id: a.terms.nodeId, type: "TEXT", characters: a.terms.text.replace(" One code", "\nOne code") }] };
   validatePromoFrame(node);
+  const oldHeadline = structuredClone(node);
+  oldHeadline.children[1].characters = "6 FREE REEF DIVE PACKS!";
+  assert.throws(() => validatePromoFrame(oldHeadline), /current six-pack Starter Kit offer/);
   const stale = structuredClone(node);
   stale.children[2].characters = "1 Starter Kit = 4 Free Reef Dive Packs; 1 Expansion Deck = 2 Free Reef Dive Packs";
   assert.throws(() => validatePromoFrame(stale), /current six-pack Starter Kit offer/);

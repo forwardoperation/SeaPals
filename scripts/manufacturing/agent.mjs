@@ -5,6 +5,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { renderJob, verifiedPng } from "./render.mjs";
 import { renderPromoOrder, validatePromoPrintJob } from "./promo-print.mjs";
+import { PROMO_INSERT_VERSION } from "../../src/lib/manufacturing/promoArtwork.mjs";
 import { preflightPrintAssets } from "../../src/lib/manufacturing/printPlan.mjs";
 import { printSidesForSheet } from "../../src/lib/manufacturing/sheetKinds.mjs";
 import { PRIVATE_ROOT as privateRoot, atomicJson } from "./orders.mjs";
@@ -188,7 +189,7 @@ export function agentClient(siteOrigin, token, fetchImpl = fetch) {
     async download(job, id, kind) {
       const url = new URL(endpoint);
       url.search = new URLSearchParams({
-        orderId: job.order_id,
+        ...(kind === "promo" && job.job_id ? { jobId: job.job_id } : { orderId: job.order_id }),
         leaseToken: job.lease_token,
         assetId: id,
         ...(kind === "promo" ? { kind } : {}),
@@ -230,7 +231,7 @@ async function cachedArtwork({ job, client, assetDir, ids, kind }) {
 }
 
 export async function runPromoPrint({ job, client, config, root = privateRoot, print = submitPdf, prepare = preparePrinterPdf }) {
-  const common = { orderId: job.order_id, leaseToken: job.lease_token };
+  const common = { ...(job.job_id ? { jobId: job.job_id } : { orderId: job.order_id }), leaseToken: job.lease_token };
   // The DB grants two minutes per renewal. Measure from request start so a
   // suspended PC or delayed response cannot authorize a stale physical print.
   let leaseDeadline = 0, leaseLost = false;
@@ -246,12 +247,13 @@ export async function runPromoPrint({ job, client, config, root = privateRoot, p
   }, 30_000);
   heartbeat.unref();
   const assertCanSubmit = () => {
-    if (leaseLost || Date.now() >= leaseDeadline) throw new Error("Promo print lease lost. Check the order's print status.");
+    if (leaseLost || Date.now() >= leaseDeadline) throw new Error("Promo print lease lost. Check the sheet's print status.");
   };
   try {
-    const { assetIds } = validatePromoPrintJob(job);
+    const { jobId, kind, assetIds } = validatePromoPrintJob(job);
     const assetFiles = await cachedArtwork({ job, client, assetDir: path.join(root, "assets"), ids: assetIds, kind: "promo" });
-    const target = await renderPromoOrder({ job, assetFiles, outputDir: path.join(root, "promo-orders", job.order_id, job.lease_token) });
+    const folder = kind === "manual" ? "manual-promo-sheets" : "promo-orders";
+    const target = await renderPromoOrder({ job, assetFiles, outputDir: path.join(root, folder, jobId, job.lease_token) });
     await prepare(config, target);
     await post("promo_start");
     assertCanSubmit();
@@ -259,7 +261,7 @@ export async function runPromoPrint({ job, client, config, root = privateRoot, p
     // A crash or unknown spool result requires staff review of these same codes.
     await print(config, target, { assertCanSubmit });
     await post("promo_done");
-    return { orderId: job.order_id, status: "promo_submitted", sheets: job.sheets.length };
+    return { jobId, ...(kind === "order" ? { orderId: job.order_id } : {}), status: "promo_submitted", sheets: job.sheets.length };
   } catch (error) {
     await post("promo_block", { issue: error.message }).catch(() => {});
     throw error;
@@ -407,7 +409,7 @@ async function main() {
     configPath = args[args.indexOf("--config") + 1];
   if (!args.includes("--config") || !configPath)
     throw new Error(
-      "Use --config .private/manufacturing/printers.json. Use --once for one poll or --promo-only for paid-order inserts.",
+      "Use --config .private/manufacturing/printers.json. Use --once for one poll or --promo-only for Epson promo sheets.",
     );
   const config = JSON.parse(await readFile(configPath, "utf8"));
   if (process.platform !== "win32")
@@ -450,7 +452,7 @@ async function main() {
     } while (true);
   };
   const promos = () => poll(async () => {
-    const { job } = await client.post({ action: "promo_claim", leaseToken: randomUUID() });
+    const { job } = await client.post({ action: "promo_claim", leaseToken: randomUUID(), promoInsertVersion: PROMO_INSERT_VERSION });
     if (job) console.log(JSON.stringify(await runPromoPrint({ job, client, config, print })));
   });
   const cards = () => poll(async () => {

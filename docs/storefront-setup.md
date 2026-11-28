@@ -435,7 +435,9 @@ purchased Starter Kit gets a sheet with six single-use codes. The 30-day
 redemption period starts when the order is marked Shipped
 or Ready for Pickup, or Picked Up if staff skip the readiness step. On a
 later order containing at least one Starter Kit, one code adds six free Reef
-Dive Packs. The limit is one code per order. See the
+Dive Packs. The limit is one code per order. Staff can also print a standalone
+sheet from **Admin → Manufacturing**. Those codes have the same checkout terms
+and their 30 days begin with successful print submission or staff confirmation. See the
 [workshop instructions](manufacturing-workflow.md) for Epson printing.
 
 Keep `STORE_SHOW_FUTURE_PRODUCTS=false` for the launch store. Run

@@ -16,7 +16,7 @@ function displayIssue(value) {
   return String(value || "").replace(/\b[0-9a-f]{4}(?:[\s-]?[0-9a-f]{4}){3}\b/gi, "[code hidden]");
 }
 
-export function PromoPrintStatus({ job, busy, onAction }) {
+export function PromoPrintStatus({ job, busy, onAction, manualSheet = false }) {
   const [checked, setChecked] = useState(false);
   if (!job) return <p>No separate promo sheet job is recorded for this order.</p>;
   if (job.retired) return <>
@@ -36,18 +36,21 @@ export function PromoPrintStatus({ job, busy, onAction }) {
         <label className="flex items-start gap-2">
           <input type="checkbox" className="mt-1" checked={checked} disabled={busy}
             onChange={(event) => setChecked(event.target.checked)} />
-          I checked the printer output. All sheets for this order are present and legible.
+          {manualSheet ? "I checked that this sheet printed and all six codes are legible." :
+            "I checked the printer output. All sheets for this order are present and legible."}
         </label>
       )}
       {(review || job.status === "submitted") && (
         <>
           <div className="flex flex-wrap gap-2">
             {review && <button type="button" className={buttonClass} disabled={busy || !checked}
-              onClick={() => onAction("confirm")}>Confirm sheets printed</button>}
+              onClick={() => onAction("confirm")}>{manualSheet ? "Confirm sheet printed" : "Confirm sheets printed"}</button>}
             <button type="button" className={buttonClass} disabled={busy}
-              onClick={() => onAction("reprint")}>Reprint the same sheets</button>
+              onClick={() => onAction("reprint")}>{manualSheet ? "Reprint this sheet" : "Reprint the same sheets"}</button>
           </div>
-          <p className="text-xs text-slate-600">Reprints reuse the original codes. Pack one set and discard any duplicate sheets.</p>
+          <p className="text-xs text-slate-600">{manualSheet
+            ? "A reprint uses the same six codes. Discard duplicate copies."
+            : "Reprints reuse the original codes. Pack one set and discard any duplicate sheets."}</p>
         </>
       )}
     </>
