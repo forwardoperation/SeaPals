@@ -141,11 +141,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .lobby-controls h1 { margin: 12px 0 16px; min-height: 1.9em; font: 700 clamp(58px, 7.3vw, 95px)/.95 var(--display); text-transform: uppercase; color: #f7f8f3; letter-spacing: -.025em; text-wrap: balance; }
 .deck-details-entering { animation: reveal-deck-details 240ms ease-out both; }
 @keyframes reveal-deck-details { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-.deck-stats { display: flex; margin: 0; }
-.deck-stats > div { flex: 1; display: flex; flex-direction: column; align-items: start; gap: 3px; padding-inline-start: clamp(12px, 2vw, 25px); border-inline-start: 1px solid #b6d4e149; }
-.deck-stats > div:first-child { padding-inline-start: 0; border: 0; }
-.deck-stats dt { font-size: 12px; font-weight: 550; color: #b7d3e0; }
-.deck-stats dd { order: -1; margin: 0; font: 700 29px/1 var(--display); color: #f5f5ed; font-variant-numeric: tabular-nums; }
+.deck-profile { display: grid; gap: 6px; margin: 0; font-size: 14px; line-height: 1.3; }
+.deck-profile > div { display: grid; grid-template-columns: 6.3em minmax(0, 1fr); align-items: center; }
+.deck-profile dt { color: #c3dce8; font-weight: 550; }
+.deck-profile dd { display: flex; align-items: center; gap: 10px; margin: 0; }
+.profile-track { flex: 1; height: 5px; overflow: hidden; border-radius: 4px; background: #63829a52; }
+.profile-track i { display: block; height: 100%; background: #79d8e3; border-radius: inherit; }
+.profile-score { min-width: 4ch; text-align: right; font-weight: 700; color: #eef9fb; font-variant-numeric: tabular-nums; }
 .match-setup, .match-back { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 8px; min-height: 44px; border: 0; background: none; color: #c9dce6; font-size: 14px; font-weight: 650; }
 .match-setup svg, .match-back svg { width: 17px; height: 17px; }
 .match-controls { margin-top: 23px; padding-top: 19px; border-top: 1px solid #c3e5f443; }
@@ -251,7 +253,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .lobby-water img { object-position: center 22%; }
   .match-lobby { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 6px; padding: 2px 0 4px; }
   .deck-gallery { width: min(100%, 460px); margin-inline: auto; }
-  .deck-stage { --box-height: clamp(105px, calc(100dvh - 458px - env(safe-area-inset-top) - env(safe-area-inset-bottom)), 318px); --box-lift: 15px; height: calc(var(--box-height) + 26px); }
+  .deck-stage { --box-height: clamp(94px, calc(100dvh - 510px - env(safe-area-inset-top) - env(safe-area-inset-bottom)), 318px); --box-lift: 15px; height: calc(var(--box-height) + 26px); }
   .deck-plinth { height: 38px; }
   .deck-arrow { width: 44px; height: 44px; }
   .deck-pagination { margin-top: 22px; }
@@ -259,8 +261,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .lobby-controls h1 { min-height: 0; font-size: clamp(36px, 10.6vw, 58px); margin: 5px 0 11px; }
   .deck-label { font-size: 12px; }
   .deck-label svg { height: 15px; width: 15px; }
-  .deck-stats dd { font-size: 24px; }
-  .deck-stats dt { font-size: 11px; }
+  .deck-profile { gap: 4px; font-size: 13px; }
   .match-controls { margin-top: 12px; padding-top: 9px; }
   .opponent-row { margin-bottom: 8px; font-size: 13px; }
   .match-play { min-height: 50px; font-size: 24px; }
@@ -290,17 +291,30 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .deck-pagination { margin-top: 20px; }
   .lobby-controls { padding: 0; }
   .lobby-controls h1 { min-height: 0; font-size: clamp(32px, 4.4vw, 42px); margin: 3px 0 7px; }
-  .deck-stats > div { gap: 1px; }
-  .deck-stats dd { font-size: 22px; }
-  .deck-stats dt { font-size: 11px; }
   .match-controls { padding-top: 5px; margin-top: 6px; }
   .opponent-row { margin-bottom: 4px; font-size: 12px; }
   .match-play { min-height: 44px; font-size: 22px; }
   .lobby-tools { margin: 0; }
   .app-tabs button { flex-direction: row; gap: 8px; }
 }
+@media (max-width: 700px) and (max-height: 700px), (orientation: landscape) and (max-height: 540px) {
+  .deck-profile { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; font-size: 12px; }
+  .deck-profile > div { position: relative; grid-template-columns: 1fr auto; padding-bottom: 6px; }
+  .profile-score { min-width: 0; }
+  .profile-track { position: absolute; inset: auto 0 0; height: 3px; }
+}
 @media (orientation: landscape) and (max-height: 350px) {
   .match-lobby { padding-block: 0; }
+  .lobby-tools {
+    position: absolute;
+    top: env(safe-area-inset-top);
+    right: calc(max(22px, env(safe-area-inset-right)) + 52px);
+    height: 48px;
+    gap: 8px;
+  }
+}
+@media (orientation: portrait) and (max-height: 600px) {
+  .deck-pagination { margin-top: 14px; }
 }
 @media (max-width: 370px) { .collection-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce) {

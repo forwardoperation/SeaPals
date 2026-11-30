@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { prebuiltDecks, getPlayableDeckById } from "@/data/decks/prebuiltDecks";
-import { CardKind } from "@/data/cards/types";
-import { getDeckStats } from "@/lib/decks/deckStats";
+import { getDeckAnalytics } from "@/lib/decks/deckAnalytics";
 import { SIMULATOR_V2_LESSONS } from "@/app/simulator/simulatorV2Lessons.mjs";
 import { Icon } from "./Icon.jsx";
 
@@ -15,7 +14,7 @@ export function PlayLobby({ deck, opponentDeck, choosingOpponent, checkpoint, on
   const previous = adjacent(-1);
   const next = adjacent(1);
   const step = choosingOpponent ? "Choose opponent’s deck" : "Choose your deck";
-  const stats = getDeckStats(active);
+  const traits = useMemo(() => getDeckAnalytics(active.cards).traitBars, [active.cards]);
   const saved = checkpoint?.state;
   const savedDeck = saved && getPlayableDeckById(saved.selectedDeckId);
   const stage = useRef(null);
@@ -88,10 +87,16 @@ export function PlayLobby({ deck, opponentDeck, choosingOpponent, checkpoint, on
         <div key={`${step}-${active.id}`} className={motion ? "deck-details-entering" : undefined}>
           <h1 id="lobby-deck">{active.name}</h1>
           <span className="sr-only">Deck {index + 1} of {prebuiltDecks.length}</span>
-          <dl className="deck-stats" aria-label="Deck stats">
-            <div><dt>Cards</dt><dd>{stats.totalCards}</dd></div>
-            <div><dt>Creatures</dt><dd>{stats.byKind[CardKind.CREATURE] ?? 0}</dd></div>
-            <div><dt>Avg. RP</dt><dd>{stats.averageRpCost.toFixed(1)}</dd></div>
+          <dl className="deck-profile" aria-label="Performance profile">
+            {traits.map(({ label, value }) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>
+                  <span className="profile-track" aria-hidden="true"><i style={{ width: `${value}%` }} /></span>
+                  <span className="profile-score">{value}%</span>
+                </dd>
+              </div>
+            ))}
           </dl>
         </div>
       </div>

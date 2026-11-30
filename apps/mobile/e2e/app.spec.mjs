@@ -174,12 +174,16 @@ test("match setup and guided lessons are reachable from the lobby without websit
   expect(apiCalls).toEqual([]);
 });
 
-test("swiping and browsing show each deck's stats and preserve both choices", async ({ page, browserName }, testInfo) => {
+test("swiping shows the website's performance profile for both players and preserves each choice", async ({ page, browserName }, testInfo) => {
   if (page.viewportSize().width < 500) await page.setViewportSize({ width: 375, height: 667 });
   await page.goto("/");
   const stage = page.locator(".deck-stage");
   const title = page.getByRole("heading", { level: 1 });
-  const stats = page.locator(".deck-stats");
+  const profile = page.locator('dl[aria-label="Performance profile"]');
+  const scores = profile.locator("dd");
+  const coralGardenScores = ["18%", "36%", "41%", "39%", "35%"];
+  const dropOffScores = ["33%", "40%", "35%", "35%", "36%"];
+  const darknessShroudScores = ["31%", "29%", "21%", "34%", "33%"];
   const previous = page.getByRole("button", { name: "Previous deck", exact: true });
   const next = page.getByRole("button", { name: "Next deck", exact: true });
   const chooseOpponent = page.getByRole("button", { name: "Choose opponent", exact: true });
@@ -187,8 +191,8 @@ test("swiping and browsing show each deck's stats and preserve both choices", as
 
   await expect(page.getByText("Choose your deck", { exact: true })).toBeVisible();
   await expect(title).toHaveText("Coral Garden");
-  await expect(stats.locator("dt")).toHaveText(["Cards", "Creatures", "Avg. RP"]);
-  await expect(stats.locator("dd")).toHaveText(["60", "22", "2.3"]);
+  await expect(profile.locator("dt")).toHaveText(["Offense", "Defense", "Economy", "Consistency", "Tempo"]);
+  await expect(scores).toHaveText(coralGardenScores);
   await previous.click();
   await expect(title).toHaveText("Disruption");
   await next.click();
@@ -196,19 +200,21 @@ test("swiping and browsing show each deck's stats and preserve both choices", as
 
   await swipeDeck(page, browserName, stage, "left");
   await expect(title).toHaveText("Drop Off");
-  await expect(stats.locator("dd")).toHaveText(["60", "26", "2.5"]);
+  await expect(scores).toHaveText(dropOffScores);
   await expect(stage.locator('img[src="/deck-boxes/blue-water.webp"]')).toBeVisible();
   await expect(play).toHaveCount(0);
 
   await chooseOpponent.click();
   await expect(page.getByText("Choose opponent’s deck", { exact: true })).toBeVisible();
   await expect(title).toHaveText("Drop Off");
+  await expect(scores).toHaveText(dropOffScores);
   await swipeDeck(page, browserName, stage, "right");
   await expect(title).toHaveText("Coral Garden");
+  await expect(scores).toHaveText(coralGardenScores);
   await next.click();
   await stage.press("ArrowRight");
   await expect(title).toHaveText("Darkness Shroud");
-  await expect(stats.locator("dd").nth(1)).toHaveText("29");
+  await expect(scores).toHaveText(darknessShroudScores);
   await expect(play).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("opponent.png"), fullPage: true, animations: "disabled" });
   await page.getByRole("button", { name: "Back", exact: true }).click();
@@ -218,6 +224,7 @@ test("swiping and browsing show each deck's stats and preserve both choices", as
   await page.reload();
   await expect(page.getByText("Choose opponent’s deck", { exact: true })).toBeVisible();
   await expect(title).toHaveText("Darkness Shroud");
+  await expect(scores).toHaveText(darknessShroudScores);
   expect(await readCheckpoint(page)).toBeNull();
   await page.setViewportSize({ width: 320, height: 568 });
   await page.evaluate(() => window.scrollTo(0, 0));

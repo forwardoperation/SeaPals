@@ -15,7 +15,7 @@ Play opens directly without an account or parental gate. This preview has no pur
 
 ## Lobby and navigation
 
-The Play tab opens on **Choose Your Deck**. Swipe the box or use the arrows to browse seven decks and compare card count, creature count and average RP cost. Confirm your deck, choose the computer’s deck the same way, then tap **Play Match** for the opening toss. The app remembers each side’s selection. **Resume match** restores the saved game with its original decks. Starting a new match asks before replacing a saved game. Match setup also offers difficulty and victory target controls.
+The Play tab opens on **Choose Your Deck**. Swipe the box or use the arrows to browse seven decks. Both pickers show the same percentage bars as the website’s Performance Profile for Offense, Defense, Economy, Consistency and Tempo. Confirm your deck, choose the computer’s deck the same way, then tap **Play Match** for the opening toss. The app remembers each side’s selection. **Resume match** restores the saved game with its original decks. Starting a new match asks before replacing a saved game. Match setup also offers difficulty and victory target controls.
 
 ### Pokémon TCG Live flow audit
 
