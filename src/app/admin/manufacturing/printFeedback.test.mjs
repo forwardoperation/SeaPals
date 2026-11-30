@@ -183,7 +183,7 @@ test("missing or invalid leases cannot leave interrupted print attempts looking 
     assert.equal(result.attention, true);
   }
   detail.state.sheets["reef-1"].fronts = "needs_review";
-  assert.match(printFeedback(detail, true, now).description, /Page printed successfully/);
+  assert.match(printFeedback(detail, true, now).description, /Confirm usable output to continue/);
   assert.match(printFeedback(detail, true, now).description, /missing or damaged/);
 });
 

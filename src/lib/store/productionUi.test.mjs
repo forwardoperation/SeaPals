@@ -28,7 +28,7 @@ test("the storefront keeps production speed independent from shipping or pickup"
   assert.match(storefront, /productionOptionId: selectedProductionOption\.id/);
   assert.match(
     storefront,
-    /subtotalCents \+ normalizedProductionCents \+ normalizedShippingCents/
+    /subtotalCents \+ normalizedProductionCents \+ shippingCents/
   );
   assert.match(storefront, /Production speed/);
   assert.match(productDetails, /Carrier transit time is separate from production/);
@@ -39,29 +39,25 @@ test("the storefront keeps production speed independent from shipping or pickup"
   assert.match(storefront, /Selecting it does not reserve a rush slot/);
 });
 
-test("carrier choices explain that they follow production", () => {
+test("shipping and pickup explain that they follow production", () => {
   assert.match(shipping, /Economy carrier service after production/);
   assert.match(shipping, /estimated 2–7 business days in transit/);
-  assert.match(shipping, /USPS Priority Mail after production/);
-  assert.match(shipping, /estimated 2–3 business days in transit/);
-  assert.match(shipping, /This does not change production time/);
   assert.match(shipping, /Free scheduled pickup/);
   assert.match(shipping, /email after your order is built to arrange a pickup time/);
 });
 
-test("the storefront previews the same weight tier enforced by the server", () => {
-  assert.match(storefront, /resolveStoreShippingRateTier/);
+test("the cart displays the selected fulfillment fee once and products disclose flat shipping", () => {
+  assert.match(storefront, /const shippingCents = selectedFulfillmentOption\.amountCents/);
+  assert.match(storefront, /formatMoney\(option\.amountCents, currency\)/);
+  assert.match(storefront, /displayedShippingCents: shippingCents/);
+  assert.match(storefront, /One flat rate for your whole order/);
+  for (const currentOffer of [storefront, productDetails, terms]) {
+    assert.doesNotMatch(currentOffer, /priority-upgrade|Priority Mail|Priority shipping upgrade/i);
+  }
+  assert.match(productDetails, /formatMoney\(STORE_STANDARD_SHIPPING_CENTS, currency\)\} per order/);
+  assert.match(terms, /\$10 per mailed order/);
   assert.match(storefront, /STORE_MAX_CART_QUANTITY/);
   assert.match(storefront, /STORE_MAX_PER_PRODUCT_QUANTITY/);
-  assert.match(storefront, /product\.shippingWeightOunces/);
-  assert.match(storefront, /cartShippingWeightOunces/);
-  assert.match(storefront, /productCategories: cartProductCategories/);
-  assert.match(storefront, /selectedShippingRateTier\?\.amountCents/);
-  assert.match(storefront, /Large-parcel rate applies above 1 lb through 8 lb/);
-  assert.match(storefront, /Dive Pack-only rate applies through 1 lb/);
-  assert.match(storefront, /Base rate applies through 1 lb/);
-  assert.match(shipping, /exclusiveProductCategory/);
-  assert.doesNotMatch(storefront, /const MAX_CART_QUANTITY = 20/);
 });
 
 test("scheduled pickup is arranged privately after production", () => {

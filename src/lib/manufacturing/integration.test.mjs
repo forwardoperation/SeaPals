@@ -631,6 +631,7 @@ test("real PostgreSQL migration: paid trigger, single claim, immutable draw, CAS
   try {
     await db.exec(`create role anon;create role authenticated;create role service_role;
       create table store_orders(id uuid primary key,order_number text,payment_status text default 'pending',payment_livemode boolean default true,amount_refunded_cents integer default 0,dispute_status text,fulfillment_status text default 'unfulfilled',updated_at timestamptz default now());
+      create table store_order_items(order_id uuid references store_orders(id),sku text not null);
       create table store_refunds(id uuid primary key default gen_random_uuid(),order_id uuid,status text);`);
     await db.exec(`create schema storage;create table storage.objects(bucket_id text);alter table storage.objects enable row level security;
       grant usage on schema storage to authenticated;grant select on storage.objects to authenticated;
@@ -659,6 +660,7 @@ test("real PostgreSQL migration: paid trigger, single claim, immutable draw, CAS
       "insert into store_orders(id,order_number) values($1,'SR-TEST-100')",
       [orderId],
     );
+    await query("insert into store_order_items(order_id,sku) values($1,'SP-PACK-DEEP')", [orderId]);
     assert.equal(
       (await query("select * from manufacturing_orders")).rows.length,
       0,

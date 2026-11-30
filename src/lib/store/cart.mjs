@@ -3,6 +3,11 @@ import {
   storeProductionOptionDefinitions,
 } from "../../data/store/production.js";
 import {
+  cartContainsStoreBinder,
+  STORE_BINDER_PRODUCT_ID,
+  storeBinderProductionOption,
+} from "../../data/store/binder.js";
+import {
   cartContainsPreorders,
   getStorePreorderCampaign,
   getStorePreorderFulfillmentLabel,
@@ -10,10 +15,11 @@ import {
   getStoreOrderFulfillmentType,
 } from "../../data/store/preorders.js";
 import {
-  resolveStoreShippingRateTier,
+  defaultStoreShippingOptionId,
   STORE_MAX_SHIPPING_WEIGHT_OUNCES,
   storeShippingOptionDefinitions,
 } from "../../data/store/shipping.js";
+import { normalizeReefPromoCode, reefPromoPackCount } from "./reefPromo.mjs";
 
 export const STORE_MAX_PER_PRODUCT_QUANTITY = 8;
 export const STORE_MAX_CART_QUANTITY = 8;
@@ -98,13 +104,8 @@ export function normalizeCartItems(value) {
   }));
 }
 
-function normalizeShippingOption(
-  value,
-  fallbackShippingCents,
-  weightOunces,
-  productCategories
-) {
-  const id = String(value?.id ?? "standard").trim().toLowerCase();
+function normalizeShippingOption(value) {
+  const id = String(value?.id ?? defaultStoreShippingOptionId).trim().toLowerCase();
   const definition = storeShippingOptionDefinitions.find(
     (option) => option.id === id
   );
@@ -114,15 +115,6 @@ function normalizeShippingOption(
       "That fulfillment option is not available.",
       "invalid_shipping_option"
     );
-  }
-
-  const providedAmount = value?.amountCents ?? fallbackShippingCents;
-  if (
-    providedAmount !== null &&
-    providedAmount !== undefined &&
-    (!Number.isSafeInteger(Number(providedAmount)) || Number(providedAmount) < 0)
-  ) {
-    throw new CartValidationError("Shipping is not configured correctly.");
   }
 
   const fulfillmentMethod = definition.fulfillmentMethod;
@@ -155,33 +147,9 @@ function normalizeShippingOption(
 
   if (
     fulfillmentMethod === "pickup" &&
-    ((providedAmount !== null &&
-      providedAmount !== undefined &&
-      Number(providedAmount) !== 0) ||
-      !pickupLocation)
+    (!pickupLocation || Number(value?.amountCents ?? 0) !== 0)
   ) {
-    throw new CartValidationError(
-      "Scheduled pickup is not configured correctly."
-    );
-  }
-
-  const rateTier = resolveStoreShippingRateTier(
-    {
-      ...definition,
-      ...value,
-      ...(providedAmount !== null && providedAmount !== undefined
-        ? { amountCents: Number(providedAmount) }
-        : {}),
-    },
-    weightOunces,
-    { productCategories }
-  );
-
-  if (!rateTier) {
-    throw new CartValidationError(
-      "Shipping is not configured for that order.",
-      "shipping_weight_limit"
-    );
+    throw new CartValidationError("Scheduled pickup is not configured correctly.");
   }
 
   return {
@@ -192,9 +160,7 @@ function normalizeShippingOption(
       .slice(0, 200),
     fulfillmentMethod,
     pickupLocation,
-    amountCents: rateTier.amountCents,
-    rateTierId: rateTier.id,
-    rateTierMaxWeightOunces: rateTier.maxWeightOunces,
+    amountCents: definition.amountCents,
     deliveryEstimateMinDays:
       Number.isSafeInteger(
         value?.deliveryEstimateMinDays ?? definition.deliveryEstimateMinDays
@@ -217,9 +183,9 @@ export function quoteCart(
   products,
   {
     fulfillmentOption = null,
+    promoCode = null,
     productionOption = null,
     shippingOption = null,
-    shippingCents = null,
     maxPerProduct = STORE_MAX_PER_PRODUCT_QUANTITY,
     maxTotalQuantity = STORE_MAX_CART_QUANTITY,
     now = new Date(),
@@ -229,6 +195,14 @@ export function quoteCart(
 
   if (!items.length) {
     throw new CartValidationError("Add at least one item before checking out.");
+  }
+
+  const containsBinder = cartContainsStoreBinder(items);
+  if (containsBinder && items.some((item) => item.productId !== STORE_BINDER_PRODUCT_ID)) {
+    throw new CartValidationError(
+      "Please order SeaRealm binders separately from cards and accessories. Binders have a 5-week lead time.",
+      "binder_separate_order_required"
+    );
   }
 
   const productsById = new Map(products.map((product) => [product.id, product]));
@@ -272,9 +246,12 @@ export function quoteCart(
       );
     }
 
+    // Binders ship separately and have no catalog weight.
+    const unitShippingWeightOunces = containsBinder ? 0 : product.shippingWeightOunces;
     if (
-      !Number.isSafeInteger(product.shippingWeightOunces) ||
-      product.shippingWeightOunces < 1
+      !containsBinder &&
+      (!Number.isSafeInteger(unitShippingWeightOunces) ||
+        unitShippingWeightOunces < 1)
     ) {
       throw new CartValidationError(
         `${product.name} does not have a valid shipping weight.`,
@@ -283,7 +260,7 @@ export function quoteCart(
     }
 
     const lineTotalCents = product.priceCents * quantity;
-    const lineShippingWeightOunces = product.shippingWeightOunces * quantity;
+    const lineShippingWeightOunces = unitShippingWeightOunces * quantity;
     if (
       !Number.isSafeInteger(lineTotalCents) ||
       !Number.isSafeInteger(lineShippingWeightOunces)
@@ -309,7 +286,7 @@ export function quoteCart(
       image: product.image,
       taxCode: product.taxCode ?? null,
       unitAmountCents: product.priceCents,
-      shippingWeightOunces: product.shippingWeightOunces,
+      shippingWeightOunces: unitShippingWeightOunces,
       quantity,
       lineTotalCents,
       lineShippingWeightOunces,
@@ -323,6 +300,41 @@ export function quoteCart(
     );
   }
 
+  const normalizedPromoCode = normalizeReefPromoCode(promoCode);
+  if (normalizedPromoCode === null) {
+    throw new CartValidationError("Enter the 16-character code from your promo card.", "invalid_promo_code");
+  }
+  if (normalizedPromoCode) {
+    const quantity = reefPromoPackCount(quotedItems.filter((item) => item.unitAmountCents > 0).map((item) => item.productId));
+    if (!quantity) {
+      throw new CartValidationError("Add a Starter Kit to redeem this code.", "promo_ineligible");
+    }
+    const pack = productsById.get("reef-dive-pack");
+    if (!pack?.available || !Number.isSafeInteger(pack.shippingWeightOunces) || pack.shippingWeightOunces < 1) {
+      throw new CartValidationError("Reef Dive Packs are currently unavailable. Remove the code or try again later.", "promo_reward_unavailable");
+    }
+    const lineShippingWeightOunces = quantity * pack.shippingWeightOunces;
+    quotedItems.push({
+      productId: pack.id,
+      sku: pack.sku,
+      deckId: null,
+      category: pack.category,
+      name: "Reef Dive Pack (promo)",
+      isPromoReward: true,
+      ...getStoreItemFulfillmentSnapshot(pack),
+      checkoutDescription: "Free Reef Dive Pack included with your promo code.",
+      image: pack.image,
+      taxCode: pack.taxCode ?? null,
+      shippingWeightOunces: pack.shippingWeightOunces,
+      quantity,
+      unitAmountCents: 0,
+      lineTotalCents: 0,
+      lineShippingWeightOunces,
+    });
+    totalQuantity += quantity;
+    shippingWeightOunces += lineShippingWeightOunces;
+  }
+
   if (
     !Number.isSafeInteger(shippingWeightOunces) ||
     shippingWeightOunces > STORE_MAX_SHIPPING_WEIGHT_OUNCES
@@ -334,13 +346,19 @@ export function quoteCart(
   }
 
   const normalizedShippingOption = normalizeShippingOption(
-    fulfillmentOption ?? shippingOption,
-    shippingCents,
-    shippingWeightOunces,
-    quotedItems.map((item) => item.category)
+    fulfillmentOption ?? shippingOption
   );
   const normalizedShipping = normalizedShippingOption.amountCents;
-  const normalizedProductionOption = normalizeProductionOption(productionOption);
+  let normalizedProductionOption = normalizeProductionOption(productionOption);
+  if (containsBinder) {
+    if (normalizedProductionOption.expedited) {
+      throw new CartValidationError(
+        "Expedited production is unavailable for SeaRealm binders. The lead time is 5 weeks.",
+        "binder_expedited_production_unavailable"
+      );
+    }
+    normalizedProductionOption = storeBinderProductionOption;
+  }
   const containsPreorders = cartContainsPreorders(quotedItems);
   if (containsPreorders && normalizedProductionOption.expedited) {
     throw new CartValidationError(
@@ -357,6 +375,7 @@ export function quoteCart(
 
   return {
     items: quotedItems,
+    promoCode: normalizedPromoCode || null,
     containsPreorders,
     fulfillmentType: getStoreOrderFulfillmentType(quotedItems),
     preorderCampaign: containsPreorders ? getStorePreorderCampaign(now) : null,
@@ -376,7 +395,6 @@ export function quoteCart(
     fulfillmentOptionName: normalizedShippingOption.displayName,
     fulfillmentMethod: normalizedShippingOption.fulfillmentMethod,
     pickupLocation: normalizedShippingOption.pickupLocation,
-    shippingRateTierId: normalizedShippingOption.rateTierId,
     shippingCents: normalizedShipping,
     totalCents,
   };

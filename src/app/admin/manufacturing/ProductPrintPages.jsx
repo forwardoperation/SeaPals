@@ -1,124 +1,128 @@
 "use client";
+
 import { useEffect, useRef, useState } from "react";
-import { isFlyerSheet, printSidesForSheet } from "../../../lib/manufacturing/sheetKinds.mjs";
+import { printSidesForSheet } from "../../../lib/manufacturing/sheetKinds.mjs";
+import { isReprintableSide } from "../../../lib/manufacturing/reprintPages.mjs";
 import PagePreview from "./PagePreview";
-import { pageReprintBlockedReason, pageReprintButtonLabel, pageReprintRetryKey, pageReprintSelectionError, pageReprintWasRejected, readPageReprintRetry, selectedPageTargets } from "./productPages.mjs";
+import { pageReprintBlockedReason, pageReprintRetryKey, pageReprintSelectionError, pageReprintWasRejected, readPageReprintRetry } from "./productPages.mjs";
+import styles from "./PartialPrints.module.css";
 
-const action = "rounded-xl bg-cyan-900 px-4 py-3 text-sm font-bold text-white disabled:opacity-40";
-const field = "mt-1 block w-full min-w-0 rounded-lg border border-slate-300 bg-white p-2 text-sm";
-const statusLabels = { submitted: "Sent", confirmed: "Checked", needs_review: "Needs review", queued: "Queued", submitting: "Sending" };
-const shortRun = (job) => job.displayNumber?.startsWith("STOCK-") ? `Stock ${job.displayNumber.slice(6, 14)}` : (job.displayNumber || "Saved run");
-const runLabel = (job) => {
-  const date = new Date(job.createdAt), copies = new Set(job.pages.map((page) => page.unit)).size;
-  return `${Number.isFinite(date.getTime()) ? date.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "Saved run"} · ${shortRun(job)} · ${copies} ${copies === 1 ? "copy" : "copies"}`;
-};
+const PAGE_SIZE = 6;
+const sameTarget = (a, b) => a.sheetId === b.sheetId && a.side === b.side;
+const targetKey = ({ sheetId, side }) => `${sheetId}:${side}`;
+const statusLabel = { submitted: "Sent", confirmed: "Checked", needs_review: "Needs review", queued: "Queued", submitting: "Sending" };
 
-export default function ProductPrintPages({ productId, productName, busy, sessionKey, onLoadProductPages, onLoadPagePreview, onReprintPages, onOpenJob }) {
-  const [snapshot, setSnapshot] = useState(null), [loading, setLoading] = useState(true), [error, setError] = useState("");
-  const [orderId, setOrderId] = useState(""), [selected, setSelected] = useState([]), [previewId, setPreviewId] = useState("");
-  const [printSide, setPrintSide] = useState("fronts"), [previewSide, setPreviewSide] = useState("fronts");
-  const [reason, setReason] = useState("Replace damaged or missing pages"), [pending, setPending] = useState(null), [submitting, setSubmitting] = useState(false), [success, setSuccess] = useState("");
-  const callbacks = useRef({ onLoadProductPages, onReprintPages });
+function runLabel(job) {
+  const date = new Date(job.createdAt);
+  const when = Number.isFinite(date.getTime()) ? date.toLocaleString([], { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+  return [job.displayNumber || "Saved run", when].filter(Boolean).join(" · ");
+}
+
+export default function ProductPrintPages({ productId, productName, busy, sessionKey, onLoadProductPages, onLoadPagePreview, onReprintPages, onOpenJob, tourStep }) {
+  const [snapshot, setSnapshot] = useState(null), [loading, setLoading] = useState(true);
+  const [orderId, setOrderId] = useState(""), [selected, setSelected] = useState([]);
+  const [preview, setPreview] = useState(null), [pageIndex, setPageIndex] = useState(0);
+  const [error, setError] = useState(""), [success, setSuccess] = useState("");
+  const [reason, setReason] = useState("Replace damaged or missing pages"), [pending, setPending] = useState(null), [submitting, setSubmitting] = useState(false);
+  const callbacks = useRef({});
   callbacks.current = { onLoadProductPages, onReprintPages };
-  const readVersion = useRef(0), controller = useRef(null), source = useRef(""), mounted = useRef(false), sending = useRef(false), pendingRef = useRef(null);
+  const controller = useRef(null), source = useRef(""), mounted = useRef(false), sending = useRef(false), pendingRef = useRef(null);
   const storageKey = pageReprintRetryKey(productId);
+
+  function setRun(job) {
+    source.current = job?.orderId ?? "";
+    setOrderId(source.current);
+    setPageIndex(0);
+    const first = job?.pages[0];
+    setPreview(first ? { sheetId: first.sheetId, side: "fronts" } : null);
+    setSelected(tourStep === "partial-send" && first ? [{ sheetId: first.sheetId, side: "fronts" }] : []);
+  }
+
   async function refresh(preferredId = source.current) {
     controller.current?.abort();
-    const abort = new AbortController(), version = ++readVersion.current;
+    const abort = new AbortController();
     controller.current = abort;
     setLoading(true);
     try {
       const data = await callbacks.current.onLoadProductPages(productId, { signal: abort.signal });
-      if (!mounted.current || version !== readVersion.current) return false;
+      if (abort.signal.aborted) return;
       setSnapshot(data);
-      const next = data.jobs.find((job) => job.orderId === preferredId) ?? data.jobs[0];
-      const changed = source.current !== (next?.orderId ?? "");
-      source.current = next?.orderId ?? "";
-      setOrderId(source.current);
-      setSelected((ids) => changed ? [] : ids.filter((id) => next?.pages.some((page) => page.sheetId === id)));
-      setPreviewId((id) => !changed && next?.pages.some((page) => page.sheetId === id) ? id : next?.pages[0]?.sheetId ?? "");
-      return true;
+      const job = data.jobs.find(entry => entry.orderId === preferredId) ?? (data.jobs.length === 1 ? data.jobs[0] : null);
+      if (source.current !== (job?.orderId ?? "") || !snapshot) setRun(job);
+      else {
+        const available = new Map(job?.pages.map(sheet => [sheet.sheetId, sheet]));
+        setSelected(previous => previous.filter(({ sheetId, side }) => isReprintableSide(available.get(sheetId)?.[`${side}Status`])));
+      }
     } catch (e) {
-      if (!mounted.current || version !== readVersion.current || e.name === "AbortError") return false;
-      setError(e.message || "Could not load saved print pages.");
-      return false;
+      if (!abort.signal.aborted) setError(e.message || "Could not load saved pages.");
     } finally {
-      if (mounted.current && version === readVersion.current) setLoading(false);
+      if (!abort.signal.aborted) setLoading(false);
     }
   }
+
   useEffect(() => {
     mounted.current = true;
     let saved = null;
-    try { saved = readPageReprintRetry(sessionStorage.getItem(storageKey), productId); } catch {}
+    if (!tourStep) {
+      try { saved = readPageReprintRetry(sessionStorage.getItem(storageKey), productId); } catch {}
+    }
     pendingRef.current = saved;
     setPending(saved);
-    source.current = saved?.orderId ?? "";
-    setOrderId(source.current);
+    setRun(null);
     setSnapshot(null);
-    setSelected([]);
-    setPreviewId("");
-    setError("");
-    setSuccess("");
-    refresh(source.current);
-    return () => {
-      mounted.current = false;
-      readVersion.current++;
-      controller.current?.abort();
-    };
-  }, [productId, sessionKey]);
+    setError(""); setSuccess("");
+    refresh(saved?.orderId ?? "");
+    return () => { mounted.current = false; controller.current?.abort(); };
+  }, [productId, sessionKey, tourStep]);
 
-  const jobs = snapshot?.jobs ?? [], job = jobs.find((entry) => entry.orderId === orderId), pages = job?.pages ?? [];
-  const selectedPages = pages.filter((page) => selected.includes(page.sheetId));
-  const flyersOnly = selectedPages.length > 0 && selectedPages.every(isFlyerSheet);
-  const effectivePrintSide = flyersOnly ? "fronts" : printSide;
-  const targets = selectedPageTargets(pages, selected, effectivePrintSide), blocker = pageReprintBlockedReason(job);
-  const selectionError = pageReprintSelectionError(targets);
-  const disabled = busy || submitting || !!pending;
-  const repeated = new Set(pages.map((page) => page.unit)).size > 1;
-  const preview = pages.find((page) => page.sheetId === previewId);
-  const previewSides = preview ? printSidesForSheet(preview) : [];
-  const effectivePreviewSide = previewSides.includes(previewSide) ? previewSide : "fronts";
-  function chooseJob(id) {
-    source.current = id;
-    setOrderId(id);
-    setSelected([]);
-    setPreviewId(jobs.find((entry) => entry.orderId === id)?.pages[0]?.sheetId ?? "");
-    setError("");
+  const jobs = snapshot?.jobs ?? [], job = jobs.find(entry => entry.orderId === orderId), sheets = job?.pages ?? [];
+  const blocker = job ? pageReprintBlockedReason(job) : "";
+  const selectionError = pageReprintSelectionError(selected);
+  const disabled = busy || submitting || !!pending || loading;
+  const selectedKeys = new Set(selected.map(targetKey));
+  const visibleSheets = sheets.slice(pageIndex * PAGE_SIZE, (pageIndex + 1) * PAGE_SIZE);
+  const pageCount = Math.ceil(sheets.length / PAGE_SIZE);
+  const activeSheet = sheets.find(sheet => sheet.sheetId === preview?.sheetId);
+  const multipleCopies = new Set(sheets.map(sheet => sheet.unit)).size > 1;
+  function sheetName(sheet) {
+    return multipleCopies && sheet.kind !== "pack" ? `Copy ${sheet.unit} · ${sheet.label}` : sheet.label;
+  }
+  function toggle(sheet, side) {
+    const target = { sheetId: sheet.sheetId, side };
+    setPreview(target); setSuccess("");
+    setSelected(previous => previous.some(item => sameTarget(item, target)) ?
+      previous.filter(item => !sameTarget(item, target)) : [...previous, target]);
+  }
+  function selectSide(side) {
+    const add = sheets.filter(sheet => printSidesForSheet(sheet).includes(side) && isReprintableSide(sheet[`${side}Status`]))
+      .map(sheet => ({ sheetId: sheet.sheetId, side }));
+    setSelected(previous => [...previous.filter(target => target.side !== side), ...add]);
     setSuccess("");
   }
   async function submit() {
-    if (sending.current || busy) return;
+    if (tourStep || sending.current || busy) return;
     const firstAttempt = !pendingRef.current;
-    if (firstAttempt && (!job || blocker || selectionError || !targets.length || !reason.trim())) return;
-    const saved = pendingRef.current ?? { id: crypto.randomUUID(), orderId: job.orderId, revision: job.revision, productId, targets, reason: reason.trim() };
+    if (firstAttempt && (!job || loading || blocker || selectionError || !selected.length || !reason.trim())) return;
+    const saved = pendingRef.current ?? { id: crypto.randomUUID(), orderId: job.orderId, revision: job.revision, productId, targets: selected, reason: reason.trim() };
     try {
       sessionStorage.setItem(storageKey, JSON.stringify(saved));
     } catch {
-      setError("The browser could not save this reprint for safe retries. Enable session storage before sending pages.");
-      return;
+      setError("Enable session storage so this print request can be retried safely."); return;
     }
     sending.current = true;
     pendingRef.current = saved;
-    setPending(saved);
-    setSubmitting(true);
-    setError("");
-    setSuccess("");
+    setPending(saved); setSubmitting(true); setError(""); setSuccess("");
     try {
       await callbacks.current.onReprintPages(saved);
       sessionStorage.removeItem(storageKey);
       pendingRef.current = null;
       if (!mounted.current) return;
-      setPending(null);
-      setSelected([]);
-      setSuccess(`${saved.targets.length} ${saved.targets.length === 1 ? "page" : "pages"} queued for reprint. Inventory counts are unchanged.`);
+      setPending(null); setSelected([]);
+      setSuccess(`${saved.targets.length} ${saved.targets.length === 1 ? "side" : "sides"} sent to the print queue.`);
       await refresh(saved.orderId);
     } catch (e) {
       if (pageReprintWasRejected(e, firstAttempt)) {
-        try {
-          sessionStorage.removeItem(storageKey);
-          pendingRef.current = null;
-          if (mounted.current) setPending(null);
-        } catch {}
+        try { sessionStorage.removeItem(storageKey); pendingRef.current = null; if (mounted.current) setPending(null); } catch {}
       }
       if (!mounted.current) return;
       setError(e.message || "The reprint request did not return a response.");
@@ -128,86 +132,83 @@ export default function ProductPrintPages({ productId, productName, busy, sessio
       if (mounted.current) setSubmitting(false);
     }
   }
-  return (
-    <section className="min-w-0 space-y-4" aria-label={`${productName} print pages`}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 className="font-bold text-slate-900">Print pages</h3>
-          <p className="mt-1 text-sm text-slate-600">Choose a saved run to match its artwork and alignment.</p>
-        </div>
-        <button type="button" className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold disabled:opacity-40" disabled={busy || loading || submitting} onClick={() => { setError(""); refresh(); }}>Refresh pages</button>
-      </div>
-      {error && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">{error}</p>}
-      {success && <p role="status" className="rounded-lg border border-cyan-200 bg-cyan-50 p-3 text-sm text-cyan-950">{success}</p>}
-      {pending && <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-        <p className="font-bold">{submitting ? "Sending selected pages…" : "Check the saved reprint request"}</p>
-        <p className="mt-1">{pending.targets.length} {pending.targets.length === 1 ? "page was" : "pages were"} requested. Retrying checks the same request without printing a second copy.</p>
-        <button type="button" className={`${action} mt-3`} disabled={busy || submitting} onClick={submit}>Retry same reprint</button>
-      </div>}
-      {loading && !snapshot ? <p role="status" className="py-5 text-sm text-slate-600">Loading saved print pages…</p> : !snapshot ? <p className="py-4 text-sm text-slate-600">Saved pages could not be loaded. Refresh pages to retry.</p> : !jobs.length ? <p className="rounded-xl bg-white p-4 text-sm text-slate-600">No matching pages in the latest {snapshot.historyLimit ?? 100} prepared runs across all products. Older runs are not included. If this product has not been printed yet, create a stock build and send it to the printers first.</p> : <>
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="min-w-0 flex-1 text-xs font-bold text-slate-700">Recent saved print run
-            <select className={field} value={orderId} disabled={disabled || loading} onChange={(event) => chooseJob(event.target.value)}>
-              {jobs.map((entry) => <option key={entry.orderId} value={entry.orderId}>{runLabel(entry)}</option>)}
+
+  return <section className={styles.pages} aria-label={`${productName} print pages`}>
+    <div className={styles.line}>
+      <h3>Saved print runs</h3>
+      <button type="button" className={styles.small} disabled={busy || loading || submitting} onClick={() => { setError(""); refresh(); }}>Refresh</button>
+    </div>
+    {error && <p className={styles.warning} role="alert">{error}</p>}
+    {success && <p className={styles.success} role="status">{success}</p>}
+    {pending && <div role="status" className={styles.warning}>
+      <strong>{submitting ? "Sending selected sides…" : "Check your previous reprint"}</strong>
+      {!submitting && <><p>The printer may already have received this request. Retry to check the same {pending.targets.length === 1 ? "side" : "sides"}.</p>
+        <button type="button" className={styles.small} disabled={busy} onClick={submit}>Retry same request</button></>}
+    </div>}
+    {loading && !snapshot ? <p role="status">Loading saved print runs…</p> :
+      !snapshot ? <p>Refresh to try loading the saved runs again.</p> :
+      !jobs.length ? <div className={styles.empty}><strong>No saved pages for this item</strong>
+        <p>This item wasn’t found in the last {snapshot.historyLimit ?? 100} prepared runs. To print it for the first time, add it to a new print order.</p></div> :
+        <>
+          <label className={styles.field}>Print run
+            <select value={orderId} disabled={disabled} onChange={event => { setRun(jobs.find(entry => entry.orderId === event.target.value)); setSuccess(""); setError(""); }}>
+              {!orderId && <option value="">Choose the original run…</option>}
+              {jobs.map(entry => <option key={entry.orderId} value={entry.orderId}>{runLabel(entry)}</option>)}
             </select>
           </label>
-          {onOpenJob && <button type="button" className="rounded-lg px-2 py-2 text-xs font-bold text-cyan-900 underline" disabled={busy || submitting} onClick={() => onOpenJob(orderId)}>Open workshop run</button>}
-        </div>
-        <p className="text-xs text-slate-500">Showing matching pages from the latest {snapshot.historyLimit ?? 100} prepared runs across all products.</p>
-        <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <div className="min-w-0">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-bold text-slate-700">{selected.length} of {pages.length} sheets selected</p>
-              <div className="flex gap-3 text-xs font-bold text-cyan-900">
-                <button type="button" className="underline disabled:opacity-40" disabled={disabled || loading} onClick={() => setSelected(pages.map((page) => page.sheetId))}>Select all</button>
-                <button type="button" className="underline disabled:opacity-40" disabled={disabled || !selected.length} onClick={() => setSelected([])}>Clear</button>
+          {!job ? <p className={styles.hint}>Choose the run that produced the sheet you’re replacing.</p> : <>
+            {onOpenJob && <button type="button" className={styles.small} disabled={busy} onClick={() => onOpenJob(orderId)}>Open workshop run ↗</button>}
+            {blocker && <p role="status" className={styles.warning}>{blocker}</p>}
+            <div className={styles.workArea}>
+              <div>
+                <h3>Select sides to reprint</h3>
+                <p className={styles.hint}>Tap each front or back you need.</p>
+                <div className={styles.sheetGrid}>
+                  {visibleSheets.map((sheet, index) => <div className={styles.sheet} key={sheet.sheetId}>
+                    <button type="button" className={styles.peek} aria-label={`Preview ${sheetName(sheet)}`} onClick={() => setPreview({ sheetId: sheet.sheetId, side: "fronts" })}>
+                      <span className={styles.paper} aria-hidden="true">{pageIndex * PAGE_SIZE + index + 1}</span>
+                      <span>{sheetName(sheet)}</span>
+                    </button>
+                    <div className={styles.sideRow}>
+                      {printSidesForSheet(sheet).map(side => {
+                        const label = side === "fronts" ? "Front" : "Back";
+                        const picked = selectedKeys.has(targetKey({ sheetId: sheet.sheetId, side }));
+                        return <button type="button" key={side} data-tour={index === 0 && side === "fronts" ? "partial-side" : undefined}
+                          aria-label={`${sheetName(sheet)}, ${label}, ${statusLabel[sheet[`${side}Status`]] ?? "Unavailable"}`}
+                          aria-pressed={picked} className={styles.side} disabled={disabled || !!blocker || !isReprintableSide(sheet[`${side}Status`])}
+                          onClick={() => toggle(sheet, side)}><span aria-hidden="true">{picked ? "✓" : "+"}</span> {label}</button>;
+                      })}
+                    </div>
+                  </div>)}
+                </div>
+                {pageCount > 1 && <div className={styles.pager}>
+                  <button type="button" className={styles.small} disabled={pageIndex === 0} onClick={() => setPageIndex(i => i - 1)}>Previous</button>
+                  <span>{pageIndex + 1} / {pageCount}</span>
+                  <button type="button" className={styles.small} disabled={pageIndex + 1 >= pageCount} onClick={() => setPageIndex(i => i + 1)}>Next</button>
+                </div>}
               </div>
+              {activeSheet && <aside className={styles.preview}>
+                <h4>{sheetName(activeSheet)}</h4>
+                <div className={styles.previewSides}>{printSidesForSheet(activeSheet).map(side => <button type="button" key={side} aria-pressed={preview.side === side}
+                  onClick={() => setPreview({ sheetId: activeSheet.sheetId, side })}>{side === "fronts" ? "Epson front" : "Canon back"}</button>)}</div>
+                {job.hasArtworkPreview === false ? <p className={styles.hint}>This older layout has no artwork preview. Use the saved page number to select a side.</p> :
+                  <PagePreview key={`${orderId}:${preview.sheetId}:${preview.side}:${sessionKey}`} orderId={orderId} sheetId={preview.sheetId} side={preview.side} onLoadPagePreview={onLoadPagePreview} />}
+              </aside>}
             </div>
-            <div className="max-h-[28rem] overflow-y-auto rounded-xl border border-slate-200 bg-white">
-              {pages.map((page, index) => <div key={page.sheetId} className={`flex items-start gap-2 border-b border-slate-100 p-3 last:border-b-0 ${previewId === page.sheetId ? "bg-cyan-50" : ""}`}>
-                <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-cyan-900" checked={selected.includes(page.sheetId)} disabled={disabled || loading} aria-label={`Select ${page.label}${repeated ? `, copy ${page.unit}` : ""}`} onChange={(event) => {
-                  setSelected((ids) => event.target.checked ? [...ids, page.sheetId] : ids.filter((id) => id !== page.sheetId));
-                  setPreviewId(page.sheetId);
-                }} />
-                <button type="button" className="min-w-0 flex-1 text-left" aria-label={`Preview ${page.label}${repeated ? `, copy ${page.unit}` : ""}`} aria-pressed={previewId === page.sheetId} onClick={() => setPreviewId(page.sheetId)}>
-                  <span className="block text-sm font-bold text-slate-900 [overflow-wrap:anywhere]">{repeated ? `Copy ${page.unit} · ` : ""}{page.label || `Page ${index + 1}`}</span>
-                  <span className="mt-1 block text-[11px] text-slate-500">{isFlyerSheet(page) ? "Epson flyer" : "Front"}: {statusLabels[page.frontsStatus] ?? page.frontsStatus}{!isFlyerSheet(page) && <> · Back: {statusLabels[page.backsStatus] ?? page.backsStatus}</>}</span>
-                </button>
-              </div>)}
+            <details className={styles.options}><summary>More reprint options</summary>
+              <div className={styles.line}>
+                {["fronts", "backs"].map(side => <button type="button" key={side} className={styles.small} disabled={disabled || !!blocker} onClick={() => selectSide(side)}>Select all {side}</button>)}
+                <button type="button" className={styles.small} disabled={disabled || !selected.length} onClick={() => setSelected([])}>Clear selection</button>
+              </div>
+              <label className={styles.field}>Reason for reprint
+                <input value={reason} disabled={disabled} maxLength={500} onChange={event => setReason(event.target.value)} />
+              </label>
+            </details>
+            {selectionError && <p className={styles.warning} role="alert">{selectionError}</p>}
+            <div className={styles.sendBar}><span aria-live="polite"><strong>{selected.length}</strong> {selected.length === 1 ? "side" : "sides"} selected</span>
+              <button type="button" data-tour="partial-send" className={styles.send} disabled={disabled || !!blocker || !selected.length || !!selectionError || !reason.trim()} onClick={submit}>Send to printers <span aria-hidden="true">→</span></button>
             </div>
-          </div>
-          <div className="min-w-0">
-            <div className="mb-2 flex flex-wrap gap-1" aria-label="Preview side">
-              {previewSides.map((side) => { const label = side === 'backs' ? 'Canon back' : isFlyerSheet(preview) ? 'Epson flyer' : 'Epson front'; return <button type="button" key={side} aria-pressed={effectivePreviewSide === side} onClick={() => setPreviewSide(side)} className={`rounded-lg px-3 py-2 text-xs font-bold ${effectivePreviewSide === side ? "bg-cyan-900 text-white" : "border border-slate-300 bg-white text-slate-700"}`}>{label}</button>; })}
-            </div>
-            {preview && <>
-              <p className="mb-2 text-xs font-bold text-slate-700">{repeated ? `Copy ${preview.unit} · ` : ""}{preview.label}</p>
-              <PagePreview key={`${job.orderId}:${previewId}:${effectivePreviewSide}:${sessionKey}`} orderId={job.orderId} sheetId={previewId} side={effectivePreviewSide} onLoadPagePreview={onLoadPagePreview} />
-            </>}
-          </div>
-        </div>
-        <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-3">
-          <div className="grid gap-3 sm:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)]">
-            <label className="text-xs font-bold text-slate-700">Sides to reprint
-              <select className={field} value={effectivePrintSide} disabled={disabled} onChange={(event) => { setPrintSide(event.target.value); setPreviewSide(event.target.value === "backs" ? "backs" : "fronts"); }}>
-                <option value="fronts">Fronts only · Epson</option>
-                {!flyersOnly && <option value="backs">Backs only · Canon</option>}
-                {!flyersOnly && <option value="both">Fronts and backs</option>}
-              </select>
-            </label>
-            <label className="text-xs font-bold text-slate-700">Reason
-              <input className={field} value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} disabled={disabled} />
-            </label>
-          </div>
-          {selectedPages.some(isFlyerSheet) && <p className="text-xs text-slate-600">Flyers print on Epson only. Canon selections include card backs only.</p>}
-          {blocker && <p role="status" className="text-xs text-amber-900">{blocker}</p>}
-          {selectionError && <p role="alert" className="text-xs text-amber-900">{selectionError}</p>}
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="button" className={action} disabled={disabled || loading || !!blocker || !!selectionError || !targets.length || !reason.trim()} onClick={submit}>{pageReprintButtonLabel(targets)}</button>
-            <p className="min-w-0 flex-1 text-xs text-slate-600">Queues one replacement of each selected side. Finished inventory changes only when you receive packaged products.</p>
-          </div>
-        </div>
-      </>}
-    </section>
-  );
+          </>}
+        </>}
+  </section>;
 }

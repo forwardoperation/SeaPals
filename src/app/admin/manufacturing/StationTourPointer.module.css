@@ -1,0 +1,63 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  color: #15373c;
+  background: transparent;
+  font-family: "Inter", "Segoe UI", Arial, sans-serif;
+}
+.overlay::backdrop { background: transparent; }
+:global(html):has(.overlay[open]) { overflow: hidden; }
+.spotlight, .scrim, .arrow, .card { position: absolute; }
+.scrim { inset: 0; background: rgb(10 36 40 / 59%); }
+.spotlight {
+  border: 2px solid #15766d;
+  border-radius: 9px;
+  outline: 2px solid white;
+  box-shadow: 0 0 0 100vmax rgb(10 36 40 / 59%);
+  pointer-events: none;
+}
+.arrow { inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.arrow path { fill: none; stroke: #0b635b; stroke-width: 4px; stroke-linecap: round; stroke-linejoin: round; }
+.arrow .arrowOutline { stroke: white; stroke-width: 8px; }
+.card {
+  display: flex;
+  flex-direction: column;
+  width: min(350px, calc(100% - 24px));
+  max-height: calc(100% - 70px);
+  padding: 7px 16px 14px;
+  background: white;
+  color: #15373c;
+  border: 1px solid #c5d8d2;
+  border-radius: 14px;
+  box-shadow: 0 8px 32px #092f3340;
+}
+.header, .controls, .card button { display: flex; align-items: center; }
+.header, .controls { flex: none; justify-content: space-between; gap: 8px; }
+.header { color: #11695f; font-size: 12px; font-weight: 700; }
+.header > span > span { padding-inline: 3px; }
+.copy { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.copy h2 { color: #15373c; font-size: 21px; font-weight: 720; line-height: 1.2; letter-spacing: -.028em; }
+.copy h2:focus { outline: 0; }
+.copy p { color: #405d60; font-size: 14px; line-height: 1.48; margin: 6px 0 0; }
+.controls { margin-top: 14px; }
+.card button { min-width: 44px; min-height: 44px; justify-content: center; gap: 6px; font-size: 14px; font-weight: 650; border-radius: 8px; cursor: pointer; touch-action: manipulation; }
+.card button:focus-visible { outline: 3px solid #2186a2; outline-offset: 2px; }
+.card button:disabled { opacity: .45; cursor: default; }
+.close { margin-right: -7px; color: #426166; }
+.close:hover, .back:hover:enabled { background: #edf5f1; }
+.back { padding-inline: 10px; color: #1c5651; }
+.next { padding-inline: 15px; background: #08665e; color: white; }
+.next:hover { background: #074f48; }
+@media (max-height: 420px) {
+  .card { width: min(392px, calc(100% - 24px)); padding: 3px 12px 8px; }
+  .controls { margin-top: 8px; }
+}

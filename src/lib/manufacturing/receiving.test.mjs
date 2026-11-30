@@ -15,7 +15,7 @@ async function fixture({ receiving = true } = {}) {
   await db.exec(`create role anon; create role authenticated; create role service_role;
     create table store_orders(id uuid primary key,order_number text,payment_status text default 'pending',payment_livemode boolean default true,
       amount_refunded_cents integer default 0,dispute_status text,fulfillment_status text default 'unfulfilled',updated_at timestamptz default now());
-    create table store_order_items(order_id uuid references store_orders(id),product_id text,product_name text,quantity integer);
+    create table store_order_items(order_id uuid references store_orders(id),product_id text,product_name text,quantity integer,sku text not null);
     create table store_refunds(id uuid primary key default gen_random_uuid(),order_id uuid,status text);
     create schema storage; create table storage.objects(bucket_id text);`);
   for (const name of ["manufacturing.sql", "manufacturing-inventory.sql", "manufacturing-dispatch.sql"])
@@ -228,7 +228,7 @@ test("customer packing still consumes reserved stock once and cannot receive pro
   await rpc("adjust_stock", [randomUUID(), reef, 3, "Opening stock"]);
   const id = randomUUID();
   await db.query("insert into store_orders(id,order_number) values($1,'CUSTOMER')", [id]);
-  await db.query("insert into store_order_items values($1,$2,'Reef pack',2)", [id, reef]);
+  await db.query("insert into store_order_items values($1,$2,'Reef pack',2,'SP-PACK-REEF')", [id, reef]);
   await db.query("update store_orders set payment_status='paid' where id=$1", [id]);
   assert.equal((await stock()).reserved, 2);
   const state = { revision: 0, manifestHash: "customer", qualityChecked: false, packed: false, hold: false };

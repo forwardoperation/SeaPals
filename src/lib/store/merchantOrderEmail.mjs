@@ -6,6 +6,7 @@ import {
   getStoreOrderPreorderFulfillmentLabel,
   orderContainsStorePreorders,
 } from "../../data/store/preorders.js";
+import { shippingChargeRows } from "./shippingChargeRows.mjs";
 
 const DEFAULT_MERCHANT_EMAIL = PUBLIC_SUPPORT_EMAIL;
 const DEFAULT_SITE_ORIGIN = CANONICAL_SITE_ORIGIN;
@@ -122,7 +123,8 @@ function productionDescription(order) {
   }
   const name = safeText(order?.production_option_name, "Standard production");
   const days = safeInteger(order?.production_max_business_days, 5);
-  const window = days === 1 ? "1 business day" : `up to ${days} business days`;
+  const containsBinder = order?.store_order_items?.some((item) => item.product_id === "card-binder");
+  const window = containsBinder ? "5-week lead time after payment" : days === 1 ? "1 business day" : `up to ${days} business days`;
   const amount = formatMoney(order?.production_cents, order?.currency);
   const due = formatDate(order?.production_due_date);
   return `${name} — ${amount} — ${window}${due ? ` — due ${due}` : ""}`;
@@ -217,13 +219,15 @@ export function buildMerchantPurchaseEmail(order, environment = {}) {
         order.currency
       )} each — ${formatMoney(item.lineTotalCents, order.currency)}`
   );
+  const shippingRows = shippingChargeRows(
+    order.fulfillment_option_id,
+    order.shipping_cents,
+    pickup ? "Scheduled pickup" : "Shipping & handling"
+  );
   const totals = [
     `Products: ${formatMoney(order.subtotal_cents, order.currency)}`,
     `Production: ${formatMoney(order.production_cents, order.currency)}`,
-    `${pickup ? "Scheduled pickup" : "Shipping & handling"}: ${formatMoney(
-      order.shipping_cents,
-      order.currency
-    )}`,
+    ...shippingRows.map(([label, cents]) => `${label}: ${formatMoney(cents, order.currency)}`),
     `Tax: ${formatMoney(order.tax_cents, order.currency)}`,
     `Total paid: ${formatMoney(order.total_cents, order.currency)}`,
   ];

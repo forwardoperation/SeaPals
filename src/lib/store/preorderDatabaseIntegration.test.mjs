@@ -6,12 +6,16 @@ import { PGlite } from "@electric-sql/pglite";
 
 const schema = await readFile(new URL("../../../supabase/store-orders.sql", import.meta.url), "utf8");
 const migration = await readFile(new URL("../../../supabase/store-preorders.sql", import.meta.url), "utf8");
+const binderMigration = await readFile(new URL("../../../supabase/store-binders.sql", import.meta.url), "utf8");
+const shippingMigration = await readFile(new URL("../../../supabase/store-flat-shipping.sql", import.meta.url), "utf8");
 
 const catalog = {
   starter: ["starter-kit", "SP-KIT-STARTER", 4400],
   deck: ["coral-garden", "SP-DECK-CORAL-GARDEN", 2200],
   pack: ["deep-dive-pack", "SP-PACK-DEEP", 1000],
+  reef: ["reef-dive-pack", "SP-PACK-REEF", 1000],
   dice: ["accessory-set", "SP-ACC-SET", 1200],
+  binder: ["card-binder", "SP-MERCH-CARD-BINDER", 4000],
 };
 function item(key, quantity = 1) {
   const [product_id, sku, unit_amount_cents] = catalog[key];
@@ -29,7 +33,7 @@ async function fixture({ legacy = false, manufacturing = false } = {}) {
   await db.exec("create role anon; create role authenticated; create role service_role;");
   // PGlite provides gen_random_uuid in core, but cannot load Supabase's extension.
   await db.exec(schema.replace("create extension if not exists pgcrypto;", ""));
-  await db.query("insert into store_inventory(sku,on_hand_quantity,reserved_quantity) select x,10,0 from unnest($1::text[]) as x", [Object.values(catalog).map(([, sku]) => sku)]);
+  await db.query("insert into store_inventory(sku,on_hand_quantity,reserved_quantity) select x,10,0 from unnest($1::text[]) as x", [Object.values(catalog).filter(([id]) => id !== "card-binder").map(([, sku]) => sku)]);
   if (manufacturing) {
     for (const file of ["manufacturing.sql", "manufacturing-inventory.sql", "manufacturing-dispatch.sql"]) {
       await db.exec(await readFile(new URL(`../../../supabase/${file}`, import.meta.url), "utf8"));
@@ -47,19 +51,27 @@ async function fixture({ legacy = false, manufacturing = false } = {}) {
   const reserve = async (items, options = {}) => {
     const id = options.id ?? randomUUID();
     const subtotal = items.reduce((sum, row) => sum + row.line_total_cents, 0);
+    const binder = items.some((row) => row.product_id === "card-binder");
+    const shippingCents = options.pickup ? 0 : 1000;
     const args = {
       p_order_id: id, p_checkout_request_id: options.requestId ?? randomUUID(),
       p_order_number: `SP-${id}`, p_currency: "usd", p_payment_livemode: true,
       p_subtotal_cents: subtotal, p_production_option_id: options.expedited ? "expedited-production" : "standard-production",
       p_production_option_name: options.expedited ? "Expedited production" : "Standard production",
-      p_production_max_business_days: options.expedited ? 1 : 5,
+      p_production_max_business_days: options.expedited ? 1 : binder ? 25 : 5,
       p_production_cents: options.expedited ? 1000 : 0,
-      p_fulfillment_method: "shipping", p_fulfillment_option_id: "standard",
-      p_fulfillment_option_name: "Standard Shipping & Handling", p_pickup_location: null,
-      p_shipping_cents: 1000, p_total_cents: subtotal + 1000 + (options.expedited ? 1000 : 0),
+      p_fulfillment_method: options.pickup ? "pickup" : "shipping", p_fulfillment_option_id: options.pickup ? "pickup-elverson-pa" : "standard",
+      p_fulfillment_option_name: options.pickup ? "Scheduled pickup" : "Standard Shipping & Handling", p_pickup_location: options.pickup ? "Elverson, PA" : null,
+      p_shipping_cents: shippingCents, p_total_cents: subtotal + shippingCents + (options.expedited ? 1000 : 0),
       p_inventory_reserved_until: new Date(Date.now() + 3600000).toISOString(), p_items: JSON.stringify(items),
+      ...options.args,
     };
-    const [row] = await rpc(options.legacy ? "reserve_store_order_inventory" : "reserve_store_order_with_preorders", args);
+    let name = options.legacy ? "reserve_store_order_inventory" : "reserve_store_order_with_preorders";
+    if (Object.hasOwn(options, "promo")) {
+      name = "reserve_store_order_with_promo_v2";
+      args.p_promo_code = options.promo;
+    }
+    const [row] = await rpc(name, args);
     return { ...row, args };
   };
   const order = async (id) => (await db.query("select * from store_orders where id=$1", [id])).rows[0];
@@ -74,12 +86,334 @@ async function fixture({ legacy = false, manufacturing = false } = {}) {
       p_customer_name: "SQL Test", p_shipping_address: JSON.stringify({ country: "US" }), p_currency: "usd",
       p_subtotal_cents: row.args.p_subtotal_cents, p_production_option_id: row.args.p_production_option_id,
       p_production_option_name: row.args.p_production_option_name, p_production_max_business_days: row.args.p_production_max_business_days,
-      p_production_cents: row.args.p_production_cents, p_shipping_cents: 1000, p_tax_cents: 0, p_total_cents: row.args.p_total_cents,
-      p_receipt_url: null, p_receipt_number: null, p_payment_livemode: true,
+      p_production_cents: row.args.p_production_cents, p_shipping_cents: row.args.p_shipping_cents, p_tax_cents: 0, p_total_cents: row.args.p_total_cents,
+      p_receipt_url: null, p_receipt_number: null, p_payment_livemode: row.args.p_payment_livemode,
     });
   };
   return { db, rpc, reserve, order, stock, pay };
 }
+
+test("printed promos follow shipped orders, terminal payment events and real Reef stock", async () => {
+  const f = await fixture({ manufacturing: true });
+  const migration = await readFile(new URL("../../../supabase/store-reef-promos.sql", import.meta.url), "utf8");
+  const issue = async (id) => (await f.rpc("issue_store_promo_codes", { p_order: id }))[0].issue_store_promo_codes;
+  try {
+    // Upgrade the pre-promo binder RPC shape used by existing deployments.
+    const beforePromo = binderMigration.replace(/  if p_items #>> '\{0,reef_promo_reserved\}'[\s\S]*?  end if;\r?\n/, "");
+    assert.notEqual(beforePromo, binderMigration);
+    await f.db.exec(beforePromo);
+    const previous = await f.reserve([item("deck")]);
+    await f.db.exec(migration);
+    await f.db.exec(migration);
+    const oldRetry = await f.reserve([item("deck")], { requestId: previous.args.p_checkout_request_id, promo: null });
+    assert.equal(oldRetry.id, previous.id);
+    await assert.rejects(f.reserve([item("deck")], { requestId: previous.args.p_checkout_request_id, promo: "0123456789ABCDEF" }), /store_checkout_request_conflict/);
+    assert.equal((await f.rpc("check_store_inventory_contract_v8", {}))[0].check_store_inventory_contract_v8, true);
+    const source = await f.reserve([item("starter", 2), item("deck")]);
+    await f.pay(source);
+    const sheets = await issue(source.id);
+    assert.deepEqual(sheets.map(({ productId, unitIndex, codes }) => [productId, unitIndex, codes.length]), [
+      ["starter-kit", 1, 6], ["starter-kit", 2, 6],
+    ]);
+    assert.deepEqual(await issue(source.id), sheets);
+    const codes = sheets.flatMap((sheet) => sheet.codes);
+    assert.equal(new Set(codes).size, 12);
+    assert.ok(codes.every((code) => /^(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/.test(code)));
+    await assert.rejects(f.reserve([item("starter")], { promo: codes[0] }), /store_promo_unavailable/);
+    await f.db.query("update store_orders set fulfillment_status='shipped' where id=$1", [source.id]);
+    assert.deepEqual(await issue(source.id), sheets);
+    await assert.rejects(f.reserve([item("reef")], { promo: codes[0] }), /store_promo_ineligible/);
+    await assert.rejects(f.reserve([item("deck")], { promo: codes[0] }), /store_promo_ineligible/);
+    await assert.rejects(f.reserve([item("starter")], { promo: codes[0], args: { p_payment_livemode: false } }), /store_promo_unavailable/);
+
+    const cart = [item("starter"), item("deck"), item("reef", 2)];
+    const first = await f.reserve(cart, { promo: codes[0].toLowerCase().replaceAll("-", " ") });
+    assert.equal(first.fulfillment_type, "mixed");
+    assert.equal((await f.stock("reef")).reserved_quantity, 8);
+    assert.deepEqual((await f.db.query("select quantity,unit_amount_cents from store_order_items where order_id=$1 and product_id='reef-dive-pack' order by is_promo_reward", [first.id])).rows, [
+      { quantity: 2, unit_amount_cents: 1000 }, { quantity: 6, unit_amount_cents: 0 },
+    ]);
+    const retry = await f.reserve(cart, { requestId: first.args.p_checkout_request_id, promo: codes[0] });
+    assert.equal(retry.id, first.id);
+    assert.equal(retry.created, false);
+    assert.equal((await f.stock("reef")).reserved_quantity, 8);
+    await assert.rejects(f.reserve(cart, { requestId: first.args.p_checkout_request_id, promo: null }), /store_checkout_request_conflict/);
+    await assert.rejects(f.reserve(cart, { requestId: first.args.p_checkout_request_id, promo: codes[1] }), /store_checkout_request_conflict/);
+    await assert.rejects(f.reserve(cart, { requestId: first.args.p_checkout_request_id }), /store_checkout_request_conflict/);
+    await assert.rejects(f.reserve(cart, { requestId: first.args.p_checkout_request_id, legacy: true }), /store_checkout_request_conflict/);
+    await assert.rejects(f.reserve(cart, { promo: codes[0] }), /store_promo_unavailable/);
+    await f.rpc("fail_store_order_checkout_and_release_inventory", { p_order_id: first.id, p_reason: "Checkout session expired" });
+    assert.equal((await f.stock("reef")).reserved_quantity, 0);
+
+    const second = await f.reserve([item("starter", 2)], { promo: codes[0] });
+    assert.equal(second.fulfillment_type, "mixed");
+    assert.equal((await f.stock("reef")).reserved_quantity, 6);
+    await f.pay(second);
+    assert.equal((await f.stock("reef")).on_hand_quantity, 4);
+    assert.equal((await f.stock("reef")).reserved_quantity, 0);
+    await assert.rejects(f.reserve([item("starter")], { promo: codes[0] }), /store_promo_unavailable/);
+    const [redemption] = (await f.db.query("select state from store_reef_promo_redemptions where order_id=$1", [second.id])).rows;
+    assert.equal(redemption.state, "redeemed");
+    const [job] = (await f.db.query("select inventory_plan from manufacturing_orders where order_id=$1", [second.id])).rows;
+    assert.equal(job.inventory_plan.find((row) => row.productId === "reef-dive-pack").quantity, 6);
+
+    await f.db.query("update store_inventory set on_hand_quantity=1 where sku='SP-PACK-REEF'");
+    await assert.rejects(f.reserve([item("starter")], { promo: codes[1] }), /store_inventory_unavailable/);
+    assert.equal((await f.stock("starter")).reserved_quantity, 0);
+    const [holds] = (await f.db.query("select count(*)::integer as count from store_reef_promo_redemptions where code=$1", [codes[1].replaceAll("-", "")])).rows;
+    assert.equal(holds.count, 0);
+    await f.db.query("update store_orders set dispute_id='dp_promo',dispute_updated_at=now(),dispute_status='under_review' where id=$1", [source.id]);
+    await assert.rejects(f.reserve([item("starter")], { promo: codes[1] }), /store_promo_unavailable/);
+    await f.db.query("update store_orders set dispute_status='won' where id=$1", [source.id]);
+    await f.db.query("update store_orders set reef_promo_valid_from=now()-interval '30 days' where id=$1", [source.id]);
+    await assert.rejects(f.reserve([item("starter")], { promo: codes[1] }), /store_promo_unavailable/);
+    await f.db.exec("set role anon");
+    await assert.rejects(issue(source.id), /permission denied/);
+    await assert.rejects(f.db.query("select code from store_reef_promo_codes"), /permission denied/);
+  } finally { await f.db.close(); }
+});
+
+test("a paid purchase independently queues promo sheets with stable codes and safe printer recovery", async () => {
+  const f = await fixture({ manufacturing: true });
+  const call = async (name, args) => (await f.rpc(name, args))[0][name];
+  const claim = (token, allowTest = false) => call("claim_store_reef_promo_print", { p_token: token, p_allow_test: allowTest });
+  const change = (order, token, action) => call("update_store_reef_promo_print", {
+    p_order: order, p_token: token, p_action: action, p_issue: null,
+  });
+  const state = async (order) => (await f.db.query(
+    "select status, sheet_count, updated_at::text as revision from store_reef_promo_print_jobs where order_id=$1", [order]
+  )).rows[0];
+  const act = async (order, action) => call("admin_store_reef_promo_print", {
+    p_order: order, p_action: action, p_expected: (await state(order)).revision,
+  });
+  try {
+    for (const name of ["store-reef-promos.sql", "store-reef-promo-prints.sql"]) {
+      await f.db.exec(await readFile(new URL(`../../../supabase/${name}`, import.meta.url), "utf8"));
+    }
+    assert.equal(await call("check_store_reef_promo_contract_v3", {}), true);
+    assert.equal(await call("check_store_reef_promo_contract_v2", {}), true); // Existing readiness clients.
+    await f.db.exec("alter table store_reef_promo_print_jobs disable trigger activate_manual_reef_promo_print");
+    assert.equal(await call("check_store_reef_promo_contract_v3", {}), false);
+    await f.db.exec("alter table store_reef_promo_print_jobs enable trigger activate_manual_reef_promo_print");
+    const packOrder = await f.reserve([item("reef")]);
+    await f.pay(packOrder);
+    const deckOrder = await f.reserve([item("deck")]);
+    await f.pay(deckOrder);
+    assert.equal(await state(deckOrder.id), undefined);
+    assert.deepEqual(await call("issue_store_promo_codes", { p_order: deckOrder.id }), []);
+    const stockJob = randomUUID();
+    await f.rpc("manufacturing_create_stock_job", { p_id: stockJob, p_items: JSON.stringify([{ productId: "starter-kit", quantity: 2 }]) });
+    assert.equal(await state(packOrder.id), undefined);
+    assert.equal(await state(stockJob), undefined);
+
+    const source = await f.reserve([item("starter", 2), item("deck")]);
+    assert.equal(await state(source.id), undefined);
+    await f.pay(source);
+    assert.equal((await state(source.id)).status, "queued");
+    assert.equal((await state(source.id)).sheet_count, 2);
+    assert.equal((await f.db.query("select count(*)::integer as n from store_reef_promo_codes where source_order_id=$1", [source.id])).rows[0].n, 12);
+    assert.equal((await f.db.query("select print_requested_at from manufacturing_orders where order_id=$1", [source.id])).rows[0].print_requested_at, null);
+    await f.rpc("manufacturing_publish", { p_id: "legacy-art", p_manifest: '{"promoInsertVersion":"reef-dive-promo-v2"}' });
+    assert.equal(await claim(randomUUID()), null);
+    await f.rpc("manufacturing_publish", { p_id: "promo-art", p_manifest: '{"promoInsertVersion":"reef-dive-promo-v3"}' });
+    const firstToken = randomUUID();
+    const first = await claim(firstToken);
+    assert.equal(first.order_id, source.id);
+    assert.equal(first.release_id, "promo-art");
+    assert.equal(first.lease_token, firstToken);
+    assert.deepEqual(first.sheets.map((sheet) => sheet.codes.length), [6, 6]);
+    assert.equal(await claim(randomUUID()), null);
+    assert.equal(await change(source.id, firstToken, "start"), true);
+    await f.db.query("update store_reef_promo_print_jobs set leased_until=now()-interval '1 minute' where order_id=$1", [source.id]);
+    assert.equal(await claim(randomUUID()), null);
+    assert.equal((await state(source.id)).status, "needs_review");
+    await act(source.id, "confirm");
+    assert.equal((await state(source.id)).status, "submitted");
+    await act(source.id, "reprint");
+    const secondToken = randomUUID();
+    const retry = await claim(secondToken);
+    assert.deepEqual(retry.sheets, first.sheets);
+    assert.equal(await change(source.id, secondToken, "heartbeat"), true);
+    assert.equal(await change(source.id, secondToken, "start"), true);
+    assert.equal(await change(source.id, secondToken, "done"), true);
+    assert.equal((await state(source.id)).status, "submitted");
+
+    const testOrder = await f.reserve([item("starter")], { pickup: true, args: { p_payment_livemode: false } });
+    await f.pay(testOrder);
+    assert.equal(await claim(randomUUID()), null);
+    const testJob = await claim(randomUUID(), true);
+    assert.equal(testJob.order_id, testOrder.id);
+    await f.db.query("update store_orders set fulfillment_status='ready_for_pickup' where id=$1", [testOrder.id]);
+    const activation = (await f.order(testOrder.id)).reef_promo_valid_from;
+    assert.ok(activation);
+    await f.db.query("update store_orders set fulfillment_status='picked_up' where id=$1", [testOrder.id]);
+    assert.equal((await f.order(testOrder.id)).reef_promo_valid_from.getTime(), activation.getTime());
+    const testCode = testJob.sheets[0].codes[0];
+    await assert.rejects(f.reserve([item("starter")], { promo: testCode }), /store_promo_unavailable/);
+    const races = await Promise.allSettled([1, 2].map(() =>
+      f.reserve([item("starter")], { promo: testCode, args: { p_payment_livemode: false } })
+    ));
+    assert.equal(races.filter((attempt) => attempt.status === "fulfilled").length, 1);
+    assert.match(races.find((attempt) => attempt.status === "rejected").reason.message, /store_promo_unavailable/);
+
+    await f.db.exec("set role authenticated");
+    await assert.rejects(claim(randomUUID()), /permission denied/);
+    await assert.rejects(f.db.query("select * from store_reef_promo_print_jobs"), /permission denied/);
+  } finally { await f.db.close(); }
+});
+
+test("manual sheets create no orders, activate on submission or confirmation, and reprint the same codes", async () => {
+  const f = await fixture({ manufacturing: true });
+  const call = async (name, args) => (await f.rpc(name, args))[0][name];
+  const request = (id, live) => call("request_manual_reef_promo_print", { p_request_id: id, p_livemode: live });
+  const list = () => call("list_manual_reef_promo_prints", { p_limit: 10 });
+  const claim = (allowTest) => call("claim_store_reef_promo_print", { p_token: randomUUID(), p_allow_test: allowTest });
+  const update = (job, action) => call("update_store_reef_promo_print", {
+    p_order: job.job_id, p_token: job.lease_token, p_action: action, p_issue: null,
+  });
+  const review = async (id, action, kind = "manual") => call("admin_store_reef_promo_print", {
+    p_order: id, p_expected: (await list()).find((job) => job.job_id === id).updated_at, p_action: action, p_kind: kind,
+  });
+  try {
+    for (const name of ["store-reef-promos.sql", "store-reef-promo-prints.sql"]) {
+      await f.db.exec(await readFile(new URL(`../../../supabase/${name}`, import.meta.url), "utf8"));
+    }
+    // Force the first two distinct UUIDs to share their printed reference.
+    await f.db.exec(`create sequence manual_reference_test;
+      alter table store_reef_promo_manual_batches alter column id set default
+      (case nextval('manual_reference_test') when 1 then 'abcdef12-0000-4000-8000-000000000001'::uuid
+       when 2 then 'abcdef12-0000-4000-8000-000000000002'::uuid else gen_random_uuid() end);`);
+    const testJob = await request(randomUUID(), false);
+    const id = randomUUID();
+    const [live, duplicate] = await Promise.all([request(id, true), request(id, true)]);
+    assert.deepEqual(duplicate, live);
+    assert.deepEqual(await request(id, false), live);
+    assert.notEqual(live.job_id, testJob.job_id);
+    assert.equal(testJob.order_number, "PROMO-ABCDEF12");
+    assert.notEqual(live.order_number, testJob.order_number);
+    assert.equal(live.request_id, id);
+    assert.equal(live.sheet_count, 1);
+    assert.equal(live.status, "queued");
+    assert.equal(live.job_kind, "manual");
+    assert.match(live.order_number, /^PROMO-[0-9A-F]{8}$/);
+    assert.equal(live.valid_from, null);
+    assert.equal(live.livemode, true);
+    assert.equal(Object.hasOwn(live, "codes"), false);
+    assert.deepEqual((await list()).map((job) => job.job_id), [live.job_id, testJob.job_id]);
+    assert.deepEqual((await f.db.query("select (select count(*)::int from store_orders) orders, (select count(*)::int from manufacturing_orders) workshop, (select count(*)::int from store_reef_promo_codes where manual_batch_id is not null) codes")).rows, [
+      { orders: 0, workshop: 0, codes: 12 },
+    ]);
+    await f.rpc("manufacturing_publish", { p_id: "promo-v2", p_manifest: '{"promoInsertVersion":"reef-dive-promo-v2"}' });
+    assert.equal(await claim(true), null);
+    await f.rpc("manufacturing_publish", { p_id: "promo-v3", p_manifest: '{"promoInsertVersion":"reef-dive-promo-v3"}' });
+    const first = await claim(false);
+    assert.equal(first.job_id, live.job_id);
+    assert.equal(first.order_id, null);
+    assert.equal(first.job_kind, "manual");
+    assert.equal(first.release_id, "promo-v3");
+    assert.equal(first.order_number, live.order_number);
+    const [sheet] = first.sheets;
+    assert.equal(sheet.productId, "starter-kit");
+    assert.equal(sheet.unitIndex, 1);
+    assert.equal(new Set(sheet.codes).size, 6);
+    assert.equal(await claim(false), null);
+    await update(first, "start");
+    await update(first, "heartbeat");
+    await assert.rejects(f.reserve([item("starter")], { promo: sheet.codes[0] }), /store_promo_unavailable/);
+    await update(first, "done");
+    await update(first, "done");
+    const activation = (await list()).find((job) => job.job_id === live.job_id).valid_from;
+    assert.ok(activation);
+    await assert.rejects(review(live.job_id, "reprint", "order"), /Reload the order/);
+    await review(live.job_id, "reprint");
+    const reprint = await claim(false);
+    assert.deepEqual(reprint.sheets, first.sheets);
+    await update(reprint, "start");
+    await update(reprint, "done");
+    assert.equal((await list()).find((job) => job.job_id === live.job_id).valid_from, activation);
+    await assert.rejects(f.reserve([item("deck")], { promo: sheet.codes[0] }), /store_promo_ineligible/);
+    const reserved = await f.reserve([item("starter")], { promo: sheet.codes[0] });
+    assert.equal((await f.stock("reef")).reserved_quantity, 6);
+    await assert.rejects(f.reserve([item("starter")], { promo: sheet.codes[0] }), /store_promo_unavailable/);
+    await f.rpc("fail_store_order_checkout_and_release_inventory", { p_order_id: reserved.id, p_reason: "Checkout session expired" });
+
+    const testPrint = await claim(true);
+    assert.equal(testPrint.job_id, testJob.job_id);
+    await update(testPrint, "start");
+    await update(testPrint, "block");
+    const testCode = testPrint.sheets[0].codes[0];
+    const testCart = { promo: testCode, args: { p_payment_livemode: false } };
+    await assert.rejects(f.reserve([item("starter")], testCart), /store_promo_unavailable/);
+    const confirmed = await review(testJob.job_id, "confirm");
+    assert.ok(confirmed.valid_from);
+    await assert.rejects(f.reserve([item("starter")], { promo: testCode }), /store_promo_unavailable/);
+    await f.pay(await f.reserve([item("starter")], testCart));
+    assert.equal((await f.stock("reef")).on_hand_quantity, 4);
+    await f.db.query("update store_reef_promo_manual_batches set valid_from=now()-interval '30 days' where id=$1", [live.job_id]);
+    await assert.rejects(f.reserve([item("starter")], { promo: sheet.codes[1] }), /store_promo_unavailable/);
+    await f.db.exec("set role authenticated");
+    await assert.rejects(request(randomUUID(), true), /permission denied/);
+    await assert.rejects(list(), /permission denied/);
+    await assert.rejects(f.db.query("select * from store_reef_promo_manual_batches"), /permission denied/);
+    await assert.rejects(f.db.query("select read_store_reef_promo_sheets(null, $1)", [live.job_id]), /permission denied/);
+  } finally { await f.db.close(); }
+});
+
+test("SQL outsourced binders accept orders without a stock cap and keep a five-calendar-week deadline", async () => {
+  const f = await fixture();
+  try {
+    assert.equal(await f.stock("binder"), undefined);
+    // More than the usual ten-unit ATP capacity, without any binder stock row.
+    const first = await f.reserve([item("binder", 8)]);
+    const second = await f.reserve([item("binder", 8)], { pickup: true });
+    const third = await f.reserve([item("binder", 8)]);
+    assert.equal(first.fulfillment_type, "regular");
+    assert.equal(first.expedited_capacity_state, "not_applicable");
+    await f.pay(first, "2026-11-14T15:00:00Z"); // Saturday, exactly five weeks to Dec 19.
+    await f.pay(second, "2026-11-14T15:00:00Z");
+    assert.equal((await f.order(first.id)).inventory_state, "committed");
+    assert.equal((await f.order(second.id)).shipping_cents, 0);
+    assert.equal(await f.stock("binder"), undefined);
+    assert.deepEqual(await f.rpc("prepare_store_fulfillment_due_notifications", { p_limit: 25, p_now: "2026-11-20T15:00:00Z" }), []);
+    const reminders = await f.rpc("prepare_store_fulfillment_due_notifications", { p_limit: 25, p_now: "2026-12-18T14:00:00Z" });
+    assert.equal(reminders.length, 2);
+    assert.ok(reminders.every((row) => row.due_date === "2026-12-19"));
+    await f.rpc("fail_store_order_checkout_and_release_inventory", { p_order_id: third.id, p_reason: "Checkout session creation failed" });
+    assert.equal((await f.order(third.id)).inventory_state, "released");
+    assert.equal((await f.stock("pack")).on_hand_quantity, 10);
+    assert.equal((await f.stock("pack")).reserved_quantity, 0);
+  } finally { await f.db.close(); }
+});
+
+test("SQL rejects binder rush service, mixed orders, wrong shipping and a false five-day promise", async () => {
+  const f = await fixture();
+  try {
+    await assert.rejects(f.reserve([item("binder")], { expedited: true }), /store_binder_fulfillment_invalid/);
+    await assert.rejects(f.reserve([item("binder"), item("pack")]), /store_binder_fulfillment_invalid/);
+    await assert.rejects(f.reserve([item("binder")], { args: { p_production_max_business_days: 5 } }), /store_binder_fulfillment_invalid/);
+    await assert.rejects(f.reserve([item("binder")], { args: { p_fulfillment_option_id: "priority" } }), /store_binder_fulfillment_invalid/);
+    await assert.rejects(f.reserve([item("binder")], { args: { p_shipping_cents: 2000, p_total_cents: 6000 } }), /store_binder_fulfillment_invalid/);
+    await assert.rejects(f.reserve([item("pack")], { args: { p_production_max_business_days: 25 } }), /Invalid store order production option/);
+    await assert.rejects(f.reserve([{ ...item("pack"), sku: "SP-MERCH-CARD-BINDER" }]), /store_binder_fulfillment_invalid/);
+  } finally { await f.db.close(); }
+});
+
+test("flat shipping migration accepts new binder quotes and preserves outstanding checkouts", async () => {
+  const f = await fixture();
+  try {
+    // Start with the reservation rule installed by the original binder rollout.
+    await f.db.exec(binderMigration.replace("p_shipping_cents in (999, 1000)", "p_shipping_cents = 999"));
+    const legacy = await f.reserve([item("binder")], { args: { p_shipping_cents: 999, p_total_cents: 4999 } });
+    await assert.rejects(f.reserve([item("binder")]), /store_binder_fulfillment_invalid/);
+    await f.db.exec(shippingMigration);
+    await f.db.exec(shippingMigration);
+    const current = await f.reserve([item("binder", 2)]);
+    await f.pay(legacy);
+    await f.pay(current);
+    assert.equal((await f.order(legacy.id)).shipping_cents, 999);
+    assert.equal((await f.order(current.id)).shipping_cents, 1000);
+  } finally { await f.db.close(); }
+});
 
 test("SQL preorders persist item policy and mixed-cart holiday scheduling without replenishing ATP", async () => {
   const f = await fixture();
@@ -300,5 +634,21 @@ test("SQL preorders preserve physical stock reservations and the explicit manufa
     assert.equal(released.on_hand, 3);
     assert.equal(released.reserved, 0);
     assert.equal((await f.stock("starter")).on_hand_quantity, 9);
+  } finally { await f.db.close(); }
+});
+
+test("SQL binder migration is repeatable and outsourced orders bypass local printers", async () => {
+  const f = await fixture({ manufacturing: true });
+  try {
+    await f.db.exec(binderMigration);
+    const r = await f.reserve([item("binder")], { pickup: true });
+    await f.pay(r, "2026-11-14T15:00:00Z");
+    await f.db.exec(binderMigration);
+    assert.equal((await f.order(r.id)).payment_status, "paid");
+    assert.equal((await f.db.query("select * from manufacturing_orders where order_id=$1", [r.id])).rows.length, 0);
+    assert.equal((await f.db.query("select manufacturing_eligible(o) as eligible from store_orders o where id=$1", [r.id])).rows[0].eligible, false);
+    await f.db.query("update store_orders set fulfillment_status='ready_for_pickup' where id=$1", [r.id]);
+    assert.equal((await f.order(r.id)).fulfillment_status, "ready_for_pickup");
+    assert.equal((await f.db.query("select * from manufacturing_notifications where order_id=$1", [r.id])).rows.length, 0);
   } finally { await f.db.close(); }
 });

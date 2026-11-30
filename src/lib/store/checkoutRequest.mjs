@@ -1,9 +1,9 @@
+import { normalizeReefPromoCode, REEF_PROMO_PACK_COUNT } from "./reefPromo.mjs";
+
 const CHECKOUT_REQUEST_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-// Catalog names and fulfillment snapshots changed in the preorder rollout.
-// Start one fresh request instead of replaying a prior deployment's cart;
-// retries within this version retain their original idempotency key.
-const CHECKOUT_SNAPSHOT_VERSION = "preorders-v1";
+// A saved request from the former shipping schedule may have a different total.
+const CHECKOUT_SNAPSHOT_VERSION = "flat-shipping-v1";
 
 export function normalizeCheckoutRequestId(value) {
   const id = String(value ?? "").trim();
@@ -14,6 +14,7 @@ export function createCheckoutRequestFingerprint({
   fulfillmentOptionId,
   items,
   productionOptionId,
+  promoCode,
 }) {
   const normalizedItems = Array.isArray(items)
     ? items
@@ -31,6 +32,7 @@ export function createCheckoutRequestFingerprint({
     fulfillmentOptionId: String(fulfillmentOptionId ?? "").trim(),
     items: normalizedItems,
     productionOptionId: String(productionOptionId ?? "").trim(),
+    ...(promoCode ? { promoCode: normalizeReefPromoCode(promoCode), reefPromoPackCount: REEF_PROMO_PACK_COUNT } : {}),
   });
 }
 

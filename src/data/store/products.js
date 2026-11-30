@@ -69,13 +69,15 @@ export const storeLaunchProductIds = Object.freeze([
   "reef-dive-pack",
   "deep-dive-pack",
   "accessory-set",
+  "card-binder",
 ]);
 
 // These inventory-backed products are already prepared operationally even
 // when a narrower public allowlist is used. Keep this distinct from the launch
 // IDs so retaining a private ATP row never makes a product purchasable.
 export const storePreparedProductIds = Object.freeze([
-  ...storeLaunchProductIds,
+  // Outsourced binders have no finite inventory/ATP row.
+  ...storeLaunchProductIds.filter((id) => id !== "card-binder"),
   "conditions-deck",
   "dice-pack",
   "reef-point-tokens",
@@ -106,6 +108,7 @@ export const storeProductDefinitions = [
       "1 Conditions Deck (18 cards)",
       "7 dice: D4, D6, D8, D10, D12, D20, and D100",
       "15 Reef Point tokens",
+      "1 sheet of 6 single-use promo codes. Redeem one per future Starter Kit order for 6 free Reef Dive Packs.",
     ],
     includedDeckIds: ["coral-garden", "blue-water"],
     shippingWeightOunces: 16,
@@ -419,16 +422,21 @@ export const storeProductDefinitions = [
   {
     id: "card-binder",
     sku: "SP-MERCH-CARD-BINDER",
+    madeToOrder: true,
+    leadTimeWeeks: 5,
+    inventoryTracked: false,
     category: "storage",
-    name: "SeaRealm Card Binder",
-    shortName: "Card Binder",
+    name: "SeaRealm Binder",
+    shortName: "SeaRealm Binder",
     productLabel: "Card storage",
     description:
       "A SeaRealm binder designed to keep decks, favorites, and trades organized.",
-    details: "Protective card storage coming soon",
-    checkoutDescription: "SeaRealm card storage binder.",
-    image: "/images/store/card-binder.svg",
-    defaultPriceCents: null,
+    details: "1 SeaRealm Binder",
+    fulfillmentNote: "5-week lead time after payment. Free scheduled local pickup is available in Elverson, PA. Order binders separately from cards and accessories.",
+    checkoutDescription: "One SeaRealm Binder. 5-week lead time after payment before shipping or free local pickup. Shipping is additional; no expedited shipping or production.",
+    image: `${PRODUCT_PHOTO_DIRECTORY}/searealm-binder.png`,
+    imageAlt: "SeaRealm Binder with underwater whale artwork, black cover, and elastic closure",
+    defaultPriceCents: 4000,
     priceEnvKey: "STORE_PRICE_CARD_BINDER_CENTS",
     taxCodeEnvKey: "STRIPE_STORAGE_TAX_CODE",
     featured: false,

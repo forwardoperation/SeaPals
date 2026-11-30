@@ -22,10 +22,11 @@ test("ambiguous retries reuse the request ID for the same cart and fulfillment",
   assert.deepEqual(retry, first);
 });
 
-test("the preorder rollout rotates a legacy stored request exactly once and keeps subsequent retries stable", () => {
+test("flat shipping rotates a saved tiered-rate request once and keeps subsequent retries stable", () => {
   const legacy = {
     id: firstId,
     fingerprint: JSON.stringify({
+      checkoutSnapshotVersion: "preorders-v1",
       fulfillmentOptionId: input.fulfillmentOptionId,
       items: input.items,
       productionOptionId: input.productionOptionId,
@@ -47,7 +48,7 @@ test("quantity, product, fulfillment, or production changes invalidate the reque
   const variants = [
     { ...input, items: [{ productId: "starter-kit", quantity: 2 }] },
     { ...input, items: [{ productId: "card-binder", quantity: 1 }] },
-    { ...input, fulfillmentOptionId: "priority" },
+    { ...input, fulfillmentOptionId: "pickup-elverson-pa" },
     { ...input, productionOptionId: "expedited-production" },
   ];
 
@@ -74,4 +75,16 @@ test("fingerprints are stable across item ordering and request IDs require UUIDs
   );
   assert.equal(normalizeCheckoutRequestId(firstId.toUpperCase()), firstId);
   assert.equal(normalizeCheckoutRequestId("not-a-uuid"), null);
+});
+
+test("changing or clearing a promo code rotates the request id while printed formatting does not", () => {
+  const codeInput = { ...input, promoCode: "1234-abcd-1234-abcd" };
+  const initial = getOrCreateCheckoutRequest(null, codeInput, () => firstId);
+  const priorOffer = JSON.parse(initial.fingerprint);
+  delete priorOffer.reefPromoPackCount;
+  assert.equal(getOrCreateCheckoutRequest({ id: firstId, fingerprint: JSON.stringify(priorOffer) }, codeInput, () => secondId).id, secondId);
+  assert.equal(getOrCreateCheckoutRequest(initial, { ...input, promoCode: "1234ABCD1234ABCD" }, () => secondId).id, firstId);
+  for (const promoCode of ["0123456789ABCDEF", null]) {
+    assert.equal(getOrCreateCheckoutRequest(initial, { ...input, promoCode }, () => secondId).id, secondId);
+  }
 });

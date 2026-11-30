@@ -1,7 +1,8 @@
 import { printSidesForSheet } from "../../../lib/manufacturing/sheetKinds.mjs";
 import { fixedSheetAssets } from "../../../lib/manufacturing/recipes.mjs";
+import { MAX_PAGE_REPRINT_TARGETS, validPageTarget } from "../../../lib/manufacturing/reprintPages.mjs";
 
-export const MAX_PAGE_REPRINT_TARGETS = 1000;
+export { MAX_PAGE_REPRINT_TARGETS };
 export const productPageCount = (productId) => fixedSheetAssets(productId).length;
 export const pageReprintRetryKey = (productId) => `seapals-manufacturing-page-reprint:${productId}`;
 
@@ -35,16 +36,17 @@ export function pageReprintBlockedReason(job, now = Date.now()) {
   return "";
 }
 
-export function readPageReprintRetry(value, productId) {
+export function readPageReprintRetry(value, productId, orderId) {
   try {
     const saved = JSON.parse(value), uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
     if (!uuid.test(saved?.id ?? "") || !uuid.test(saved?.orderId ?? "") || saved.productId !== productId ||
+        (orderId !== undefined && saved.orderId !== orderId) ||
         !Number.isSafeInteger(saved.revision) || saved.revision < 0 || typeof saved.reason !== "string" ||
         !saved.reason.trim() || saved.reason.length > 500 || !Array.isArray(saved.targets) ||
         !saved.targets.length || saved.targets.length > MAX_PAGE_REPRINT_TARGETS) return null;
     const unique = new Set();
     for (const target of saved.targets) {
-      if (typeof target?.sheetId !== "string" || !/^[A-Za-z0-9_-]{1,200}$/.test(target.sheetId) || !["fronts", "backs"].includes(target.side)) return null;
+      if (!validPageTarget(target, orderId !== undefined && productId === undefined)) return null;
       const key = `${target.sheetId}:${target.side}`;
       if (unique.has(key)) return null;
       unique.add(key);

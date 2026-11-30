@@ -139,7 +139,7 @@ export async function POST(request) {
     );
     if (!fulfillmentOption) {
       throw new CartValidationError(
-        "Choose an available shipping or pickup option.",
+        "Refresh the store to see the current shipping and pickup options.",
         "invalid_shipping_option"
       );
     }
@@ -147,7 +147,14 @@ export async function POST(request) {
     quote = quoteCart(payload?.items, configuration.products, {
       fulfillmentOption,
       productionOption,
+      promoCode: payload?.promoCode,
     });
+    if (quote.fulfillmentMethod === "shipping" && payload?.displayedShippingCents !== quote.shippingCents) {
+      return json(
+        { error: "Shipping rates have changed. Refresh the store to review your total before checking out." },
+        409
+      );
+    }
   } catch (error) {
     if (error instanceof CartValidationError) {
       return json({ error: error.message, code: error.code }, 400);
@@ -216,7 +223,11 @@ export async function POST(request) {
       }
     }
 
-    console.error("Store checkout failed", error);
+    if (error instanceof OrderStoreError &&
+        ["promo_unavailable", "promo_ineligible", "checkout_request_conflict", "promo_backend_not_ready"].includes(error.code)) {
+      return json({ error: error.message, code: error.code }, error.status);
+    }
+    console.error("Store checkout failed", quote.promoCode ? error.code || error.name : error);
     const status = inventoryReleaseFailed
       ? 503
       : error instanceof StripeApiError || error instanceof OrderStoreError

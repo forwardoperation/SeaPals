@@ -107,7 +107,6 @@ export function getStoreConfiguration() {
   const legacyDeckPriceCents = readPriceCents(
     process.env.STORE_DEFAULT_PRICE_CENTS
   );
-  const legacyShippingCents = readCents(process.env.STORE_SHIPPING_CENTS);
   const availableProductIds = readAvailableProductIds(
     process.env.STORE_AVAILABLE_PRODUCT_IDS !== undefined
       ? process.env.STORE_AVAILABLE_PRODUCT_IDS
@@ -227,32 +226,6 @@ export function getStoreConfiguration() {
         definition.fulfillmentMethod !== "pickup" || localPickupEnabled
     )
     .map((definition) => {
-      const configuredAmount = definition.amountEnvKey
-        ? readCents(process.env[definition.amountEnvKey])
-        : null;
-      const legacyBaseAmountCents =
-        configuredAmount ??
-        (definition.id === "standard" ? legacyShippingCents : null) ??
-        definition.defaultAmountCents;
-      const rateTiers = Array.isArray(definition.rateTiers)
-        ? definition.rateTiers.map((tier) => {
-            const configuredTierAmount = tier.amountEnvKey
-              ? readCents(process.env[tier.amountEnvKey])
-              : null;
-
-            return {
-              id: tier.id,
-              maxWeightOunces: tier.maxWeightOunces,
-              amountCents:
-                configuredTierAmount ??
-                (tier.id === "base" ? legacyBaseAmountCents : null) ??
-                tier.defaultAmountCents,
-            };
-          })
-        : [];
-      const amountCents =
-        rateTiers.find((tier) => tier.id === "base")?.amountCents ??
-        legacyBaseAmountCents;
       const minimumDays =
         definition.id === "standard" && legacyShippingEstimateMinDays
           ? legacyShippingEstimateMinDays
@@ -269,8 +242,7 @@ export function getStoreConfiguration() {
         description: definition.description,
         fulfillmentMethod: definition.fulfillmentMethod,
         pickupLocation: definition.pickupLocation ?? null,
-        amountCents,
-        rateTiers,
+        amountCents: definition.amountCents,
         deliveryEstimateMinDays: minimumDays,
         deliveryEstimateMaxDays:
           minimumDays &&
@@ -284,24 +256,6 @@ export function getStoreConfiguration() {
     shippingOptions.find(
       (option) => option.id === defaultStoreShippingOptionId
     ) ?? shippingOptions[0];
-  const standardShippingOption = shippingOptions.find(
-    (option) => option.id === "standard"
-  );
-  const priorityShippingOption = shippingOptions.find(
-    (option) => option.id === "priority"
-  );
-  const shippingRateAmountCents = (option, tierId) =>
-    option?.rateTiers?.find((tier) => tier.id === tierId)?.amountCents;
-  const shippingConfigurationReady = Boolean(
-    shippingRateAmountCents(standardShippingOption, "dive-pack-base") === 500 &&
-      shippingRateAmountCents(standardShippingOption, "base") === 1000 &&
-      shippingRateAmountCents(standardShippingOption, "large") === 2000 &&
-      shippingRateAmountCents(priorityShippingOption, "dive-pack-base") ===
-        1000 &&
-      shippingRateAmountCents(priorityShippingOption, "base") === 1500 &&
-      shippingRateAmountCents(priorityShippingOption, "large") === 3500
-  );
-
   const catalogDefinitions = showFutureProducts
     ? storeProductDefinitions
     : storeLaunchProductIds
@@ -346,6 +300,9 @@ export function getStoreConfiguration() {
       sku: definition.sku,
       preorder: Boolean(definition.preorder),
       madeToOrder: Boolean(definition.madeToOrder),
+      leadTimeWeeks: definition.leadTimeWeeks ?? null,
+      inventoryTracked: definition.inventoryTracked !== false,
+      fulfillmentNote: definition.fulfillmentNote ?? null,
       buildDispatchMaxBusinessDays:
         Number.isSafeInteger(definition.buildDispatchMaxBusinessDays) &&
         definition.buildDispatchMaxBusinessDays > 0
@@ -401,7 +358,6 @@ export function getStoreConfiguration() {
       orderNotificationConfigurationReady &&
       expeditedProductionConfigurationReady &&
       pickupTaxConfigurationReady &&
-      shippingConfigurationReady &&
       (paymentMode !== "live" || synchronousPaymentMethodsConfirmed) &&
       (paymentMode !== "live" || orderNotificationDeliveryConfirmed) &&
       (!automaticTaxRequested || taxRegistrationConfirmed) &&
@@ -439,7 +395,6 @@ export function getStoreConfiguration() {
     expeditedProductionTimeZone,
     catalogConfirmed,
     shippingRatesConfirmed,
-    shippingConfigurationReady,
     pickupTaxConfirmed,
     pickupTaxRateId,
     // Retain the legacy fields for older local tooling while Checkout uses the

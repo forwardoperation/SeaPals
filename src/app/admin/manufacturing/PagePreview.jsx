@@ -4,17 +4,21 @@ import { useEffect, useRef, useState } from 'react';
 export default function PagePreview({ onLoadPagePreview, orderId, sheetId, side }) {
   const canvas = useRef(null), [status, setStatus] = useState('Loading preview…'), [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+  const [demo, setDemo] = useState(null);
   useEffect(() => {
     if (!orderId || !sheetId) return;
     const controller = new AbortController(), images = new Map();
     let live = true, timedOut = false;
     const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, 45000);
-    setError(''); setStatus('Loading preview…');
+    setError(''); setDemo(null); setStatus('Loading preview…');
     if (canvas.current) { canvas.current.width = 850; canvas.current.height = 1100; }
     const request = { orderId, sheetId, side, signal: controller.signal };
     async function draw() {
       const { plan } = await onLoadPagePreview(request);
       if (!live) return;
+      if (plan.demoLayout) {
+        setDemo(plan.demoLayout); setStatus(''); clearTimeout(timeout); return;
+      }
       // One fixed sheet and its background, or one complete rear master.
       // Download only the selected page; nothing is exposed through a public URL.
       await Promise.all(plan.requiredAssetIds.map(async assetId => {
@@ -53,6 +57,16 @@ export default function PagePreview({ onLoadPagePreview, orderId, sheetId, side 
         ctx.fillText(label.text, 0, 0);
         ctx.restore();
       }
+      for (const { position: p, name, printingId } of plan.holoMarkers ?? []) {
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rotation * Math.PI / 180);
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, p.width, p.height);
+        ctx.strokeStyle = '#728684'; ctx.strokeRect(20, 20, p.width - 40, p.height - 40);
+        ctx.fillStyle = '#153e41'; ctx.font = 'bold 38px Arial'; ctx.textAlign = 'center';
+        ctx.fillText('Pull finished holo', p.width / 2, p.height * 0.35, p.width - 65);
+        ctx.fillText(name, p.width / 2, p.height * 0.48, p.width - 65);
+        ctx.fillText(printingId, p.width / 2, p.height * 0.58, p.width - 65);
+        ctx.restore();
+      }
       for (const image of images.values()) image.close();
       images.clear();
       clearTimeout(timeout);
@@ -73,9 +87,14 @@ export default function PagePreview({ onLoadPagePreview, orderId, sheetId, side 
     {error && <div role="alert" className="mb-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
       {error} <button type="button" className="ml-2 font-bold underline" onClick={() => setRetry(value => value + 1)}>Retry preview</button>
     </div>}
-    <canvas ref={canvas} width={850} height={1100}
+    {demo && <div className="mx-auto grid aspect-[17/22] max-w-[420px] grid-cols-3 gap-1 border border-slate-200 bg-white p-3" aria-label="Demo sheet layout">
+      {demo.map((cell, index) => <span key={index} className={`flex items-center justify-center overflow-hidden rounded-sm border border-teal-100 bg-teal-50 p-1 text-center text-[9px] font-bold text-teal-900 ${demo.length === 1 ? 'col-span-3' : ''}`}>
+        {cell.image ? <img alt={cell.label} src={cell.image} className="h-full min-h-0 w-full object-contain" /> : cell.label}
+      </span>)}
+    </div>}
+    <canvas ref={canvas} width={850} height={1100} hidden={!!demo}
       aria-label={`Saved ${side === 'fronts' ? 'Epson front' : 'Canon back'} preview for ${sheetId}`}
-      className={`mx-auto block h-auto w-full max-w-[420px] border border-slate-200 bg-white shadow-sm ${status || error ? 'opacity-25' : ''}`} />
-    <p className="mt-2 text-center text-xs text-slate-500">Saved print artwork · Letter sheet</p>
+      className={`mx-auto h-auto w-full max-w-[420px] border border-slate-200 bg-white shadow-sm ${demo ? 'hidden' : 'block'} ${status || error ? 'opacity-25' : ''}`} />
+    <p className="mt-2 text-center text-xs text-slate-500">{demo ? 'Demo sheet layout' : 'Saved print artwork'} · Letter sheet</p>
   </div>;
 }

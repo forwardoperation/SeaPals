@@ -45,12 +45,6 @@ const launchEnvironment = {
   STORE_LOCAL_PICKUP_ENABLED: "false",
   STORE_PICKUP_TAX_CONFIRMED: "false",
   STRIPE_PICKUP_TAX_RATE_ID: "",
-  STORE_DIVE_PACK_ONLY_STANDARD_SHIPPING_CENTS: "500",
-  STORE_DIVE_PACK_ONLY_PRIORITY_SHIPPING_CENTS: "1000",
-  STORE_STANDARD_SHIPPING_CENTS: "1000",
-  STORE_PRIORITY_SHIPPING_CENTS: "1500",
-  STORE_LARGE_STANDARD_SHIPPING_CENTS: "2000",
-  STORE_LARGE_PRIORITY_SHIPPING_CENTS: "3500",
 };
 
 const onlineFetchMock = String.raw`
@@ -97,6 +91,16 @@ globalThis.fetch = async (input) => {
     url.pathname === "/rest/v1/rpc/check_store_inventory_contract_v8"
   ) {
     payload = fixtures.supabasePreorderContract;
+  } else if (
+    url.hostname === "example.supabase.co" &&
+    url.pathname === "/rest/v1/rpc/check_store_reef_promo_contract_v2"
+  ) {
+    payload = true;
+  } else if (
+    url.hostname === "example.supabase.co" &&
+    url.pathname === "/rest/v1/rpc/check_store_reef_promo_contract_v3"
+  ) {
+    payload = fixtures.supabaseReefPromoContract;
   } else if (
     url.hostname === "example.supabase.co" &&
     url.pathname === "/rest/v1/rpc/check_store_pa_quarterly_report_contract_v1"
@@ -167,6 +171,7 @@ function readLiveCatalogConfiguration(overrides = {}) {
         STORE_EXPEDITED_PRODUCTION_CAPACITY_CONFIRMED: "true",
         STRIPE_AUTOMATIC_TAX: "true",
         STRIPE_GAME_PRODUCT_TAX_CODE: "txcd_99999999",
+        STRIPE_STORAGE_TAX_CODE: "txcd_99999999",
         STRIPE_SHIPPING_TAX_CODE: "txcd_92010001",
         ...overrides,
       },
@@ -199,6 +204,7 @@ function runOnlineLiveCheck(fixtureOverrides = {}, environmentOverrides = {}) {
     ],
     supabaseInventoryContract: true,
     supabasePreorderContract: true,
+    supabaseReefPromoContract: true,
     supabasePaQuarterlyReportContract: true,
     supabaseInventory: storeLaunchProductIds.map((productId) => ({
       sku: storeProductDefinitionsById.get(productId).sku,
@@ -275,6 +281,16 @@ test("launch readiness names a missing approved product", () => {
   assert.equal(result.status, 1);
   assert.match(result.stdout, /TODO.*Exact approved launch allowlist/);
   assert.match(result.stdout, /blue-water/);
+});
+
+test("online launch rejects an older promo schema that lacks manual sheets", () => {
+  const result = runOnlineLiveCheck({ supabaseReefPromoContract: { __mockStatus: 404, code: "PGRST202" } });
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /TODO.*Supabase Reef promo codes and print queue/);
+  assert.match(result.stdout, /store-reef-promo-prints\.sql/);
+  assert.match(result.stdout, /manual sheets/);
+  const decksOnly = runOnlineLiveCheck({ supabaseReefPromoContract: false }, { STORE_AVAILABLE_PRODUCT_IDS: "coral-garden" });
+  assert.doesNotMatch(decksOnly.stdout, /Supabase Reef promo codes and print queue/);
 });
 
 test("launch readiness rejects prepared products outside the approved allowlist", () => {
@@ -362,43 +378,17 @@ test("launch readiness rejects the obsolete shared $22 deck price", () => {
   }
 });
 
-test("launch readiness requires every owner-approved shipping tier", async (t) => {
-  const wrongLargeRate = runLaunchCheck({
-    STORE_LARGE_PRIORITY_SHIPPING_CENTS: "3499",
+test("launch readiness uses one flat shipping charge even with old rate overrides", () => {
+  const result = runLaunchCheck({
+    STORE_DIVE_PACK_ONLY_STANDARD_SHIPPING_CENTS: "500",
+    STORE_STANDARD_SHIPPING_CENTS: "799",
+    STORE_LARGE_STANDARD_SHIPPING_CENTS: "2000",
+    STORE_PRIORITY_SHIPPING_CENTS: "1500",
   });
 
-  assert.equal(wrongLargeRate.status, 1);
-  assert.match(wrongLargeRate.stdout, /TODO.*Shipping options/);
-  assert.match(
-    wrongLargeRate.stdout,
-    /Dive Pack-only carts are 500\/1000 cents through one pound/
-  );
-  assert.match(
-    wrongLargeRate.stdout,
-    /other carts are 1000\/1500 cents through one pound/
-  );
-  assert.match(
-    wrongLargeRate.stdout,
-    /2000\/3500 cents over one through eight pounds/
-  );
-
-  await t.test("rejects the wrong Dive Pack-only standard rate", () => {
-    const result = runLaunchCheck({
-      STORE_DIVE_PACK_ONLY_STANDARD_SHIPPING_CENTS: "499",
-    });
-
-    assert.equal(result.status, 1);
-    assert.match(result.stdout, /TODO.*Shipping options/);
-  });
-
-  await t.test("rejects the wrong Dive Pack-only priority rate", () => {
-    const result = runLaunchCheck({
-      STORE_DIVE_PACK_ONLY_PRIORITY_SHIPPING_CENTS: "999",
-    });
-
-    assert.equal(result.status, 1);
-    assert.match(result.stdout, /TODO.*Shipping options/);
-  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /PASS.*Shipping options/);
+  assert.match(result.stdout, /Standard shipping is \$10 per mailed order/);
 });
 
 test("automatic tax remains blocked without government registration confirmation", () => {

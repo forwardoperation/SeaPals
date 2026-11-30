@@ -1,7 +1,8 @@
 ﻿param(
   [Parameter(Mandatory = $true)][ValidateNotNullOrEmpty()][string]$PrinterName,
   [string]$DocumentPath,
-  [string]$SinceUtc
+  [string]$SinceUtc,
+  [switch]$IncludeDevicePort
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -42,10 +43,24 @@ if ($DocumentPath -and $SinceUtc) {
   }
 }
 # Do not expose document names, owners, or unrelated event messages.
-[ordered]@{
+$snapshot = [ordered]@{
   printerName = [string]$printer[0].Name
   printerStatus = [uint32]$printer[0].PrinterStatus
   jobCount = [uint32]$printer[0].JobCount
   jobs = $jobs
   failures = $failures
-} | ConvertTo-Json -Depth 5 -Compress
+}
+if ($IncludeDevicePort) {
+  # This address stays on the helper PC. USB and vendor-specific ports may not expose one.
+  $portName = [string]$printer[0].PortName
+  if ($portName -match '^ipps?://') { $snapshot['ippUri'] = $portName }
+  else {
+    try {
+      $port = Get-PrinterPort -Name $portName -ErrorAction Stop
+      if ($port.PSObject.Properties['PrinterHostAddress']) {
+        $snapshot['printerHost'] = [string]$port.PrinterHostAddress
+      }
+    } catch { }
+  }
+}
+$snapshot | ConvertTo-Json -Depth 5 -Compress

@@ -14,12 +14,53 @@ quality checks. Accessory-only stock builds need no printed pages.
 
 ## Preview and reprint selected product pages
 
+The local offline preview at `http://127.0.0.1:3128/admin/manufacturing` opens **New print order** automatically with sample products and printers. After **Exit preview**, tap **Open preview** to return. The live station requires a staff token.
+
+Tap **Tutorial** in the station menu for an arrow-guided tour. **Next** moves the arrow to the next control and **Back** revisits the previous one. The tour uses your current screen where possible and labels examples **Sample data**. You can also open **Station tutorial** before signing in.
+
+In **New print order**, tap a product picture to add a copy. Adjust the
+quantities in **My print order**, then tap **Send to printers**. This creates
+the stock job and records its print approval together. Follow **View job** to
+track it, or start another order. **Print jobs** lets you search earlier work
+by number and check progress.
+
+For a replacement sheet, open **Partial prints**, choose its product and saved
+run, then select the sheet sides to reprint. A draft full order stays in the
+station while you visit partial prints or check a printer.
+
+Open a job's **Reprint pages** tab to select specific sheets and sides from
+the saved job. The item selector and sheet-range control work on large runs.
+Open **Alerts** to review interrupted pages and blocked jobs. After checking
+the paper and clearing the fault, use the action for the affected page or job.
+**Finish & pack** contains the finishing checklist and stock receiving.
+
+For station rollout, apply `supabase/manufacturing-station.sql` after the
+receiving migration, then apply `supabase/manufacturing-stock-dispatch.sql`.
+Deploy the station and agent API together, then update
+and restart the Windows print helper. The migration adds the private printer
+report and the workshop alert query. The **Printers** view shows when each
+printer last reported. A reading more than three minutes old is labeled
+**Last known**. A printer that exposes no numerical ink or toner level shows
+its available supply warning or an unavailable level.
+
+The helper samples its configured Windows queues once a minute. It requests
+ink and toner levels from the IPP port URI or tries `/ipp/print` on port 631
+at a standard TCP/IP port's printer address. For a vendor port or a different
+endpoint, set `ippUri` on that printer's route in
+`.private/manufacturing/printers.json`, using the printer's actual address
+(for example, `ipp://printer.local:631/ipp/print`), and restart the helper.
+Epson fronts and Canon backs can use different addresses. Shared Canon back
+and ticket routes use the same supply reading. The helper reads Windows
+low/empty warnings even when the device does not expose IPP supplies.
+
 In Finished inventory, expand a product with multiple print pages. Choose its
 saved print run, preview Epson fronts or Canon backs, and select the individual
 sheets to replace. Repeated product copies in a build are listed separately.
 The selector searches the latest 100 prepared workshop jobs.
 
-Choose fronts, backs, or both and enter a reason before using Reprint. All
+Choose fronts, backs, or both, then tap **Send to printers**. The station
+records “Replace damaged or missing pages” as the reason. Change this under
+**More reprint options** when needed. All
 selected sides queue in one atomic event with the saved artwork release, card
 contents, and placement. The preview uses the same crop and positioning rules
 as the printer renderer and loads private assets only after staff authentication.
@@ -247,14 +288,11 @@ reached the paper. Receipts explicitly retain `physicalPrintConfirmed: false`;
 the full requested batch continues automatically without per-sheet paper checks.
 Inspect physical output during finishing and the final quality check.
 
-For a blank or damaged page, open the original workshop job and find **Sheet N
-of total** (Drop Off sheets also show their numbered asset label). After the
-current print attempt finishes, choose **Reprint this front** for an Epson page
-or **Reprint this back** for a Canon page, enter the reason, and authorize that
-one reprint. It reuses the saved cards, artwork release, and positions; no page
-needs to be reconstructed and booster contents do not reroll. An interrupted
-attempt must be reviewed before reprinting. The helper never retries physical
-printing automatically and never deletes Windows spool jobs.
+For a blank or damaged page, open the original job's **Reprint pages** tab.
+After the current print attempt finishes, select the Epson front or Canon back
+for each affected sheet, choose a reason, and reprint the selection. Each
+replacement uses the saved cards, artwork release, and positions. Use the
+job's recovery controls to review an interrupted attempt first.
 
 Before a driver update, stop the helper only while no approved work is pending,
 check every Windows queue is empty, and back up the printer preferences and
@@ -490,11 +528,10 @@ backs and the work ticket route to `Canon MF750C II Series UFR II`. Profiles use
 Letter paper, actual size, and simplex printing. Holo stickers remain a manual
 checklist step.
 
-For the first print, open `https://searealm.com/admin/manufacturing`, choose
-**Build stock without an order**, select one **Reef Dive Pack**, and create the
-workshop job. Open that job and click **Send to printers**. The agent saves the
-random card selection before rendering and printing; repeated Send clicks do
-not reroll it. Scan the printed work-ticket QR to open its staff checklist.
+For the first print after kiosk rollout, open `https://searealm.com/admin/manufacturing`,
+tap **Reef Dive Pack** once, then **Send to printers**. The agent saves the
+random card selection before rendering and printing. Use **View job** to open
+the finishing checklist.
 Finished inventory increases only after the batch is checked and received.
 
 Only `MANUFACTURING_ENABLED` was switched on. Test-order intake and buyer
@@ -596,9 +633,13 @@ nineteen server-only functions and the claim/submission approval gates.
 Migration SHA-256:
 `d4a95136f3de0fbe11891b66b3e72d053758050672df102b0c5d7f8ce2064100`.
 
-Creating a paid-order job or an independent stock build leaves it **Awaiting
-send**. Open the job in `/admin/manufacturing`, review the quantities from stock
-and to make, then click **Send to printers**. The database records one approval
+**New print order** sends `build_and_send_stock` with a request ID and the
+selected product quantities. The database creates and approves the print job
+in one transaction. Retrying the same request returns its original job number.
+
+Paid-order jobs and stock builds created through the older two-step flow
+can still be opened from **Print jobs**. Review the quantities from stock
+and to make, then tap **Send to printers**. The database records one approval
 timestamp. Repeated clicks return that original request and cannot create a new
 draw, duplicate a print, retry blocked work, or restart completed work.
 
@@ -824,15 +865,15 @@ creating purchase orders or buyers. Stock begins at zero; the previous
 `store_inventory` capacity numbers are not physical counts and are not copied.
 The existing checkout production-capacity limits are unchanged.
 
-In the workshop's **Finished inventory** section:
+To manage finished stock in the workshop:
 
-- Use **Record a stock change** for an opening count, finished goods made
+- Use **Inventory → Record stock change** for an opening count, finished goods made
   outside the system, damage, returns inspected for resale, or event sales.
   Enter a positive or negative change and a reason. Stock reserved for an
   order cannot be removed. The ledger records every change.
-- Use **Build stock without an order** to make up to 100 finished units per
-  job, then open the build and click **Send to printers**. This uses the existing private artwork, Epson fronts, Canon backs,
-  QR work ticket, and manual finishing checklist. Packs keep the same odds
+- Use **New order** to select up to 100 units, then tap **Send to printers**.
+  This uses the existing private artwork, Epson fronts, Canon backs,
+  and manual finishing checklist. Packs keep the same odds
   and saved draw. Printing and packing do not credit stock. Scan each good
   packaged product in **Receive packaged products**, review the count, confirm
   quality, and receive that count. Partial receipts leave failed units outstanding
@@ -1197,7 +1238,7 @@ export mode requires complete mappings for every eligible printing.
   again under an order lock. Orders on hold never begin another submission.
 - An interrupted `submitting` attempt becomes `needs_review`; it is never
   automatically printed again. Check the printer queue and paper, then use
-  **Page printed successfully** or **Reprint** with a reason. Reprints reuse the same art and
+  **Page printed · Continue** or **Reprint this side** with a reason. Reprints reuse the same art and
   draw; front reprints reset their holo checkboxes and both types reset assembly/QC.
   Already submitted pages may still finish after a hold or refund.
 - A submission acknowledgement is not proof of physical output. Staff confirms
@@ -1357,6 +1398,7 @@ to sellable stock.
 - `supabase/manufacturing-inventory.sql`: finished goods, reservations, movement
   ledger, independent stock builds, and atomic receipt/consumption hooks.
 - `supabase/manufacturing-dispatch.sql`: per-job staff approval and print gates.
+- `supabase/manufacturing-stock-dispatch.sql`: one-step stock order creation and print approval.
 - `src/lib/manufacturing/`: recipes, generation, workflow, integration, storage,
   notifications, and tests.
 - `/api/admin/manufacturing`: staff checklist and private release publishing.

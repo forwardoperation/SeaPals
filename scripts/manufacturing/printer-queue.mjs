@@ -43,9 +43,10 @@ export function validateQueueSnapshot(snapshot, printerName) {
   return snapshot;
 }
 
-export async function readPrinterQueue(printerName, { documentPath, sinceUtc } = {}) {
+export async function readPrinterQueue(printerName, { documentPath, sinceUtc, includeDevicePort = false } = {}) {
   if (!namedPrinter(printerName)) throw new Error("A valid exact Windows printer name is required.");
   const args = ["-NoProfile", "-NonInteractive", "-File", probePath, "-PrinterName", printerName];
+  if (includeDevicePort) args.push("-IncludeDevicePort");
   if (documentPath !== undefined) {
     if (typeof documentPath !== "string" || /[\0\r\n]/.test(documentPath) || !documentPath)
       throw new Error("A valid print document path is required.");

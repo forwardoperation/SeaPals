@@ -12,7 +12,6 @@ export default function FinishedInventory({
   busy,
   onOperation,
   onSetBarcode,
-  selected,
   sessionKey,
   onLoadProductPages,
   onLoadPagePreview,
@@ -20,8 +19,7 @@ export default function FinishedInventory({
   onOpenJob,
 }) {
   const [expandedProduct, setExpandedProduct] = useState("");
-  const [mode, setMode] = useState("build_stock"),
-    [product, setProduct] = useState("reef-dive-pack"),
+  const [product, setProduct] = useState("reef-dive-pack"),
     [quantity, setQuantity] = useState("1"),
     [reason, setReason] = useState("");
   const [barcode, setBarcode] = useState(""),
@@ -29,17 +27,12 @@ export default function FinishedInventory({
   const field =
     "mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2";
   return (
-    <details
-      open={!selected}
+    <section
       className="mb-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
     >
-      <summary className="cursor-pointer text-lg font-black">
-        Finished inventory
-      </summary>
+      <h2 className="text-lg font-black">Stock levels</h2>
       <p className="my-3 text-sm text-slate-600">
-        Ready-to-sell sealed packs, decks, and kits. Paid orders reserve
-        available stock. Send a workshop job to printers when you are ready to
-        make its shortfall. Checkout production-capacity limits remain separate.
+        Select a multi-page product to preview or reprint a saved run.
       </p>
       <div className="grid gap-5 xl:grid-cols-[1fr_300px]">
         <div className="min-w-0 overflow-x-auto">
@@ -86,38 +79,13 @@ export default function FinishedInventory({
           className="space-y-3 rounded-xl bg-slate-50 p-4"
           onSubmit={async (e) => {
             e.preventDefault();
-            const saved = await onOperation(
-              mode === "build_stock"
-                ? {
-                    action: mode,
-                    items: [{ productId: product, quantity: Number(quantity) }],
-                  }
-                : {
-                    action: mode,
-                    productId: product,
-                    quantity: Number(quantity),
-                    reason,
-                  },
-            );
+            const saved = await onOperation({
+              action: "adjust_stock", productId: product, quantity: Number(quantity), reason,
+            });
             if (saved) setReason("");
           }}
         >
-          <h3 className="font-bold">Manage finished stock</h3>
-          <label className="block text-sm">
-            Action
-            <select
-              className={field}
-              value={mode}
-              onChange={(e) => {
-                setMode(e.target.value);
-                setQuantity("1");
-              }}
-              disabled={busy}
-            >
-              <option value="build_stock">Build stock without an order</option>
-              <option value="adjust_stock">Record a stock change</option>
-            </select>
-          </label>
+          <h3 className="font-bold">Adjust finished stock</h3>
           <label className="block text-sm">
             Finished product
             <select
@@ -134,14 +102,12 @@ export default function FinishedInventory({
             </select>
           </label>
           <label className="block text-sm">
-            {mode === "build_stock"
-              ? "Units to build"
-              : "Quantity change (+ / −)"}
+            Quantity change (+ / −)
             <input
               className={field}
               type="number"
-              min={mode === "build_stock" ? 1 : -10000}
-              max={mode === "build_stock" ? 100 : 10000}
+              min={-10000}
+              max={10000}
               step="1"
               value={quantity}
               onChange={(e) => setQuantity(e.target.value)}
@@ -149,39 +115,27 @@ export default function FinishedInventory({
               disabled={busy}
             />
           </label>
-          {mode === "adjust_stock" ? (
-            <>
-              <label className="block text-sm">
-                Reason
-                <input
-                  className={field}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  required
-                  maxLength={500}
-                  disabled={busy}
-                  placeholder="Initial count, damaged pack, event sale…"
-                />
-              </label>
-              <p className="text-xs text-slate-600">
-                Enter a change, not a new total. Add only finished, checked
-                products. Reserved stock cannot be removed.
-              </p>
-            </>
-          ) : (
-            <p className="text-xs text-slate-600">
-              Creates a workshop job for review. Choose Send to printers on the
-              job to start its print queue. Scan packaged products on that job
-              and confirm the actual finished quantities to add inventory.
-            </p>
-          )}
+          <label className="block text-sm">
+            Reason
+            <input
+              className={field}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              required
+              maxLength={500}
+              disabled={busy}
+              placeholder="Initial count, damaged pack, event sale…"
+            />
+          </label>
+          <p className="text-xs text-slate-600">
+            Enter the number of units to add or remove. Count only finished,
+            checked products. Reserved stock cannot be removed.
+          </p>
           <button
             className="w-full rounded-xl bg-cyan-900 px-4 py-3 text-sm font-bold text-white disabled:opacity-40"
             disabled={busy || !stock.length}
           >
-            {mode === "build_stock"
-              ? "Create stock build"
-              : "Record stock change"}
+            Record stock change
           </button>
         </form>
       </div>
@@ -223,6 +177,6 @@ export default function FinishedInventory({
           </ul>
         </details>
       )}
-    </details>
+    </section>
   );
 }

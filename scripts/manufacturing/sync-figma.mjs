@@ -29,6 +29,7 @@ import { PRIVATE_ROOT, REPO_ROOT, atomicJson } from "./orders.mjs";
 import { validFixedSheetPositions, validFixedSheetOutputPositions, conditionOutputMapping } from "../../src/lib/manufacturing/sourceGeometry.mjs";
 import { validateTunedTemplate } from "./tuned-template-validation.mjs";
 import { isGridTemplate, validateGridTemplate } from "./grid-template-validation.mjs";
+import { PROMO_ARTWORK, PROMO_INSERT_VERSION, validatePromoFrame } from "../../src/lib/manufacturing/promoArtwork.mjs";
 
 const currentTemplates = [PRINT_LAYOUT, BACK_TEMPLATE];
 
@@ -76,6 +77,7 @@ export function buildSourceMap(
     { id: "standard-back-sheet", kind: "back", nodeId: BACK_ART_SOURCE.nodeId },
     ...fixedArtworkSources(),
     ...FLYER_SOURCES,
+    PROMO_ARTWORK,
     ...currentTemplates.filter(template => template.background.assetId !== "standard-back-sheet").map((template) => ({
       id: template.background.assetId,
       kind: "backdrop",
@@ -95,6 +97,7 @@ export function buildSourceMap(
   return {
     fileKey: gallery.fileKey,
     flyerVersion: FLYER_RECIPE_VERSION,
+    promoInsertVersion: PROMO_INSERT_VERSION,
     catalog,
     sources,
     // Geometry participates in the source hash, so changing a cutter template
@@ -195,6 +198,8 @@ export function parseProducts(args) {
 export function selectProductArtwork(source, products = null) {
   if (products === null) return source;
   const selected = validateProducts(products), required = new Set();
+  const includePromo = selected.includes("starter-kit");
+  if (includePromo) required.add(PROMO_ARTWORK.id);
   for (const productId of selected) {
     const set = BOOSTER_PRODUCTS[productId];
     if (set) {
@@ -217,6 +222,7 @@ export function selectProductArtwork(source, products = null) {
     // acquiring a smaller pool. Scope also participates in the cache/release hash.
     exportScope: { products: selected },
     flyerVersion: selected.includes("starter-kit") ? source.flyerVersion : undefined,
+    promoInsertVersion: includePromo ? source.promoInsertVersion : undefined,
     sources,
     missing: sources.filter((item) => !item.nodeId)
       .map((item) => ({ id: item.id, cardId: item.cardId })),
@@ -515,7 +521,7 @@ export function figmaImageRoutes(fileKey, batch, version) {
   // Fixed-sheet crops and native flyers retain exact frame bounds, including
   // transparent margins. Other assets retain their existing export bounds.
   return [false, true].flatMap((absoluteBounds) => {
-    const nodes = batch.filter((item) => (isFixedSheet(item) || item.kind === "flyer") === absoluteBounds);
+    const nodes = batch.filter((item) => (isFixedSheet(item) || item.kind === "flyer" || item.kind === "promo") === absoluteBounds);
     if (!nodes.length) return [];
     const ids = [...new Set(nodes.map((item) => item.exportNodeId ?? item.nodeId))].join(",");
     return [`images/${fileKey}?ids=${encodeURIComponent(ids)}&format=png&scale=1&version=${encodeURIComponent(version)}${absoluteBounds ? "&use_absolute_bounds=true" : ""}`];
@@ -790,6 +796,7 @@ async function main() {
     sourceHash,
     printTemplates: source.templates,
     ...(source.flyerVersion ? { flyerVersion: source.flyerVersion } : {}),
+    ...(source.promoInsertVersion ? { promoInsertVersion: source.promoInsertVersion } : {}),
     catalog: source.catalog,
     missing: source.missing,
     excludedUnfinished: source.excludedUnfinished,
@@ -860,6 +867,7 @@ async function main() {
         if (!node || !url)
           throw new Error(`Missing Figma export for ${item.id}.`);
         if (item.kind === "flyer") validateFlyerSource(node, item);
+        if (item.kind === "promo") validatePromoFrame(node);
         if (
           item.kind === "card" &&
           !texts(node).some((t) => t.replaceAll(" ", "") === item.expectedNumber)
@@ -889,7 +897,7 @@ async function main() {
           sha256: hash,
           ...dimensions,
           nodeId: item.nodeId,
-          ...(item.kind === "flyer" ? { kind: "flyer" } : {}),
+          ...(["flyer", "promo"].includes(item.kind) ? { kind: item.kind } : {}),
           ...(item.kind === "sheet" ? { positions: normalized.positions,
             ...(normalized.sourceGeometry ? { sourceGeometry: normalized.sourceGeometry } : {}),
             ...(normalized.omittedNodeIds ? { omittedNodeIds: normalized.omittedNodeIds } : {}),

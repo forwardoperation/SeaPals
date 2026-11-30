@@ -163,6 +163,40 @@ test("checkout normalization separates the signed per-order production fee", () 
   assert.equal(details.totalCents, 6475);
 });
 
+test("Priority and rush fees reconcile separately from merchandise without changing historical shipping", () => {
+  const metadata = {
+    fulfillment_method: "shipping", fulfillment_option_id: "priority-upgrade",
+    shipping_upgrade_cents: "1000", production_cents: "1000",
+  };
+  function normalize(meta, shipping = 1000) {
+    return normalizeStripeCheckoutEvent({
+      type: "checkout.session.completed",
+      data: { object: { payment_status: "paid", amount_subtotal: 9000, amount_total: 10000,
+        total_details: { amount_shipping: shipping, amount_tax: 0 }, metadata: meta } },
+    });
+  }
+  const current = normalize(metadata);
+  assert.equal(current.subtotalCents, 7000);
+  assert.equal(current.productionCents, 1000);
+  assert.equal(current.shippingCents, 2000);
+  assert.equal(current.totalCents, 10000);
+
+  const legacy = normalize({ fulfillment_option_id: "priority", fulfillment_method: "shipping" }, 3500);
+  assert.equal(legacy.shippingCents, 3500);
+  assert.equal(legacy.subtotalCents, 9000);
+  for (const invalid of [
+    { ...metadata, shipping_upgrade_cents: undefined },
+    { ...metadata, shipping_upgrade_cents: "500" },
+    { ...metadata, fulfillment_option_id: "standard" },
+    { ...metadata, fulfillment_method: "pickup" },
+  ]) {
+    const details = normalize(invalid);
+    assert.equal(details.subtotalCents, null);
+    assert.equal(details.shippingCents, null);
+  }
+  assert.equal(normalize(metadata, 2000).shippingCents, null);
+});
+
 test("checkout normalization fails closed when production exceeds Stripe subtotal", () => {
   const details = normalizeStripeCheckoutEvent({
     id: "evt_invalid_production",

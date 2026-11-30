@@ -1,3 +1,8 @@
+import {
+  STORE_PRIORITY_UPGRADE_CENTS,
+  STORE_STANDARD_SHIPPING_CENTS,
+} from "../../data/store/shipping.js";
+
 function nonEmptyText(value) {
   return typeof value === "string" && value.trim().length > 0;
 }
@@ -138,12 +143,27 @@ export function normalizeStripeCheckoutEvent(event) {
   const productionCents = hasProductionMetadata
     ? metadataInteger(session?.metadata?.production_cents)
     : 0;
-  const stripeSubtotalCents = nonNegativeInteger(session?.amount_subtotal);
-  const subtotalCents =
-    stripeSubtotalCents !== null &&
-    (productionCents ?? 0) <= stripeSubtotalCents
-      ? stripeSubtotalCents - (productionCents ?? 0)
+  const fulfillmentOptionId = optionId(session?.metadata?.fulfillment_option_id);
+  const stripeSubtotalCents = nonNegativeInteger(session.amount_subtotal);
+  const stripeShippingCents = nonNegativeInteger(session.total_details?.amount_shipping);
+  let shippingCents = stripeShippingCents;
+  let subtotalCents = stripeSubtotalCents !== null && productionCents !== null
+    ? nonNegativeInteger(stripeSubtotalCents - productionCents)
+    : null;
+
+  // Stripe includes an itemized Priority upgrade in its merchandise subtotal.
+  // The reservation stores the base and upgrade together as shipping.
+  if (fulfillmentOptionId === "priority-upgrade" || Object.hasOwn(session.metadata ?? {}, "shipping_upgrade_cents")) {
+    const validUpgrade = fulfillmentOptionId === "priority-upgrade" &&
+      fulfillmentMethod === "shipping" &&
+      session.metadata.shipping_upgrade_cents === String(STORE_PRIORITY_UPGRADE_CENTS);
+    subtotalCents = validUpgrade && subtotalCents !== null
+      ? nonNegativeInteger(subtotalCents - STORE_PRIORITY_UPGRADE_CENTS)
       : null;
+    shippingCents = validUpgrade && stripeShippingCents === STORE_STANDARD_SHIPPING_CENTS
+      ? stripeShippingCents + STORE_PRIORITY_UPGRADE_CENTS
+      : null;
+  }
   const createdMilliseconds = Number(event?.created) * 1000;
 
   return {
@@ -172,9 +192,7 @@ export function normalizeStripeCheckoutEvent(event) {
       ? metadataInteger(session?.metadata?.production_max_business_days)
       : 5,
     productionCents,
-    shippingCents: nonNegativeInteger(
-      session?.total_details?.amount_shipping
-    ),
+    shippingCents,
     taxCents: nonNegativeInteger(session?.total_details?.amount_tax),
     totalCents: nonNegativeInteger(session?.amount_total),
     amountRefundedCents: null,
@@ -182,9 +200,7 @@ export function normalizeStripeCheckoutEvent(event) {
     receiptNumber: null,
     paymentLivemode: Boolean(event?.livemode),
     fulfillmentMethod,
-    fulfillmentOptionId: optionId(
-      session?.metadata?.fulfillment_option_id
-    ),
+    fulfillmentOptionId,
     fulfillmentOptionName: text(
       session?.metadata?.fulfillment_option_name
     ),

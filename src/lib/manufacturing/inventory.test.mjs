@@ -98,7 +98,7 @@ async function fixture() {
   await db.exec(`create role anon;create role authenticated;create role service_role;
     create table store_orders(id uuid primary key,order_number text,payment_status text default 'pending',payment_livemode boolean default true,
       amount_refunded_cents integer default 0,dispute_status text,fulfillment_status text default 'unfulfilled',updated_at timestamptz default now());
-    create table store_order_items(order_id uuid references store_orders(id),product_id text,product_name text,quantity integer);
+    create table store_order_items(order_id uuid references store_orders(id),product_id text,product_name text,quantity integer,sku text);
     create table store_refunds(id uuid primary key default gen_random_uuid(),order_id uuid,status text);
     create table store_inventory(sku text primary key,on_hand_quantity integer,reserved_quantity integer);
     insert into store_inventory values('SP-PACK-REEF',10,0);
@@ -259,6 +259,25 @@ test("the service prepares stock-only orders and independent accessory builds wi
   } finally {
     await db.close();
   }
+});
+
+test("paid and promotional Reef pack lines share one finished-stock allocation and packing quantity", async () => {
+  const { db, rpc, stock } = await fixture();
+  try {
+    const id = randomUUID();
+    await rpc("adjust_stock", [randomUUID(), "reef-dive-pack", 9, "Opening shelf count"]);
+    await db.query("insert into store_orders(id,order_number) values($1,'ORDER-PROMO')", [id]);
+    await db.query(`insert into store_order_items(order_id,product_id,product_name,quantity,sku)
+      values($1,'reef-dive-pack','Reef Dive Pack',3,'SP-PACK-REEF'),
+            ($1,'reef-dive-pack','Reef Dive Pack (promo)',6,'SP-PACK-REEF')`, [id]);
+    await db.query("update store_orders set payment_status='paid' where id=$1", [id]);
+    await rpc("send_to_printers", [id]);
+    const job = await manufacturingService(serviceClient(db)).claim(randomUUID());
+    assert.equal(job.order_id, id);
+    assert.deepEqual(job.manifest.order.items, [{ productId: "reef-dive-pack", quantity: 9 }]);
+    assert.deepEqual(job.manifest.inventoryPlan, [{ productId: "reef-dive-pack", quantity: 9, fromStock: 9, toMake: 0 }]);
+    assert.equal((await stock()).reserved, 9);
+  } finally { await db.close(); }
 });
 
 test("database inventory: duplicate receipts, competing reservations, partial shortages, cancellation and test isolation", async () => {

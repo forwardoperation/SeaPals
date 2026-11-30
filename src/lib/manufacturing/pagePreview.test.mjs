@@ -106,6 +106,23 @@ test('preview reveals only assets needed by the selected saved side, including r
   assert.equal(JSON.stringify(saved), before, 'Reading a preview cannot mutate the immutable job');
 });
 
+test('saved booster preview uses the original draw and omits private images for finished holo pulls', () => {
+  const release = structuredClone(releases.v8);
+  const saved = createManufacturingManifest({ request: { orderId: 'pack-preview', orderNumber: 'PACK-PREVIEW', items: [{ productId: 'reef-dive-pack', quantity: 1 }] },
+    catalog, artworkRelease: release.releaseId, printTemplates: release.printTemplates, randomIndex: () => 0 });
+  const sheet = saved.sheets[0];
+  for (const id of sheet.fronts.assetIds) release.assets[id] = {
+    ...release.assets['sheet-coral-garden-1'], width: 750, height: 1050,
+  };
+  const front = buildPagePreview(saved, release, sheet.sheetId, 'fronts');
+  assert.deepEqual(front.layers.slice(1).map(layer => layer.assetId), sheet.fronts.assetIds);
+  const holo = sheet.slots.find(slot => slot.pullFinishedHolo);
+  assert.equal(front.holoMarkers[0].printingId, holo.printingId);
+  assert.ok(!front.requiredAssetIds.includes(holo.printingId));
+  const back = buildPagePreview(saved, release, sheet.sheetId, 'backs');
+  assert.deepEqual(back.requiredAssetIds, ['standard-back-sheet']);
+});
+
 test('first-stock-sheet preview shares the printer margin label without changing image layers', () => {
   const saved = manifest(), sheetId = saved.sheets[0].sheetId, before = JSON.stringify(saved);
   const { manifestHash, ...orderBody } = structuredClone(saved); orderBody.jobKind = 'order';

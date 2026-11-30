@@ -1,4 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { readQueuePage } from "./queue.mjs";
+import { normalizePrinterReport } from "./printerReports.mjs";
 import {
   createManufacturingManifest,
   preflightPrintAssets,
@@ -14,8 +16,10 @@ import {
   normalizedPageReprint,
 } from "./workflow.mjs";
 import { validateBoosterPool } from "./boosters.mjs";
-import { BOOSTER_PRODUCTS, fixedSheetAssets, fixedSheetLabel, FLYER_RECIPE_VERSION, FLYER_SOURCES, productPrintAssets } from "./recipes.mjs";
-import { isFlyerSheet, printSidesForSheet } from "./sheetKinds.mjs";
+import { PROMO_ARTWORK, PROMO_INSERT_VERSION, validPromoAsset } from "./promoArtwork.mjs";
+import { BOOSTER_PRODUCTS, fixedSheetLabel, FLYER_RECIPE_VERSION, FLYER_SOURCES, productPrintAssets } from "./recipes.mjs";
+import { hasProductPrintPages, savedProductRun, pageReprintBlockedReason } from "./reprintPages.mjs";
+export { pageReprintBlockedReason } from "./reprintPages.mjs";
 import { validFixedSheetPositions, validFixedSheetOutputPositions } from "./sourceGeometry.mjs";
 import {
   backgroundsForLayout,
@@ -33,6 +37,10 @@ export const PRIVATE_HEADERS = {
 export const uuid = (value) =>
   typeof value === "string" &&
   /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
+export function validatedStockItems(id, items) {
+  if (!uuid(id)) throw new Error("A stock build ID is required.");
+  return validateOrderRequest({ orderId: id, orderNumber: "STOCK", items }).items;
+}
 export function authenticated(request, env, role) {
   const expected =
     role === "agent" ? env.MANUFACTURING_AGENT_TOKEN : env.STORE_ADMIN_TOKEN;
@@ -78,31 +86,6 @@ export function normalizedEvent(input, role) {
     Object.assign(event, normalizedPageReprint(input));
   }
   return event;
-}
-
-const pageDeckNames = {
-  "coral-garden": "Coral Garden", "blue-water": "Drop Off", "conditions": "Conditions",
-  "darkness-shroud": "Darkness Shroud", "open-ocean-hunt": "Open Ocean",
-  "murky-water": "Murky Water", "stinging-fortress": "Stinging Fortress", "disruption": "Disruption",
-};
-function pageDisplayLabel(assetId, fallback) {
-  const match = /^sheet-(.+)-(\d+)$/.exec(assetId ?? "");
-  return match && pageDeckNames[match[1]] ? `${pageDeckNames[match[1]]} \u00b7 Page ${match[2]}` : `Page ${fallback}`;
-}
-
-export function pageReprintBlockedReason(row, manifest, now = Date.now()) {
-  if (!manifest || !row?.state) return "This job has not been prepared yet.";
-  if (!["stock", "order"].includes(row.job_kind ?? "order")) return "This job cannot be reprinted here.";
-  if (row.inventory_posted_at || Object.values(row.received_quantities ?? {}).some(q => Number(q) > 0)) return "This build has received stock. Adjust damaged stock and create a replacement build.";
-  if (row.state.hold) return "Release the job hold before reprinting pages.";
-  if (!row.print_requested_at) return "Send this job to printers before requesting reprints.";
-  if (Date.parse(row.leased_until ?? "") > now) return "Wait for the print helper to finish this job before reprinting pages.";
-  const statuses = Object.values(row.state.sheets ?? {}).flatMap(s => [s.fronts, s.backs]);
-  if (manifest.jobKind !== "stock") statuses.push(row.state.ticket?.ticket);
-  if (statuses.includes("submitting")) return "Review the interrupted print attempt before reprinting pages.";
-  if (statuses.includes("queued")) return "Finish or resolve the current print queue before reprinting selected pages.";
-  if (!["awaiting_operator", "complete"].includes(row.phase)) return "Finish or resolve this workshop job before reprinting selected pages.";
-  return "";
 }
 
 export function productionPhase(state, leaseActive = false) {
@@ -184,6 +167,11 @@ export function validateRelease(release) {
   )
     throw new Error("A versioned artwork release and catalog are required.");
   const boosterCatalog = releaseBoosterCatalog(release);
+  if ((release.promoInsertVersion !== undefined || release.assets?.[PROMO_ARTWORK.id]) &&
+      (!["reef-dive-promo-v1", "reef-dive-promo-v2", PROMO_INSERT_VERSION].includes(release.promoInsertVersion) ||
+       !validPromoAsset(release.assets?.[PROMO_ARTWORK.id]) ||
+       release.printTemplates?.fronts?.nodeId !== "4311:139557"))
+    throw new Error("The promo release requires the native promo artwork and the Epson front template.");
   if (release.flyerVersion !== undefined && release.flyerVersion !== FLYER_RECIPE_VERSION)
     throw new Error("Unsupported Starter Kit flyer recipe.");
   if (release.flyerVersion === FLYER_RECIPE_VERSION && FLYER_SOURCES.some(source => !release.assets?.[source.id]))
@@ -348,26 +336,14 @@ export function manufacturingService(db) {
       const art = r.release_id
         ? await release(r.release_id)
         : { releaseId: "stock-only", catalog: [], assets: {} };
+      const request = validateOrderRequest({
+        orderId: o.id, orderNumber: o.order_number,
+        items: o.store_order_items.map(item => ({ productId: item.product_id, quantity: item.quantity })),
+      });
       if (!r.manifest_text) {
-        requireOrderArtwork(
-          productionItemsForPlan(
-            o.store_order_items.map((i) => ({
-              productId: i.product_id,
-              quantity: i.quantity,
-            })),
-            r.inventory_plan,
-          ),
-          art,
-        );
+        requireOrderArtwork(productionItemsForPlan(request.items, r.inventory_plan), art);
         const manifest = createManufacturingManifest({
-          request: {
-            orderId: o.id,
-            orderNumber: o.order_number,
-            items: o.store_order_items.map((i) => ({
-              productId: i.product_id,
-              quantity: i.quantity,
-            })),
-          },
+          request,
           catalog: releaseBoosterCatalog(art),
           artworkRelease: art.releaseId,
           printTemplates: art.printTemplates,
@@ -383,17 +359,7 @@ export function manufacturingService(db) {
         });
       }
       const unpacked = unpack(r);
-      assertRequestMatchesManifest(
-        {
-          orderId: o.id,
-          orderNumber: o.order_number,
-          items: o.store_order_items.map((i) => ({
-            productId: i.product_id,
-            quantity: i.quantity,
-          })),
-        },
-        unpacked.manifest,
-      );
+      assertRequestMatchesManifest(request, unpacked.manifest);
       const check = preflightPrintAssets(unpacked.manifest, art);
       if (!check.ready)
         throw new Error(
@@ -429,7 +395,7 @@ export function manufacturingService(db) {
           Date.parse(r.leased_until ?? "") > Date.now())
         throw new Error("Wait for the print helper to finish this job before reprinting pages.");
       if (!replay && e.targets) {
-        const reason = pageReprintBlockedReason(r, manifest);
+        const reason = pageReprintBlockedReason(r, manifest, Date.now(), { jobSelection: e.productId === undefined });
         if (reason) throw new Error(reason);
       }
       if (!replay && r.inventory_posted_at && e.type === "reprint" && e.side !== "ticket")
@@ -564,15 +530,12 @@ export function manufacturingService(db) {
       }
     },
     async createStock(id, items) {
-      if (!uuid(id)) throw new Error("A stock build ID is required.");
-      const request = validateOrderRequest({
-        orderId: id,
-        orderNumber: "STOCK",
-        items,
-      });
       return unpack(
-        await rpc("create_stock_job", { p_id: id, p_items: request.items }),
+        await rpc("create_stock_job", { p_id: id, p_items: validatedStockItems(id, items) }),
       );
+    },
+    async createAndSendStock(id, items) {
+      return rpc("build_and_send_stock", { p_id: id, p_items: validatedStockItems(id, items) });
     },
     async adjustStock(id, productId, quantity, reason) {
       if (
@@ -592,6 +555,16 @@ export function manufacturingService(db) {
         p_reason: reason.trim(),
       });
     },
+    queuePage: (options) => readQueuePage(db, options),
+    async savePrinterStatus(printers) {
+      const report = normalizePrinterReport(printers);
+      await result(db.from("manufacturing_printer_status").upsert({ id: true, printers: report, observed_at: new Date().toISOString() }));
+      return { ok: true };
+    },
+    async printers() {
+      const snapshot = await result(db.from("manufacturing_printer_status").select("printers,observed_at").eq("id", true).maybeSingle());
+      return (snapshot?.printers ?? []).map(printer => ({ ...printer, observedAt: snapshot.observed_at }));
+    },
     async list() {
       return result(
         db
@@ -604,8 +577,8 @@ export function manufacturingService(db) {
       );
     },
     async productPages(productId) {
-      if (typeof productId !== "string" || fixedSheetAssets(productId).length < 2) {
-        const error = new Error("Choose a product with multiple print pages."); error.status = 400; throw error;
+      if (!hasProductPrintPages(productId)) {
+        const error = new Error("Choose a product with saved print pages."); error.status = 400; throw error;
       }
       // Bound the response and explain the window to the UI. Only prepared jobs
       // are useful; no release, manifest or booster contents are created here.
@@ -615,18 +588,8 @@ export function manufacturingService(db) {
       const jobs = [];
       for (const r of rows) {
         const manifest = verifyManifest(JSON.parse(r.manifest_text));
-        const pages = manifest.sheets.filter(sheet => sheet.productId === productId).map((sheet, index) => ({
-          sheetId: sheet.sheetId, label: pageDisplayLabel(sheet.fronts.assetId, index + 1),
-          ...(isFlyerSheet(sheet) ? { kind: "flyer" } : {}), sides: printSidesForSheet(sheet),
-          unit: sheet.unit ?? 1, frontsStatus: r.state?.sheets?.[sheet.sheetId]?.fronts ?? "unknown",
-          backsStatus: r.state?.sheets?.[sheet.sheetId]?.backs ?? "unknown",
-        }));
-        if (!pages.length) continue;
-        jobs.push({ orderId: r.order_id, displayNumber: r.display_number || manifest.order.orderNumber,
-          createdAt: r.created_at, phase: r.phase, revision: r.revision, releaseId: r.release_id,
-          manifestHash: manifest.manifestHash, printRequestedAt: r.print_requested_at, leasedUntil: r.leased_until,
-          hold: Boolean(r.state?.hold), received: Boolean(r.inventory_posted_at || Object.values(r.received_quantities ?? {}).some(q => Number(q) > 0)),
-          reprintBlockedReason: pageReprintBlockedReason(r, manifest), pages });
+        const job = savedProductRun(r, manifest, productId);
+        if (job) jobs.push(job);
       }
       return { productId, jobs, historyLimit: 100 };
     },

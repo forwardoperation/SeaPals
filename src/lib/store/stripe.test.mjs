@@ -263,23 +263,23 @@ test("checkout preserves quoted fixed shipping and each item's tax code", async 
         ).toISOString(),
       },
       quote: {
-        shippingCents: 500,
+        shippingCents: 1000,
         fulfillmentOption: {
           id: "standard",
           displayName: "Standard Shipping & Handling",
           fulfillmentMethod: "shipping",
           pickupLocation: null,
-          amountCents: 500,
+          amountCents: 1000,
           deliveryEstimateMinDays: null,
           deliveryEstimateMaxDays: null,
         },
         items: [
           {
-            productId: "card-binder",
-            sku: "SP-MERCH-CARD-BINDER",
+            productId: "backpack",
+            sku: "SP-MERCH-BACKPACK",
             category: "storage",
-            name: "SeaPals Card Binder",
-            checkoutDescription: "SeaPals card storage binder.",
+            name: "SeaRealm Backpack",
+            checkoutDescription: "SeaRealm backpack.",
             unitAmountCents: 2500,
             quantity: 1,
             taxCode: "txcd_99999999",
@@ -317,7 +317,7 @@ test("checkout preserves quoted fixed shipping and each item's tax code", async 
     assert.equal(form.get("payment_method_types[0]"), null);
     assert.equal(form.get("automatic_tax[enabled]"), "true");
     assert.equal(form.get("line_items[0][tax_rates][0]"), null);
-    assert.equal(form.get(`${prefix}[name]`), "SeaPals — SeaPals Card Binder");
+    assert.equal(form.get(`${prefix}[name]`), "SeaPals — SeaRealm Backpack");
     assert.equal(form.get(`${prefix}[tax_code]`), "txcd_99999999");
     assert.equal(form.get(`${prefix}[metadata][category]`), "storage");
     assert.equal(form.get("line_items[0][metadata][category]"), null);
@@ -334,7 +334,7 @@ test("checkout preserves quoted fixed shipping and each item's tax code", async 
     );
     assert.equal(
       form.get("shipping_options[0][shipping_rate_data][fixed_amount][amount]"),
-      "500"
+      "1000"
     );
     assert.equal(
       form.get("shipping_options[0][shipping_rate_data][tax_code]"),
@@ -462,7 +462,20 @@ test("checkout charges expedited production once and copies its signed snapshot"
   }
 });
 
-test("checkout sends an eight-item launch cart with Priority shipping", async () => {
+test("new Stripe sessions reject retired Priority rates and stale shipping amounts", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", () => assert.fail("Stale quotes must stop before payment."));
+  for (const [id, amountCents] of [["priority", 3500], ["priority-upgrade", 2000], ["standard", 2000]]) {
+    await assert.rejects(createStripeCheckoutSession({
+      order: { inventoryReservationExpiresAt: new Date(Date.now() + 3600000).toISOString() },
+      quote: { items: [], fulfillmentOption: { id, amountCents, fulfillmentMethod: "shipping" } },
+      configuration: { allowedCountries: ["US"], paymentMethodConfiguration: "pmc_test_synchronous" },
+      returnOrigin: "https://seapals.example",
+    }), { code: "invalid_shipping_option" });
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("checkout sends an eight-item cart with one $10 Standard shipping rate", async () => {
   const originalFetch = globalThis.fetch;
   const originalSecret = process.env.STRIPE_SECRET_KEY;
   let request = null;
@@ -500,15 +513,15 @@ test("checkout sends an eight-item launch cart with Priority shipping", async ()
         ).toISOString(),
       },
       quote: {
-        shippingCents: 1500,
+        shippingCents: 1000,
         fulfillmentOption: {
-          id: "priority",
-          displayName: "Priority Shipping & Handling",
+          id: "standard",
+          displayName: "Standard Shipping & Handling",
           fulfillmentMethod: "shipping",
           pickupLocation: null,
-          amountCents: 1500,
+          amountCents: 1000,
           deliveryEstimateMinDays: 2,
-          deliveryEstimateMaxDays: 3,
+          deliveryEstimateMaxDays: 7,
         },
         items,
       },
@@ -530,11 +543,12 @@ test("checkout sends an eight-item launch cart with Priority shipping", async ()
     assert.equal(form.get("line_items[8][quantity]"), null);
     assert.equal(
       form.get("shipping_options[0][shipping_rate_data][fixed_amount][amount]"),
-      "1500"
+      "1000"
     );
+    assert.equal([...form.keys()].some((key) => key.startsWith("shipping_options[1]")), false);
     assert.equal(
       form.get("shipping_options[0][shipping_rate_data][display_name]"),
-      "Priority Shipping & Handling"
+      "Standard Shipping & Handling"
     );
     assert.equal(
       form.get(
@@ -546,19 +560,19 @@ test("checkout sends an eight-item launch cart with Priority shipping", async ()
       form.get(
         "shipping_options[0][shipping_rate_data][delivery_estimate][maximum][value]"
       ),
-      "8"
+      "12"
     );
     assert.equal(
       form.get(
         "shipping_options[0][shipping_rate_data][metadata][fulfillment_option_id]"
       ),
-      "priority"
+      "standard"
     );
     assert.equal(
       form.get("shipping_address_collection[allowed_countries][0]"),
       "US"
     );
-    assert.equal(form.get("metadata[fulfillment_option_id]"), "priority");
+    assert.equal(form.get("metadata[fulfillment_option_id]"), "standard");
     assert.equal(
       form.get("shipping_options[0][shipping_rate_data][tax_code]"),
       null

@@ -22,6 +22,8 @@ const exactKeys = (value, keys) => plainObject(value) &&
 
 /** Validate the opt-in transport profile without reading files or touching a printer. */
 export function validatePrinterPlacement(config, job) {
+  if (job?.kind === "promo-insert" && (job.side !== "fronts" || config?.fronts?.pagePlacement?.mode !== MODE))
+    throw new Error("Promo inserts require the calibrated Epson die-cut front profile.");
   if (job?.kind === "flyer" && job.side !== "fronts")
     throw new Error("Flyers print only on the Epson front route.");
   const route = config?.[job?.side];
@@ -78,10 +80,7 @@ function verifyDevice(actual, expected) {
     throw new Error(`Epson printer capabilities changed (${mismatch}); review the driver-page placement profile before printing.`);
 }
 
-function verifySourcePage(document) {
-  if (document.getPageCount() !== 1)
-    throw new Error("Driver-page placement requires a single-page Letter PDF.");
-  const page = document.getPage(0);
+function verifySourcePage(page) {
   for (const box of [page.getMediaBox(), page.getCropBox()]) {
     if (Math.abs(box.x) > 0.001 || Math.abs(box.y) > 0.001 ||
         Math.abs(box.width - 612) > 0.001 || Math.abs(box.height - 792) > 0.001)
@@ -92,7 +91,6 @@ function verifySourcePage(document) {
   const userUnit = page.node.get(PDFName.of("UserUnit"));
   if (userUnit && (!(userUnit instanceof PDFNumber) || userUnit.asNumber() !== 1))
     throw new Error("Driver-page placement requires standard PDF point units.");
-  return page;
 }
 
 /**
@@ -128,7 +126,9 @@ export async function preparePrinterPdf(config, job, {
 
   const sourceBytes = await readFile(job.file);
   const source = await PDFDocument.load(sourceBytes, { updateMetadata: false });
-  verifySourcePage(source);
+  if (job.kind !== "promo-insert" && source.getPageCount() !== 1)
+    throw new Error("Driver-page placement requires a single-page Letter PDF.");
+  for (const page of source.getPages()) verifySourcePage(page);
   const sourceSha256 = sha256(sourceBytes);
   const device = placement.expectedDevice;
   const profile = {
@@ -167,17 +167,16 @@ export async function preparePrinterPdf(config, job, {
   output.setModificationDate(new Date(0));
   output.setProducer("Sea Realm printer placement");
   output.setCreator("Sea Realm manufacturing");
-  const [embedded] = await output.embedPdf(source, [0]);
-  const page = output.addPage([widthPoints, heightPoints]);
-  page.setCropBox(0, 0, widthPoints, heightPoints);
-  if (clipRectangle) page.pushOperators(pushGraphicsState(), rectangle(clipRectangle.x, clipRectangle.y, clipRectangle.width, clipRectangle.height), clip(), endPath());
-  page.drawPage(embedded, {
-    x: offsetXPoints,
-    y: offsetYPoints,
-    xScale: scale,
-    yScale: scale,
-  });
-  if (clipRectangle) page.pushOperators(popGraphicsState());
+  const embeddedPages = await output.embedPdf(source, source.getPageIndices());
+  for (const embedded of embeddedPages) {
+    const page = output.addPage([widthPoints, heightPoints]);
+    page.setCropBox(0, 0, widthPoints, heightPoints);
+    if (clipRectangle) page.pushOperators(pushGraphicsState(), rectangle(clipRectangle.x, clipRectangle.y, clipRectangle.width, clipRectangle.height), clip(), endPath());
+    page.drawPage(embedded, {
+      x: offsetXPoints, y: offsetYPoints, xScale: scale, yScale: scale,
+    });
+    if (clipRectangle) page.pushOperators(popGraphicsState());
+  }
   const outputBytes = Buffer.from(await output.save());
   const outputSha256 = sha256(outputBytes);
   const outputDirectory = path.join(path.dirname(job.file), "printer-ready");

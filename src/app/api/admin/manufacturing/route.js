@@ -7,7 +7,8 @@ import {
   pngDimensions,
   sha256,
 } from "@/lib/manufacturing/integration.mjs";
-import { service, json, body, bucket } from "@/lib/manufacturing/server";
+import { service, promoService, json, body, bucket } from "@/lib/manufacturing/server";
+import { parseQueueQuery } from "@/lib/manufacturing/queue.mjs";
 export const runtime = "nodejs";
 function auth(request) {
   return (
@@ -26,10 +27,18 @@ export async function GET(request) {
     if (id && !uuid(id)) return json({ error: "Invalid order ID." }, 400);
     if (!id) {
       const s = service();
-      const [orders, inventory] = await Promise.all([s.list(), s.inventory()]);
+      const station = params.has("queuePage");
+      const listing = station ? s.queuePage(parseQueueQuery(params)) : s.list().then(orders => ({ orders }));
+      const [queue, inventory, printers, alerts, promoAlertCount] = await Promise.all([
+        listing, s.inventory(),
+        station ? s.printers().catch(() => null) : null,
+        station ? s.rpc("print_alerts", {}).catch(() => null) : null,
+        station ? promoService().alertCount().catch(() => null) : null,
+      ]);
       return json({
-        orders,
+        ...queue,
         ...inventory,
+        ...(station ? { printers, alerts, promoAlertCount } : {}),
         enabled: process.env.MANUFACTURING_ENABLED === "true",
       });
     }
@@ -58,6 +67,8 @@ export async function POST(request) {
       return json(await s.receiveStock(payload.id, payload.orderId, payload.items, payload.qualityConfirmed));
     if (payload.action === "build_stock")
       return json(await s.createStock(payload.id, payload.items));
+    if (payload.action === "build_and_send_stock")
+      return json(await s.createAndSendStock(payload.id, payload.items));
     if (payload.action === "adjust_stock")
       return json(
         await s.adjustStock(

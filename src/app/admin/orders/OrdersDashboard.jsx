@@ -20,6 +20,8 @@ import {
   paQuarterPeriod,
   reconcilePaSalesTaxPeriod,
 } from "@/lib/store/paSalesTaxReturn.mjs";
+import { shippingChargeRows } from "@/lib/store/shippingChargeRows.mjs";
+import PromoPrintPanel from "./PromoPrintPanel";
 
 const TOKEN_STORAGE_KEY = "seapals-store-admin-token";
 
@@ -565,7 +567,11 @@ function Totals({ order }) {
   const rows = [
     ["Subtotal", order.subtotal_cents],
     [productionName(order), order.production_cents],
-    [isPickup(order) ? "Local pickup" : "Shipping & handling", order.shipping_cents],
+    ...shippingChargeRows(
+      order.fulfillment_option_id,
+      order.shipping_cents,
+      isPickup(order) ? "Local pickup" : "Shipping & handling"
+    ),
     ["Tax", order.tax_cents],
   ];
 
@@ -597,7 +603,7 @@ function Totals({ order }) {
   );
 }
 
-function OrderCard({ order, onSave, saving }) {
+function OrderCard({ order, adminToken, onSave, saving }) {
   const detailsId = useId();
   const [expanded, setExpanded] = useState(false);
   const [fulfillmentStatus, setFulfillmentStatus] = useState(
@@ -924,6 +930,9 @@ function OrderCard({ order, onSave, saving }) {
                   No line items were returned for this order.
                 </p>
               ) : null}
+              {isPaid(order) && order.store_order_items?.some((item) =>
+                item.product_id === "starter-kit" && item.unit_amount_cents > 0
+              ) && <PromoPrintPanel orderId={order.id} adminToken={adminToken} />}
             </section>
 
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-1">
@@ -954,6 +963,8 @@ function OrderCard({ order, onSave, saving }) {
                 <p className="mt-1 text-sm leading-6 text-slate-600">
                   {orderContainsStorePreorders(order) ? (
                     "Items in this order ship together when the pre-order is ready."
+                  ) : order.store_order_items?.some((item) => item.product_id === "card-binder") ? (
+                    <>5-week lead time after payment before shipping or pickup. Outsourced production; no expedited service.</>
                   ) : (
                     <>
                   {pickupOrder ? "Build and mark ready" : "Build and dispatch"}{" "}
@@ -2502,6 +2513,7 @@ export default function OrdersDashboard() {
               <OrderCard
                 key={order.id}
                 order={order}
+                adminToken={adminToken}
                 onSave={saveFulfillment}
                 saving={savingId === order.id}
               />

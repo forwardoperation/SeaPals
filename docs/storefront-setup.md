@@ -1,5 +1,32 @@
 # SeaPals storefront setup
 
+## SeaRealm Binder - owner-approved November 14, 2026
+
+The public catalog now includes **SeaRealm Binder** (`card-binder`,
+`SP-MERCH-CARD-BINDER`) at **$40 each**. Use the supplied whale-cover image.
+Binder-only orders have **$10 Standard shipping per order** or **free
+scheduled pickup in Elverson, PA**. The lead time is **five calendar weeks after
+payment**, followed by carrier transit for shipped orders. Binders use standard
+production and are ordered separately from cards and accessories because of
+their longer lead time.
+
+Production is outsourced with **no finite stock/ATP cap**. Do not seed a dummy
+inventory quantity for the binder. The existing eight-item per-checkout limit
+still applies; there is no overall limit across orders. The order ledger retains
+its existing payment, reservation, refund, and dispute lifecycle, while stock
+mutations exclude only the canonical binder SKU. Deadline reminders use payment
+date plus 35 calendar days (including weekend orders). The legacy
+`production_max_business_days` snapshot is 25; customer copy uses five weeks.
+
+Deployment: apply `supabase/store-binders.sql` to the existing store database
+before deploying the storefront. This focused migration retains holiday
+pre-order reminders and excludes outsourced binders from local printer jobs. No inventory seed is required. The Worker
+allowlist now includes `card-binder`, and `STRIPE_STORAGE_TAX_CODE` uses the same
+general physical-goods category as the existing merchandise. Verify the binder
+with the store tests and a browser check before publication. The historical
+launch records below describe the earlier twelve-product catalog.
+
+
 The storefront is prepared through the payment-account handoff and is safe by
 default. Visitors can browse the catalog, but no item can enter the cart and no
 payment can start until its product ID is explicitly allowlisted, the private
@@ -394,11 +421,24 @@ carrier service or guarantee delivery within one day. The $10 fee appears once
 per order regardless of its item count; do not fold it into a product price or
 create a rush SKU.
 
-Keep `STRIPE_ALLOW_PROMOTION_CODES=false`. The readiness checker fails closed
-if it is enabled because the private order ledger does not yet reconcile a
-`discount_cents` field against Stripe Checkout's
-`total_details.amount_discount`. Add and verify that reconciliation before
-offering any promotion code, or staff totals can disagree with Stripe.
+Keep `STRIPE_ALLOW_PROMOTION_CODES=false`. The readiness checker enforces
+this setting because the store ledger does not reconcile Stripe discounts.
+Customers enter printed Reef Dive Pack codes in the store cart. The store
+reserves the code and the bonus packs together, then sends a $0 product line
+to Stripe Checkout. A completed payment spends the code. A verified terminal
+unpaid checkout releases both the code and the packs.
+
+Apply `supabase/store-reef-promos.sql` after `supabase/store-preorders.sql`.
+Once the workshop migrations are installed, apply
+`supabase/store-reef-promo-prints.sql` to queue inserts on payment. Each
+purchased Starter Kit gets a sheet with six single-use codes. The 30-day
+redemption period starts when the order is marked Shipped
+or Ready for Pickup, or Picked Up if staff skip the readiness step. On a
+later order containing at least one Starter Kit, one code adds six free Reef
+Dive Packs. The limit is one code per order. Staff can also print a standalone
+sheet from **Admin → Manufacturing**. Those codes have the same checkout terms
+and their 30 days begin with successful print submission or staff confirmation. See the
+[workshop instructions](manufacturing-workflow.md) for Epson printing.
 
 Keep `STORE_SHOW_FUTURE_PRODUCTS=false` for the launch store. Run
 `npm.cmd run store:check:online` against the exact twelve-product production
@@ -406,57 +446,22 @@ allowlist. `npm.cmd run store:check:launch` verifies that exact allowlist and th
 owner-approved server-controlled prices: $50 for the Starter Kit, $25 per deck,
 $10 per set-specific Dive Pack, and $12 for the Accessories Kit.
 
-The owner-approved fulfillment choices, cart-composition rule, and conservative
-weight tiers are server-controlled:
+For an existing store database, apply `supabase/store-flat-shipping.sql` before
+deploying the flat-rate checkout. This lets the reservation function accept
+requests from both storefront versions during rollout.
 
-| Option | Dive Pack-only cart through 1 lb | Other cart through 1 lb | More than 1 lb through 8 lb | Checkout behavior |
-| --- | ---: | ---: | ---: | --- |
-| Standard Shipping & Handling | $5.00 | $10.00 | $20.00 | Collects a US delivery address; economy carrier service is estimated at 2–7 business days in transit after production |
-| Priority Shipping & Handling | $10.00 | $15.00 | $35.00 | Collects a US delivery address; USPS Priority Mail is estimated at 2–3 business days in transit after production |
-| Scheduled pickup — Elverson, PA | Free | Free | Free | No time is chosen at Checkout; after production, Sea Realm emails the customer to arrange a time and privately shares the address/instructions |
+Checkout charges **$10 once per mailed order** for Standard Shipping & Handling.
+The same charge applies to single items, mixed carts, Dive Packs and separate
+binder orders. Scheduled pickup in Elverson is free. The server defines these
+amounts in `src/data/store/shipping.js`. Keep `STORE_ALLOWED_COUNTRIES=US`
+for domestic delivery. Economy carrier transit is estimated at 2–7 business
+days after production.
 
-Configure the one- or two-pack exclusive tier with
-`STORE_DIVE_PACK_ONLY_STANDARD_SHIPPING_CENTS` and
-`STORE_DIVE_PACK_ONLY_PRIORITY_SHIPPING_CENTS`, the ordinary base tier with
-`STORE_STANDARD_SHIPPING_CENTS` and `STORE_PRIORITY_SHIPPING_CENTS`, and the
-higher tier with
-`STORE_LARGE_STANDARD_SHIPPING_CENTS` and
-`STORE_LARGE_PRIORITY_SHIPPING_CENTS`. `STORE_SHIPPING_CENTS` remains only as a
-legacy Standard base-rate fallback.
-
-Checkout uses the catalog's conservative `shippingWeightOunces`: 8 ounces for
-each deck or set-specific Dive Pack and 16 ounces for each Starter Kit or
-accessory SKU. It sums quantity times weight and also checks server-controlled
-product categories. A cart containing only one or two Dive Packs receives the
-exclusive $5/$10 tier through 16 ounces. Mixed carts receive the ordinary base
-tier through 16 ounces, and every cart above 16 ounces receives the higher tier.
-Checkout rejects orders above 8 items or 128 ounces. Never accept a
-client-supplied category or weight or use an unpackaged product weight for tier
-selection.
-
-The original shipping approval and Pirate Ship evidence were recorded on
-2026-08-15 for Elverson 19520 to Los Angeles 90001. The owner accepted the same
-conservative 8-ounce checkout input for each Dive Pack in the 2026-08-25 go-live
-directive. It is not a measured packed weight or dimensions record. The measured
-parcel table remains evidence for the listed deck, kit, and maximum cart samples
-and does not assert Dive Pack dimensions or a separate quote:
-
-| Confirmed ready-to-mail parcel | Weight and outside dimensions | Economy postage | Priority postage | Economy / Priority incl. $0.75 box |
-| --- | --- | ---: | ---: | --- |
-| One 60-card deck | 0.5 lb; 8 × 6 × 2 in | $6.23 | $13.48 | $6.98 / $14.23 |
-| One Starter Kit | 1 lb; 10 × 8 × 2 in | $8.76 | $13.48 | $9.51 / $14.23 |
-| Maximum 8-item cart | 8 lb; 20 × 14 × 6 in | $18.86 | $33.04 | $19.61 / $33.79 |
-
-The quoted postage excludes the $0.75 brown box shown in the final column.
-These are estimates rather than carrier guarantees. Automated tests cover the
-exclusive Dive Pack-only tier, mixed-cart fallback, 16-ounce boundary, and the
-8-item/128-ounce rejection. The owner approved the customer-facing Dive Pack
-discount on 2026-08-25 and accepts that actual postage and packaging can exceed
-the amount charged; production therefore
-uses `STORE_SHIPPING_RATES_CONFIRMED=true`. Re-run those tests and reconfirm the
-gate whenever weights, carton sizes, carrier services, or rates change. Keep
-`STORE_ALLOWED_COUNTRIES=US` for the initial launch unless
-international tax, customs, pricing, and delivery are ready.
+Checkout accepts up to eight items per order. The catalog retains conservative
+weights of 8 oz per deck or Dive Pack and 16 oz per Starter Kit or accessory
+SKU to enforce the 128-ounce limit on locally fulfilled parcels. At fulfillment,
+use the actual packed weight and dimensions for the carrier label. Historical
+rates and parcel quotes are in the [shipping approval record](store-launch-owner-input.md#historical-shipping-rates-and-parcel-quotes).
 
 Set `STORE_LOCAL_PICKUP_ENABLED=true` to publish the free option. Checkout does
 not collect a calendar slot or publish a street address. The purchase alert and
@@ -550,20 +555,19 @@ deliberate production-ledger test unit remains consumed unless restored through
 a documented, reviewed capacity adjustment.
 
 1. Run the SQL and add Stripe/Supabase test credentials.
-2. Allowlist only test-ready products and set realistic Standard and Priority
-   shipping amounts.
+2. Allowlist only test-ready products and confirm the $10 Standard rate.
 3. Run `npm.cmd run store:check`, `npm.cmd run store:check:launch`, and
    `npm.cmd run store:check:online`.
 4. Set `STORE_CHECKOUT_ENABLED=true` locally.
 5. Complete a successful Stripe test Checkout and verify the signed webhook
    creates a paid order in `/admin/orders`.
-6. Test Standard and expedited production with Standard, Priority, and free
-   Scheduled pickup. For pickup, verify the configured manual tax is exactly 6%,
+6. Test Standard and expedited production with $10 Standard shipping and free
+   scheduled pickup. For pickup, verify the configured manual tax is exactly 6%,
    no shipping address or appointment slot is requested, and the confirmation
    says the owner will email to arrange a time.
 7. Verify one paid event creates exactly one purchase alert at the configured
    merchant address. Confirm it lists every item and quantity, labels expedited
-   production separately from Priority shipping, includes the fulfillment
+   production separately from the shipping fee, includes the fulfillment
    details, and lets the owner reply to the customer. Replay the same webhook
    and verify the already-sent database row suppresses an immediate duplicate;
    simulate one delivery failure and verify the five-minute scheduled drainer
@@ -619,8 +623,8 @@ Stripe resend a receipt.
 For each newly paid order, the webhook also queues one private merchant alert
 and delivers it through Resend. The message includes customer contact details,
 all item names/SKUs/quantities, production speed and fee, shipping or pickup
-selection, tax, total, and the delivery address when applicable. Rush production
-and Priority carrier service are displayed as separate choices. A database
+selection, tax, total, and the delivery address when applicable. The alert lists
+the rush production fee separately from delivery charges. A database
 lease prevents concurrent claims, and the stable Resend key suppresses routine
 replays during Resend's documented 24-hour idempotency window. Delivery is
 intentionally at-least-once: if Resend accepts a message but its response and
@@ -751,14 +755,9 @@ copy with the store's private launch records.
   The three Dive Pack rows were verified at 10 on hand and 0 reserved on
   2026-08-25. Do not publish a Dive Pack card count, collation, or randomization
   method until separately approved.
-- Retain the 0.5-pound conservative checkout weight for each deck and the
-  owner-accepted 0.5-pound checkout input for each Dive Pack, the 1-pound
-  Starter Kit weight, and the 8-pound maximum order weight. The Dive Pack input
-  is not a measured packed weight or dimensions record;
-  keep the tested Dive Pack-only $5/$10 tier through 16 ounces, ordinary
-  $10/$15 tier through 16 ounces, $20/$35 large-parcel tier, and the
-  8-item/128-ounce rejection unchanged while
-  `STORE_SHIPPING_RATES_CONFIRMED=true`.
+- Verify that Standard shipping costs $10 once for each permitted mailed cart,
+  including a Starter Kit with two Dive Packs and a binder order. Check free
+  pickup and the 8-item and 128-ounce order limits.
 - Test the standard five-business-day and expedited one-business-day production
   paths, confirm the $10 fee is once per order, and verify the hard 10-order
   rush limit, Eastern due-date allocation, and terminal-unpaid slot release.

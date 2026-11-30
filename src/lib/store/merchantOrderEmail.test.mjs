@@ -107,6 +107,24 @@ test("merchant email lists every quantity, total, production choice, shipping de
   assert.match(email.html, /Alex &lt;script&gt;alert\(1\)&lt;\/script&gt;/);
 });
 
+test("new Priority emails show the base and upgrade in the totals", () => {
+  const email = buildMerchantPurchaseEmail(
+    paidOrder({
+      fulfillment_option_id: "priority-upgrade",
+      fulfillment_option_name: "USPS Priority",
+      shipping_cents: 2000,
+      tax_cents: 456,
+      total_cents: 8056,
+    }),
+    configuredEnvironment
+  );
+  assert.ok(email.text.includes("Standard shipping & handling: $10.00"));
+  assert.ok(email.text.includes("Priority shipping upgrade: $10.00"));
+  assert.ok(email.text.includes("Total paid: $80.56"));
+  assert.ok(email.html.includes("Priority shipping upgrade"));
+  assert.ok(!email.text.includes("Shipping & handling: $20.00"));
+});
+
 test("preorder purchase emails replace the regular five-day dispatch promise", () => {
   const email = buildMerchantPurchaseEmail(paidOrder({
     paid_at: "2026-10-16T12:00:00Z",

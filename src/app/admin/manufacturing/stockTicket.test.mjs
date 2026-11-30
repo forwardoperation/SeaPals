@@ -4,7 +4,7 @@ import { printStatuses, requiresWorkTicket } from "./printStatus.mjs";
 import { printFeedback } from "./printFeedback.mjs";
 import { reprintReadiness } from "./sheetRecovery.mjs";
 import { finalReceiptNeedsPrintReview } from "./receiving.mjs";
-import { previewFixture } from "../../../../scripts/manufacturing/preview.mjs";
+import { previewFixture, previewStockRequest } from "../../../../scripts/manufacturing/preview.mjs";
 
 const now = Date.parse("2026-10-31T17:00:00Z");
 const stock = (ticket = "not_required") => ({
@@ -98,4 +98,34 @@ test("preview simulates only stock card pages and preserves customer work ticket
   assert.equal(customer.state.ticket.ticket, "submitted");
   assert.equal(customer.state.events.filter((event) => event.side === "ticket").length, 2);
   assert.equal(printFeedback(customer, true, now).total, 1);
+});
+
+test("offline kiosk sends one simulated job across overlapping requests and rejects changed retries", async () => {
+  const jobs = new Map(), id = crypto.randomUUID();
+  const items = [{ productId: "reef-dive-pack", quantity: 1 }, { productId: "coral-garden", quantity: 1 }];
+  const request = { action: "build_and_send_stock", id, items };
+  const [first, second] = await Promise.all([
+    previewStockRequest(jobs, request), previewStockRequest(jobs, { ...request, items: [...items].reverse() }),
+  ]);
+  assert.deepEqual(second, first);
+  assert.equal(jobs.size, 1);
+  assert.equal(first.order_id, id);
+  assert.ok(first.print_requested_at && first.display_number);
+  const job = jobs.get(id);
+  assert.ok(job.manifest.sheets.length);
+  assert.equal(job.state.sheets[job.manifest.sheets[0].sheetId].fronts, "submitted");
+  job.phase = "complete";
+  assert.deepEqual(await previewStockRequest(jobs, request), first);
+  await assert.rejects(previewStockRequest(jobs, { ...request, items: [items[0]] }), /different contents/);
+  assert.equal(jobs.get(id).phase, "complete");
+});
+
+test("offline preparation failures leave a single approved job with its print alert", async () => {
+  const jobs = new Map(), id = crypto.randomUUID();
+  const request = { action: "build_and_send_stock", id, items: [{ productId: "starter-kit", quantity: 100 }] };
+  const sent = await previewStockRequest(jobs, request);
+  assert.ok(sent.print_requested_at);
+  assert.equal(jobs.get(id).phase, "blocked");
+  assert.match(jobs.get(id).issue, /500-sheet production limit/);
+  assert.deepEqual(await previewStockRequest(jobs, request), sent);
 });

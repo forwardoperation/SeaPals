@@ -6,13 +6,22 @@ import ProductDetails from "./ProductDetails";
 import StoreHero from "./StoreHero";
 import { getStoreProductPath } from "@/lib/store/productDetails.mjs";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { resolveStoreShippingRateTier } from "@/data/store/shipping.js";
+import {
+  STORE_STANDARD_SHIPPING_CENTS,
+  storeShippingOptionDefinitions,
+} from "@/data/store/shipping.js";
 import { getStorePreorderCampaign } from "@/data/store/preorders.js";
+import {
+  cartContainsStoreBinder,
+  STORE_BINDER_PRODUCT_ID,
+  storeBinderProductionOption,
+} from "@/data/store/binder.js";
 import {
   STORE_MAX_CART_QUANTITY,
   STORE_MAX_PER_PRODUCT_QUANTITY,
 } from "@/lib/store/cart.mjs";
 import { getOrCreateCheckoutRequest } from "@/lib/store/checkoutRequest.mjs";
+import { normalizeReefPromoCode, reefPromoPackCount } from "@/lib/store/reefPromo.mjs";
 import {
   parseCheckoutRequestStorage,
   serializeCheckoutRequestStorage,
@@ -76,7 +85,7 @@ const CATEGORY_META = {
       "Custom apparel is previewed here while size, color, design, and pricing choices are prepared.",
   },
   storage: {
-    label: "Binders & Backpacks",
+    label: "Card Storage",
     eyebrow: "Carry the reef",
     description:
       "SeaRealm storage gear for organizing cards and bringing a full play setup along.",
@@ -190,7 +199,6 @@ export default function Storefront({
   checkoutEnabled,
   paymentMode,
   currency,
-  shippingCents,
   shippingOptions,
   defaultShippingOptionId,
   productionOptions,
@@ -287,22 +295,10 @@ export default function Storefront({
         option.amountCents >= 0
     );
 
-    if (configuredOptions.length) return configuredOptions;
-
-    return [
-      {
-        id: "standard",
-        displayName: "Standard Shipping & Handling",
-        description: "Ships to your address.",
-        fulfillmentMethod: "shipping",
-        pickupLocation: null,
-        amountCents: Math.max(
-          0,
-          Number.isFinite(Number(shippingCents)) ? Number(shippingCents) : 0
-        ),
-      },
-    ];
-  }, [shippingCents, shippingOptions]);
+    return configuredOptions.length
+      ? configuredOptions
+      : storeShippingOptionDefinitions.filter((option) => option.fulfillmentMethod === "shipping");
+  }, [shippingOptions]);
 
   const productionChoices = useMemo(() => {
     const configuredOptions = (Array.isArray(productionOptions)
@@ -347,6 +343,7 @@ export default function Storefront({
   const [cartReady, setCartReady] = useState(false);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [checkoutError, setCheckoutError] = useState("");
+  const [promoCode, setPromoCode] = useState("");
   const [isCartSummaryAhead, setIsCartSummaryAhead] = useState(true);
   const cartSummaryRef = useRef(null);
   const checkoutRequestRef = useRef(null);
@@ -367,26 +364,6 @@ export default function Storefront({
         ? configuredDefaultProductionOptionId
         : productionChoices[0].id
   );
-
-  useEffect(() => {
-    if (
-      fulfillmentOptions.some(
-        (option) => option.id === selectedFulfillmentOptionId
-      )
-    ) {
-      return;
-    }
-
-    setSelectedFulfillmentOptionId(
-      fulfillmentOptions.find(
-        (option) => option.id === defaultShippingOptionId
-      )?.id ?? fulfillmentOptions[0].id
-    );
-  }, [
-    defaultShippingOptionId,
-    fulfillmentOptions,
-    selectedFulfillmentOptionId,
-  ]);
 
   useEffect(() => {
     if (
@@ -415,6 +392,17 @@ export default function Storefront({
         window.sessionStorage.getItem(CHECKOUT_REQUEST_STORAGE_KEY),
         Date.now()
       );
+      // A return from an open Stripe session should reuse its held code and
+      // idempotency key, including when payment is still pending.
+      if (checkoutRequestRef.current) {
+        const saved = JSON.parse(checkoutRequestRef.current.fingerprint);
+        const heldCode = normalizeReefPromoCode(saved?.promoCode);
+        if (heldCode) {
+          setPromoCode(heldCode.match(/.{4}/g).join("-"));
+          setSelectedFulfillmentOptionId(saved.fulfillmentOptionId);
+          setSelectedProductionOptionId(saved.productionOptionId);
+        }
+      }
     } catch {
       checkoutRequestRef.current = null;
     }
@@ -432,6 +420,20 @@ export default function Storefront({
     [cart, productById]
   );
   const cartHasPreorders = cartItems.some(({ product }) => product.preorder);
+  const promoPacks = reefPromoPackCount(cartItems.map(({ product }) => product.id));
+  const cartHasBinder = cartContainsStoreBinder(cartItems);
+  const selectedFulfillmentOption =
+    fulfillmentOptions.find((option) => option.id === selectedFulfillmentOptionId) ??
+    fulfillmentOptions.find((option) => option.id === defaultShippingOptionId) ??
+    fulfillmentOptions[0];
+  useEffect(() => {
+    if (selectedFulfillmentOptionId !== selectedFulfillmentOption.id) {
+      setSelectedFulfillmentOptionId(selectedFulfillmentOption.id);
+    }
+  }, [selectedFulfillmentOptionId, selectedFulfillmentOption.id]);
+  const cartProductionChoices = cartHasBinder
+    ? [storeBinderProductionOption]
+    : productionChoices;
 
   useEffect(() => {
     if (!cartReady) return;
@@ -480,46 +482,28 @@ export default function Storefront({
       total + Number(product.priceCents ?? 0) * quantity,
     0
   );
-  const cartShippingWeightOunces = cartItems.reduce(
-    (total, { product, quantity }) =>
-      total + Number(product.shippingWeightOunces ?? 0) * quantity,
-    0
-  );
-  const cartProductCategories = cartItems.map(({ product }) => product.category);
-  const selectedFulfillmentOption =
-    fulfillmentOptions.find(
-      (option) => option.id === selectedFulfillmentOptionId
-    ) ?? fulfillmentOptions[0];
-  const selectedShippingRateTier = resolveStoreShippingRateTier(
-    selectedFulfillmentOption,
-    Math.max(1, cartShippingWeightOunces),
-    { productCategories: cartProductCategories }
-  );
-  const normalizedShippingCents =
-    selectedFulfillmentOption.fulfillmentMethod === "pickup"
-      ? 0
-      : Math.max(
-          0,
-          Number(
-            selectedShippingRateTier?.amountCents ??
-              selectedFulfillmentOption.amountCents
-          )
-        );
+  const shippingCents = selectedFulfillmentOption.amountCents;
   const selectedProductionOption = cartHasPreorders
     ? productionChoices.find((option) => option.id === "standard-production") ??
       productionChoices.find((option) => !option.expedited) ?? productionChoices[0]
-    : productionChoices.find(
+    : cartProductionChoices.find(
         (option) => option.id === selectedProductionOptionId
-      ) ?? productionChoices[0];
+      ) ?? cartProductionChoices[0];
   const normalizedProductionCents = Math.max(
     0,
     Number(selectedProductionOption.amountCents)
   );
   const totalCents =
-    subtotalCents + normalizedProductionCents + normalizedShippingCents;
+    subtotalCents + normalizedProductionCents + shippingCents;
 
   function addToCart(product) {
     if (!checkoutEnabled || !product.available || isCheckingOut) return;
+
+    if (cartItems.length && cartHasBinder !== (product.id === STORE_BINDER_PRODUCT_ID)) {
+      setCheckoutError("Please order SeaRealm binders separately from cards and accessories. Binders have a 5-week lead time.");
+      cartSummaryRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
 
     const currentTotal = Object.values(cart).reduce(
       (total, quantity) => total + Number(quantity || 0),
@@ -603,10 +587,22 @@ export default function Storefront({
 
     if (!cartItems.length || isCheckingOut) return;
 
+    const normalizedPromoCode = normalizeReefPromoCode(promoCode);
+    if (normalizedPromoCode === null) {
+      setCheckoutError("Enter the 16-character code from your promo card.");
+      return;
+    }
+    if (normalizedPromoCode && !promoPacks) {
+      setCheckoutError("Add a Starter Kit or clear the promo code.");
+      return;
+    }
+
     setCheckoutError("");
     setIsCheckingOut(true);
     const checkoutInput = {
       fulfillmentOptionId: selectedFulfillmentOption.id,
+      displayedShippingCents: shippingCents,
+      promoCode: normalizedPromoCode || null,
       productionOptionId: selectedProductionOption.id,
       items: cartItems.map(({ product, quantity }) => ({
         productId: product.id,
@@ -755,7 +751,7 @@ export default function Storefront({
             </div>
             <p className="max-w-md text-sm leading-6 text-cyan-100">
               {checkoutEnabled
-                ? "Choose your products and add available items to your order. Prices and availability reflect the current catalog."
+                ? `Standard shipping is ${formatMoney(STORE_STANDARD_SHIPPING_CENTS, currency)} per order, regardless of how many items you add.`
                 : "Preview the Starter Kit, seven expansion decks, three Dive Packs, and Accessories Kit. Current prices are shown below. Ordering opens soon."}
             </p>
           </div>
@@ -879,6 +875,10 @@ export default function Storefront({
                                   {formatCatalogPrice(product.priceCents, currency)}
                                 </p>
                               </div>
+
+                              {product.fulfillmentNote ? (
+                                <p className="mt-3 text-sm leading-6 text-cyan-100">{product.fulfillmentNote}</p>
+                              ) : null}
 
                               {product.trialDecks?.length ? (
                                 <div className="mt-auto flex flex-wrap gap-2 pt-4" aria-label={`Preview ${product.name} decks in the simulator`}>
@@ -1021,6 +1021,11 @@ export default function Storefront({
                               {preorderCampaign.fulfillmentLabel}
                             </p>
                           ) : null}
+                          {product.leadTimeWeeks ? (
+                            <p className="mt-1 text-xs font-bold leading-5 text-amber-200">
+                              {product.leadTimeWeeks}-week lead time before shipping or pickup
+                            </p>
+                          ) : null}
                           <div className="mt-3 flex items-center justify-between gap-3">
                             <div
                               role="group"
@@ -1066,6 +1071,36 @@ export default function Storefront({
                   ))}
                 </ul>
 
+                {(promoPacks > 0 || promoCode) && (
+                  <div className="space-y-2 border-t border-white/20 pt-4">
+                    <label htmlFor="reef-promo-code" className="block text-sm font-black text-white">
+                      Reef Dive Pack promo code <span className="font-normal">(optional)</span>
+                    </label>
+                    <input
+                      id="reef-promo-code"
+                      type="text"
+                      autoComplete="off"
+                      spellCheck={false}
+                      autoCapitalize="characters"
+                      maxLength={64}
+                      placeholder="XXXX-XXXX-XXXX-XXXX"
+                      value={promoCode}
+                      disabled={isCheckingOut}
+                      aria-describedby="reef-promo-description"
+                      onChange={(event) => {
+                        setPromoCode(event.target.value);
+                        setCheckoutError("");
+                      }}
+                      className="w-full rounded-lg border border-white/25 bg-slate-950/50 px-3 py-2 font-mono text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-300"
+                    />
+                    <p id="reef-promo-description" className="text-xs leading-5 text-cyan-100/85">
+                      {promoPacks
+                        ? `A valid printed code adds ${promoPacks} free Reef Dive Packs to this order. One code per order.`
+                        : "Add a Starter Kit to redeem your code."}
+                    </p>
+                  </div>
+                )}
+
                 {cartHasPreorders ? (
                   <div className="rounded-xl border border-amber-200/40 bg-amber-950/45 px-4 py-3 text-sm leading-6 text-amber-100">
                     <p className="font-black">Your order includes a pre-order</p>
@@ -1081,7 +1116,7 @@ export default function Storefront({
                   <legend className="text-sm font-black text-white">
                     Production speed
                   </legend>
-                  {productionChoices.map((option) => {
+                  {cartProductionChoices.map((option) => {
                     const selected = option.id === selectedProductionOption.id;
                     return (
                       <label
@@ -1129,7 +1164,7 @@ export default function Storefront({
                     carrier or a pickup order is marked ready. It is not a
                     delivery estimate.
                   </p>
-                  {expeditedProductionOption ? (
+                  {expeditedProductionOption && !cartHasBinder ? (
                     <p className="rounded-lg border border-amber-200/40 bg-amber-950/45 px-3 py-2 text-xs font-semibold leading-5 text-amber-100">
                       Expedited production is limited to{" "}
                       {hasExpeditedDailyOrderLimit
@@ -1152,15 +1187,6 @@ export default function Storefront({
                   </legend>
                   {fulfillmentOptions.map((option) => {
                     const selected = option.id === selectedFulfillmentOption.id;
-                    const rateTier = resolveStoreShippingRateTier(
-                      option,
-                      Math.max(1, cartShippingWeightOunces),
-                      { productCategories: cartProductCategories }
-                    );
-                    const displayedAmountCents =
-                      option.fulfillmentMethod === "pickup"
-                        ? 0
-                        : (rateTier?.amountCents ?? option.amountCents);
                     return (
                       <label
                         key={option.id}
@@ -1188,8 +1214,8 @@ export default function Storefront({
                               {option.displayName}
                             </span>
                             <span className="shrink-0 text-sm font-black text-white">
-                              {displayedAmountCents
-                                ? formatMoney(displayedAmountCents, currency)
+                              {option.amountCents
+                                ? formatMoney(option.amountCents, currency)
                                 : "Free"}
                             </span>
                           </span>
@@ -1202,12 +1228,7 @@ export default function Storefront({
                             </span>
                           ) : option.description ? (
                             <span className="mt-1 block text-xs leading-5 text-cyan-100/85">
-                              {option.description}{" "}
-                              {rateTier?.id === "large"
-                                ? "Large-parcel rate applies above 1 lb through 8 lb."
-                                : rateTier?.id === "dive-pack-base"
-                                  ? "Dive Pack-only rate applies through 1 lb."
-                                  : "Base rate applies through 1 lb."}
+                              One flat rate for your whole order. {option.description}
                             </span>
                           ) : null}
                         </span>
@@ -1238,9 +1259,7 @@ export default function Storefront({
                         : "Shipping & handling"}
                     </dt>
                     <dd className="font-bold text-white">
-                      {normalizedShippingCents
-                        ? formatMoney(normalizedShippingCents, currency)
-                        : "Free"}
+                      {shippingCents ? formatMoney(shippingCents, currency) : "Free"}
                     </dd>
                   </div>
                   <div className="flex justify-between gap-4 border-t border-white/20 pt-3 text-base">
