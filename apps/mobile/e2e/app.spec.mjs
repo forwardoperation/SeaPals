@@ -59,7 +59,9 @@ test("the reef loop continues through the menus and stops when a custom match st
   const asset = `ocean-dive-floor${page.viewportSize().width <= 700 ? "-mobile" : ""}`;
   const origin = new URL(page.url()).origin;
   await expect(ocean).toHaveAttribute("aria-hidden", "true");
-  await expect.poll(() => image.evaluate((element) => element.currentSrc)).toBe(`${origin}/images/backgrounds/${asset}.webp`);
+  const poster = `${origin}/media/${asset}.webp`;
+  await expect.poll(() => image.evaluate((element) => element.currentSrc)).toBe(poster);
+  await expect(video).toHaveJSProperty("poster", poster);
   await expect.poll(() => video.evaluate((element) => element.currentSrc)).toBe(`${origin}/media/${asset}.mp4`);
   for (const property of ["loop", "muted", "playsInline"]) await expect(video).toHaveJSProperty(property, true);
 
@@ -112,7 +114,7 @@ test("the reef loop continues through the menus and stops when a custom match st
   await expect(gameMenu).toBeVisible();
 });
 
-test("reduced motion and unavailable footage keep the original reef still visible", async ({ page }) => {
+test("reduced motion and unavailable footage keep the recorded reef poster visible", async ({ page }) => {
   const requests = [];
   await page.route("**/media/ocean-dive-floor*.mp4", (route) => {
     requests.push(route.request().url());

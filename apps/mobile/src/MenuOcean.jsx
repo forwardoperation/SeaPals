@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { observeOceanFootage } from "@/components/layout/oceanVideoPlayback.mjs";
 
 const PHONE_QUERY = "(max-width: 700px)";
-const FLOOR = "/images/backgrounds/ocean-dive-floor.webp";
-const PHONE_FLOOR = "/images/backgrounds/ocean-dive-floor-mobile.webp";
+const FLOOR = "/media/ocean-dive-floor.webp";
+const PHONE_FLOOR = "/media/ocean-dive-floor-mobile.webp";
 
 function useMediaMatch(query) {
   const [matches, setMatches] = useState(() => window.matchMedia(query).matches);

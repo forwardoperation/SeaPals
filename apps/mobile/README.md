@@ -27,7 +27,7 @@ The Play tab opens on **Choose Your Deck**. Swipe the box or use the arrows to b
 
 The lobby uses SeaRealm’s physical deck boxes. The Open Ocean simulator deck uses the box labeled Pelagic Zone. Phone portrait places the deck above the match controls. Tablet landscape puts the deck and controls side by side.
 
-The menus and Custom Match share a silent, looping reef background. The light moves across the original deck-picker scene. Both video sizes are bundled for offline play. Reduce Motion and devices without video playback show the original still artwork.
+The deck picker, Settings and Custom Match share one silent loop of filmed sunlight moving across a coral reef. The app bundles a stabilized landscape edit and a portrait crop for offline play. Reduce Motion and playback fallback use the opening frame of each edit. Footage by JUN HO LEE. [Original reef footage](https://www.pexels.com/video/tranquil-underwater-coral-reef-scene-34007906/) · [Pexels license](https://www.pexels.com/license/)
 
 ## Development
 
