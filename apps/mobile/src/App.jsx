@@ -190,7 +190,7 @@ export default function App({ storage }) {
       </header>
       <main className="app-content">
         {inLobby && <PlayLobby deck={activeDeck} opponentDeck={opponentDeck} choosingOpponent={choosingOpponent}
-          checkpoint={checkpoint} onBrowse={choosingOpponent ? selectOpponent : selectDeck}
+          checkpoint={checkpoint} reducedMotion={settings.reducedMotion} onBrowse={choosingOpponent ? selectOpponent : selectDeck}
           onNext={() => navigate("opponent")} onBack={() => navigate("home")}
           onPlay={() => checkpoint ? setShowReplaceMatch(true) : startMatch()} navigate={navigate} />}
         {route === "decks" && <DeckPicker activeDeck={activeDeck} onSelect={(deck) => { selectDeck(deck); navigate("home"); }} />}

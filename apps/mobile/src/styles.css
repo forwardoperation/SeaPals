@@ -146,7 +146,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .deck-profile dt { color: #c3dce8; font-weight: 550; }
 .deck-profile dd { display: flex; align-items: center; gap: 10px; margin: 0; }
 .profile-track { flex: 1; height: 5px; overflow: hidden; border-radius: 4px; background: #63829a52; }
-.profile-track i { display: block; height: 100%; background: #79d8e3; border-radius: inherit; }
+.profile-track i { display: block; height: 100%; background: #79d8e3; border-radius: inherit; transition-property: none; }
 .profile-score { min-width: 4ch; text-align: right; font-weight: 700; color: #eef9fb; font-variant-numeric: tabular-nums; }
 .match-setup, .match-back { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 8px; min-height: 44px; border: 0; background: none; color: #c9dce6; font-size: 14px; font-weight: 650; }
 .match-setup svg, .match-back svg { width: 17px; height: 17px; }

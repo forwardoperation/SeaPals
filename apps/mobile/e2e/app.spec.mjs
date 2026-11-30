@@ -180,7 +180,7 @@ test("swiping shows the website's performance profile for both players and prese
   const stage = page.locator(".deck-stage");
   const title = page.getByRole("heading", { level: 1 });
   const profile = page.locator('dl[aria-label="Performance profile"]');
-  const scores = profile.locator("dd");
+  const scores = profile.locator(".profile-score");
   const coralGardenScores = ["18%", "36%", "41%", "39%", "35%"];
   const dropOffScores = ["33%", "40%", "35%", "35%", "36%"];
   const darknessShroudScores = ["31%", "29%", "21%", "34%", "33%"];
@@ -234,6 +234,64 @@ test("swiping shows the website's performance profile for both players and prese
     return action.y + action.height <= dock.y;
   }).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test("rating bars persist and reverse direction from their displayed values", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
+  await page.goto("/");
+  const profile = page.locator(".deck-profile");
+  const score = profile.locator(".profile-score").first();
+  const readOffense = () => profile.locator("dd").first().evaluate((row) => {
+    const track = row.querySelector(".profile-track");
+    return {
+      score: parseInt(row.querySelector(".profile-score").textContent, 10),
+      fill: 100 * track.firstElementChild.getBoundingClientRect().width / track.getBoundingClientRect().width,
+    };
+  });
+  await expect(score).toHaveText("18%");
+  const original = await profile.evaluateHandle((list) => [
+    list, ...list.querySelectorAll("dt, dd, .profile-track, .profile-track > *, .profile-score"),
+  ]);
+
+  await page.getByRole("button", { name: "Previous deck" }).dispatchEvent("click");
+  await expect(page.getByRole("heading", { name: "Disruption", exact: true })).toBeVisible();
+  await page.clock.runFor(96);
+  const rising = await readOffense();
+  expect(rising.score).toBeGreaterThan(18);
+  expect(rising.score).toBeLessThan(48);
+  expect(Math.abs(rising.fill - rising.score)).toBeLessThan(1);
+  await expect(score).toHaveAttribute("aria-hidden", "true");
+  await expect(profile.locator("dd").first()).toMatchAriaSnapshot(`
+    - definition: 48%
+  `);
+
+  await page.getByRole("button", { name: "Next deck" }).dispatchEvent("click");
+  await expect(page.getByRole("heading", { name: "Coral Garden", exact: true })).toBeVisible();
+  expect(await readOffense()).toEqual(rising);
+  await page.clock.runFor(96);
+  const falling = await readOffense();
+  expect(falling.score).toBeLessThan(rising.score);
+  expect(falling.score).toBeGreaterThan(18);
+  expect(Math.abs(falling.fill - falling.score)).toBeLessThan(1);
+  await page.clock.runFor(600);
+  await expect(score).toHaveText("18%");
+
+  await page.getByRole("button", { name: "Choose opponent", exact: true }).dispatchEvent("click");
+  await expect(page.getByText("Choose opponent’s deck", { exact: true })).toBeVisible();
+  await page.clock.runFor(600);
+  await expect(score).toHaveText("33%");
+  expect(await profile.evaluate((list, nodes) => nodes.every((node) => list.contains(node)), original)).toBe(true);
+  await original.dispose();
+
+  // With the clock still paused, a reduced-motion deck change must settle before the next frame.
+  await page.getByRole("button", { name: "Settings", exact: true }).dispatchEvent("click");
+  await page.getByRole("checkbox", { name: "Reduce motion" }).dispatchEvent("click");
+  await page.getByRole("button", { name: "SeaRealm home" }).dispatchEvent("click");
+  await expect(score).toHaveText("18%");
+  await page.getByRole("button", { name: "Previous deck" }).dispatchEvent("click");
+  await expect(score).toHaveText("48%");
+  expect((await readOffense()).fill).toBeCloseTo(48, 1);
 });
 
 test("Play match uses both chosen decks and protects a saved match until replacement", async ({ page }) => {

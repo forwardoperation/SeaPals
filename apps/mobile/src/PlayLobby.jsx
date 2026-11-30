@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { prebuiltDecks, getPlayableDeckById } from "@/data/decks/prebuiltDecks";
 import { getDeckAnalytics } from "@/lib/decks/deckAnalytics";
 import { SIMULATOR_V2_LESSONS } from "@/app/simulator/simulatorV2Lessons.mjs";
@@ -6,15 +6,59 @@ import { Icon } from "./Icon.jsx";
 
 const deckBox = (deck) => `/deck-boxes/${deck.id}.webp`;
 const deckSize = (deck) => deck.cards.reduce((total, card) => total + card.quantity, 0);
+const PROFILE_DURATION_MS = 360;
 
-export function PlayLobby({ deck, opponentDeck, choosingOpponent, checkpoint, onBrowse, onNext, onBack, onPlay, navigate }) {
+function DeckProfile({ cards, reducedMotion }) {
+  const traits = useMemo(() => getDeckAnalytics(cards).traitBars, [cards]);
+  const [scores, setScores] = useState(() => traits.map(({ value }) => value));
+  const currentScores = useRef(scores);
+
+  useLayoutEffect(() => {
+    const from = currentScores.current;
+    const to = traits.map(({ value }) => value);
+    if (to.every((value, index) => value === from[index])) return;
+
+    const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const started = performance.now();
+    let frame;
+
+    function advance(now) {
+      const elapsed = Math.max(0, now - started);
+      const progress = reducedMotion || motionPreference.matches ? 1 : Math.min(1, elapsed / PROFILE_DURATION_MS);
+      const eased = 1 - (1 - progress) ** 3;
+      if (progress > 0) {
+        const next = progress === 1 ? to : from.map((value, index) => value + (to[index] - value) * eased);
+        currentScores.current = next;
+        setScores(next);
+      }
+      if (progress < 1) frame = requestAnimationFrame(advance);
+    }
+
+    advance(started);
+    return () => cancelAnimationFrame(frame);
+  }, [traits, reducedMotion]);
+
+  return <dl className="deck-profile" aria-label="Performance profile">
+    {traits.map(({ label, value }, index) => (
+      <div key={label}>
+        <dt>{label}</dt>
+        <dd>
+          <span className="profile-track" aria-hidden="true"><i style={{ width: `${scores[index]}%` }} /></span>
+          <span className="profile-score" aria-hidden="true">{Math.round(scores[index])}%</span>
+          <span className="sr-only">{value}%</span>
+        </dd>
+      </div>
+    ))}
+  </dl>;
+}
+
+export function PlayLobby({ deck, opponentDeck, choosingOpponent, checkpoint, reducedMotion, onBrowse, onNext, onBack, onPlay, navigate }) {
   const active = choosingOpponent ? opponentDeck : deck;
   const index = prebuiltDecks.findIndex((entry) => entry.id === active.id);
   const adjacent = (offset) => prebuiltDecks[(index + offset + prebuiltDecks.length) % prebuiltDecks.length];
   const previous = adjacent(-1);
   const next = adjacent(1);
   const step = choosingOpponent ? "Choose opponent’s deck" : "Choose your deck";
-  const traits = useMemo(() => getDeckAnalytics(active.cards).traitBars, [active.cards]);
   const saved = checkpoint?.state;
   const savedDeck = saved && getPlayableDeckById(saved.selectedDeckId);
   const stage = useRef(null);
@@ -87,19 +131,9 @@ export function PlayLobby({ deck, opponentDeck, choosingOpponent, checkpoint, on
         <div key={`${step}-${active.id}`} className={motion ? "deck-details-entering" : undefined}>
           <h1 id="lobby-deck">{active.name}</h1>
           <span className="sr-only">Deck {index + 1} of {prebuiltDecks.length}</span>
-          <dl className="deck-profile" aria-label="Performance profile">
-            {traits.map(({ label, value }) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>
-                  <span className="profile-track" aria-hidden="true"><i style={{ width: `${value}%` }} /></span>
-                  <span className="profile-score">{value}%</span>
-                </dd>
-              </div>
-            ))}
-          </dl>
         </div>
       </div>
+      <DeckProfile cards={active.cards} reducedMotion={reducedMotion} />
       <div className="match-controls">
         <div className="opponent-row">
           <Icon name={choosingOpponent ? "decks" : "computer"} />
