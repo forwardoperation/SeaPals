@@ -15,7 +15,7 @@ const {
 } = lessonCurriculum;
 const SIMULATOR_V2_LESSON_MODULES = lessonCurriculum.SIMULATOR_V2_LESSON_MODULES ?? [];
 
-export default function SimulatorV2Experience({ initialDeckId, directMatch = false, initialTutorial = false, initialLessonId = null, onExitTutorial = null, appRuntime = null }) {
+export default function SimulatorV2Experience({ initialDeckId, initialOpponentDeckId, directMatch = false, initialTutorial = false, initialLessonId = null, onExitTutorial = null, appRuntime = null }) {
   const entryLesson = getSimulatorV2Lesson(initialLessonId);
   const [lessonId, setLessonId] = useState(entryLesson?.id ?? null);
   const [attempt, setAttempt] = useState(0);
@@ -80,6 +80,7 @@ export default function SimulatorV2Experience({ initialDeckId, directMatch = fal
         <Simulator
           key={lesson ? `${lesson.id}:${attempt}` : `match:${returnDeckId ?? "default"}`}
           initialDeckId={returnDeckId}
+          initialOpponentDeckId={initialOpponentDeckId}
           directMatch={directMatch && !initialTutorial && !lesson}
           appRuntime={appRuntime}
           accessibilitySettings={appRuntime?.accessibilitySettings ?? null}

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { allCards, cardsById, getCardImage } from "@/data/cards";
-import { getPrebuiltDeckById, prebuiltDecks } from "@/data/decks/prebuiltDecks";
+import { DEFAULT_PREBUILT_DECK_ID, getPlayableDeckById, getPrebuiltDeckById, prebuiltDecks } from "@/data/decks/prebuiltDecks";
 import { getPlayableSimulatorCheckpoint } from "@/app/simulator/playableSimulatorCheckpoint.js";
 import { Icon } from "./Icon.jsx";
 import { PlayLobby, DeckPicker, LessonLibrary } from "./PlayLobby.jsx";
@@ -14,13 +14,14 @@ const PACK_POOL = [...new Set(prebuiltDecks.flatMap((deck) => deck.cards.map(({ 
 const LESSONS = new Map(SIMULATOR_V2_LESSONS.map((lesson) => [lesson.id, lesson]));
 const SETTINGS_KEY = "searealm.settings.v1";
 const ACTIVE_DECK_KEY = "searealm.active-deck.v1";
+const OPPONENT_DECK_KEY = "searealm.opponent-deck.v1";
 const TABS = [
   { route: "home", label: "Play", icon: "play" },
   { route: "decks", label: "Decks", icon: "decks" },
   { route: "learn", label: "Learn", icon: "learn" },
   { route: "collection", label: "Collection", icon: "collection" },
 ];
-const ROUTES = new Set([...TABS.map((tab) => tab.route), "settings", "rules", "play", "setup"]);
+const ROUTES = new Set([...TABS.map((tab) => tab.route), "opponent", "settings", "rules", "play", "setup"]);
 function currentRoute() {
   const route = window.location.hash.slice(1);
   if (route.startsWith("lesson/")) return LESSONS.has(route.slice(7)) ? route : "learn";
@@ -51,10 +52,21 @@ function Modal({ title, onClose, children, className = "" }) {
 export default function App({ storage }) {
   const [route, setRoute] = useState(currentRoute);
   const [activeDeck, setActiveDeck] = useState(() => getPrebuiltDeckById(storage.getItem(ACTIVE_DECK_KEY)) ?? STARTER);
+  const [opponentDeck, setOpponentDeck] = useState(() => getPrebuiltDeckById(storage.getItem(OPPONENT_DECK_KEY)) ?? getPrebuiltDeckById(DEFAULT_PREBUILT_DECK_ID));
+  const [showReplaceMatch, setShowReplaceMatch] = useState(false);
+  const newMatchRequest = useRef(false);
   function selectDeck(deck) {
     storage.setItem(ACTIVE_DECK_KEY, deck.id);
     setActiveDeck(deck);
-    navigate("home");
+  }
+  function selectOpponent(deck) {
+    storage.setItem(OPPONENT_DECK_KEY, deck.id);
+    setOpponentDeck(deck);
+  }
+  function startMatch() {
+    setShowReplaceMatch(false);
+    newMatchRequest.current = true;
+    navigate("play");
   }
   const [collection, setCollection] = useState(() => {
     let value = grantPack(readCollection(storage.getItem(COLLECTION_KEY), STARTER.cards), "welcome", "Welcome to SeaRealm");
@@ -78,7 +90,13 @@ export default function App({ storage }) {
   const [pendingPackId, setPendingPackId] = useState(null);
 
   useEffect(() => {
-    const update = () => { setRoute(currentRoute()); window.scrollTo(0, 0); };
+    const update = () => {
+      const nextRoute = currentRoute();
+      if (nextRoute !== "play") newMatchRequest.current = false;
+      setShowReplaceMatch(false);
+      setRoute(nextRoute);
+      window.scrollTo(0, 0);
+    };
     window.addEventListener("hashchange", update);
     return () => window.removeEventListener("hashchange", update);
   }, []);
@@ -117,6 +135,11 @@ export default function App({ storage }) {
   }, [storage]);
   const runtime = useMemo(() => ({
     storage,
+    consumeNewMatchRequest: () => {
+      const requested = newMatchRequest.current;
+      newMatchRequest.current = false;
+      return requested;
+    },
     onHome: () => navigate("home"),
     onLessonComplete,
     onSelectLesson: (id) => navigate(`lesson/${id}`),
@@ -144,7 +167,9 @@ export default function App({ storage }) {
   const owned = allCards.filter((card) => collection.cards[card.id] > 0);
   const shown = owned.filter((card) => card.name.toLowerCase().includes(search.toLowerCase()));
   const progress = parseSimulatorV2LessonProgress(storage.getItem(SIMULATOR_V2_LESSON_PROGRESS_KEY));
-  const checkpoint = useMemo(() => route === "home" ? getPlayableSimulatorCheckpoint(storage) : null, [route, storage]);
+  const choosingOpponent = route === "opponent";
+  const inLobby = route === "home" || choosingOpponent;
+  const checkpoint = useMemo(() => inLobby ? getPlayableSimulatorCheckpoint(storage) : null, [inLobby, storage]);
   const lessonId = route.startsWith("lesson/") ? route.slice(7) : null;
   const playing = route === "play" || route === "setup" || Boolean(lessonId);
 
@@ -152,10 +177,10 @@ export default function App({ storage }) {
     {saveError ? <div className="save-alert" role="alert">{pendingPackId ? "Your pack hasn’t saved yet. Keep the app open and retry to see your cards." : "Your latest progress hasn’t saved yet. Keep the app open."} <button onClick={() => { void storage.flush().catch(() => {}); }}>Retry saving</button></div> : null}
     {message ? <div className="app-toast" role="status">{message}</div> : null}
     {playing ? <Suspense fallback={<div className="boot-message" role="status">Loading game…</div>}>
-      <Simulator key={route} initialDeckId={activeDeck.id} directMatch={route === "play"}
+      <Simulator key={route} initialDeckId={activeDeck.id} initialOpponentDeckId={opponentDeck.id} directMatch={route === "play"}
         initialLessonId={lessonId} onExitTutorial={openLearn} appRuntime={runtime} />
-    </Suspense> : <div className={`mobile-app ${route === "home" ? "lobby-screen" : "library-screen"}`}>
-      {route === "home" && <picture className="lobby-water" aria-hidden="true">
+    </Suspense> : <div className={`mobile-app ${inLobby ? "lobby-screen" : "library-screen"}`}>
+      {inLobby && <picture className="lobby-water" aria-hidden="true">
         <source media="(max-width: 700px)" srcSet="/images/backgrounds/ocean-dive-floor-mobile.webp" />
         <img src="/images/backgrounds/ocean-dive-floor.webp" alt="" />
       </picture>}
@@ -164,8 +189,11 @@ export default function App({ storage }) {
         <button className="icon-button" onClick={() => navigate("settings")} aria-label="Settings"><Icon name="settings" /></button>
       </header>
       <main className="app-content">
-        {route === "home" && <PlayLobby deck={activeDeck} checkpoint={checkpoint} navigate={navigate} />}
-        {route === "decks" && <DeckPicker activeDeck={activeDeck} onSelect={selectDeck} />}
+        {inLobby && <PlayLobby deck={activeDeck} opponentDeck={opponentDeck} choosingOpponent={choosingOpponent}
+          checkpoint={checkpoint} onBrowse={choosingOpponent ? selectOpponent : selectDeck}
+          onNext={() => navigate("opponent")} onBack={() => navigate("home")}
+          onPlay={() => checkpoint ? setShowReplaceMatch(true) : startMatch()} navigate={navigate} />}
+        {route === "decks" && <DeckPicker activeDeck={activeDeck} onSelect={(deck) => { selectDeck(deck); navigate("home"); }} />}
         {route === "learn" && <LessonLibrary progress={progress} navigate={navigate} />}
         {route === "collection" ? <>
           <div className="library-heading"><h1>Collection</h1><span>{owned.length} unique cards</span></div>
@@ -190,12 +218,20 @@ export default function App({ storage }) {
         </> : null}
       </main>
       <nav className="app-tabs" aria-label="Main navigation">{TABS.map((tab) =>
-        <button key={tab.route} aria-current={route === tab.route ? "page" : undefined} onClick={() => navigate(tab.route)}>
+        <button key={tab.route} aria-current={route === tab.route || (choosingOpponent && tab.route === "home") ? "page" : undefined} onClick={() => navigate(tab.route)}>
           <span className="tab-symbol"><Icon name={tab.icon} />{tab.route === "collection" && unopened.length > 0 && <b aria-label={`${unopened.length} unopened ${unopened.length === 1 ? "pack" : "packs"}`}>{unopened.length}</b>}</span>
           <span>{tab.label}</span>
         </button>
       )}</nav>
     </div>}
+    {choosingOpponent && showReplaceMatch && checkpoint && <Modal title="Replace saved match?" className="replace-match-modal" onClose={() => setShowReplaceMatch(false)}>
+      <h2>Replace saved match?</h2>
+      <p>Starting this match will replace your saved game between {getPlayableDeckById(checkpoint.state.selectedDeckId).name} and {getPlayableDeckById(checkpoint.state.selectedOpponentDeckId).name}.</p>
+      <div className="replace-match-actions">
+        <button className="secondary-button" onClick={() => setShowReplaceMatch(false)}>Cancel</button>
+        <button className="primary-button" onClick={startMatch}>Replace and play</button>
+      </div>
+    </Modal>}
     {revealed ? <Modal title="Your discovery pack" className="pack-modal" onClose={() => setRevealed(null)}><h2>{revealed.label}</h2><p>Added to your collection</p><div className="pack-reveal-cards">{revealed.cardIds.map((id) => <div key={id}><CardArt id={id} /><strong>{cardsById[id]?.name}</strong></div>)}</div><button className="primary-button" onClick={() => setRevealed(null)}>Keep exploring<Icon name="arrow" /></button></Modal> : null}
     {inspected ? <Modal title={cardsById[inspected]?.name ?? "Card details"} className="card-modal" onClose={() => setInspected(null)}><CardArt id={inspected} /><h2>{cardsById[inspected]?.name}</h2><p>{cardsById[inspected]?.flavorText}</p><p>{collection.cards[inspected]} in your collection</p></Modal> : null}
   </>;

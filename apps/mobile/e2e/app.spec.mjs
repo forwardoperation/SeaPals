@@ -1,5 +1,36 @@
 import { test, expect } from "@playwright/test";
 
+async function readCheckpoint(page) {
+  return page.evaluate(() => {
+    const device = JSON.parse(localStorage.getItem("searealm.mobile.v1"));
+    return JSON.parse(device?.values?.["seapals.simulator-v2.resume.v1"] ?? "null");
+  });
+}
+
+async function swipeDeck(page, browserName, stage, direction) {
+  await stage.scrollIntoViewIfNeeded();
+  const bounds = await stage.boundingBox();
+  const y = Math.round(bounds.y + bounds.height / 2);
+  const left = Math.round(bounds.x + bounds.width * 0.3);
+  const right = Math.round(bounds.x + bounds.width * 0.7);
+  const [fromX, toX] = direction === "left" ? [right, left] : [left, right];
+  if (browserName === "chromium") {
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: fromX, y }] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: toX, y }] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    } finally {
+      await cdp.detach();
+    }
+  } else {
+    await page.mouse.move(fromX, y);
+    await page.mouse.down();
+    await page.mouse.move(toX, y, { steps: 8 });
+    await page.mouse.up();
+  }
+}
+
 test.beforeEach(async ({ context }) => {
   // The installed app serves its bundled files locally even without internet.
   // Restrict this preview in the same way: all external hosts are blocked.
@@ -17,12 +48,13 @@ test("home, pack opening, card inspection and settings survive a reload", async 
   page.on("request", (request) => networkRequests.push(request.url()));
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Coral Garden", exact: true })).toBeVisible();
-  const box = page.getByRole("button", { name: "Choose a deck, current deck Coral Garden" }).locator("img");
+  const box = page.locator('img[src="/deck-boxes/coral-garden.webp"]').first();
   await expect.poll(() => box.evaluate((image) => image.complete && image.naturalWidth > 0)).toBe(true);
-  const play = page.getByRole("button", { name: "Play match", exact: true });
-  await expect(play).toBeInViewport({ ratio: 1 });
+  const choose = page.getByRole("button", { name: "Choose opponent", exact: true });
+  await expect(choose).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Play match", exact: true })).toHaveCount(0);
   // A fixed tab bar can cover a button that still lies inside the viewport.
-  expect(await play.evaluate((button) => {
+  expect(await choose.evaluate((button) => {
     const { left, width, top, bottom } = button.getBoundingClientRect();
     return [top + 3, bottom - 3].every((y) => button.contains(document.elementFromPoint(left + width / 2, y)));
   })).toBe(true);
@@ -142,50 +174,137 @@ test("match setup and guided lessons are reachable from the lobby without websit
   expect(apiCalls).toEqual([]);
 });
 
-test("the active deck persists and launches or resumes its match in one tap", async ({ page }) => {
+test("swiping and browsing show each deck's stats and preserve both choices", async ({ page, browserName }, testInfo) => {
+  if (page.viewportSize().width < 500) await page.setViewportSize({ width: 375, height: 667 });
   await page.goto("/");
-  await page.getByRole("button", { name: "Change deck", exact: true }).click();
-  await page.getByRole("button", { name: "Use Drop Off", exact: true }).click();
-  const deck = page.getByRole("heading", { name: "Drop Off", exact: true });
-  await expect(deck).toBeVisible();
+  const stage = page.locator(".deck-stage");
+  const title = page.getByRole("heading", { level: 1 });
+  const stats = page.locator(".deck-stats");
+  const previous = page.getByRole("button", { name: "Previous deck", exact: true });
+  const next = page.getByRole("button", { name: "Next deck", exact: true });
+  const chooseOpponent = page.getByRole("button", { name: "Choose opponent", exact: true });
+  const play = page.getByRole("button", { name: "Play match", exact: true });
+
+  await expect(page.getByText("Choose your deck", { exact: true })).toBeVisible();
+  await expect(title).toHaveText("Coral Garden");
+  await expect(stats.locator("dt")).toHaveText(["Cards", "Creatures", "Avg. RP"]);
+  await expect(stats.locator("dd")).toHaveText(["60", "22", "2.3"]);
+  await previous.click();
+  await expect(title).toHaveText("Disruption");
+  await next.click();
+  await expect(title).toHaveText("Coral Garden");
+
+  await swipeDeck(page, browserName, stage, "left");
+  await expect(title).toHaveText("Drop Off");
+  await expect(stats.locator("dd")).toHaveText(["60", "26", "2.5"]);
+  await expect(stage.locator('img[src="/deck-boxes/blue-water.webp"]')).toBeVisible();
+  await expect(play).toHaveCount(0);
+
+  await chooseOpponent.click();
+  await expect(page.getByText("Choose opponent’s deck", { exact: true })).toBeVisible();
+  await expect(title).toHaveText("Drop Off");
+  await swipeDeck(page, browserName, stage, "right");
+  await expect(title).toHaveText("Coral Garden");
+  await next.click();
+  await stage.press("ArrowRight");
+  await expect(title).toHaveText("Darkness Shroud");
+  await expect(stats.locator("dd").nth(1)).toHaveText("29");
+  await expect(play).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("opponent.png"), fullPage: true, animations: "disabled" });
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(title).toHaveText("Drop Off");
+  await expect(play).toHaveCount(0);
+  await chooseOpponent.click();
   await page.reload();
-  await expect(deck).toBeVisible();
+  await expect(page.getByText("Choose opponent’s deck", { exact: true })).toBeVisible();
+  await expect(title).toHaveText("Darkness Shroud");
+  expect(await readCheckpoint(page)).toBeNull();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect.poll(async () => {
+    const action = await play.boundingBox();
+    const dock = await page.getByRole("navigation").boundingBox();
+    return action.y + action.height <= dock.y;
+  }).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test("Play match uses both chosen decks and protects a saved match until replacement", async ({ page }) => {
+  await page.goto("/");
   const tabs = page.getByRole("navigation");
   await tabs.getByRole("button", { name: "Decks", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Use Coral Garden", exact: true })).toBeVisible();
-  await tabs.getByRole("button", { name: "Play", exact: true }).click();
-  await page.getByRole("button", { name: "Play match", exact: true }).click();
+  await page.getByRole("button", { name: "Use Drop Off", exact: true }).click();
+  const title = page.getByRole("heading", { level: 1 });
+  const next = page.getByRole("button", { name: "Next deck", exact: true });
+  const chooseOpponent = page.getByRole("button", { name: "Choose opponent", exact: true });
+  const play = page.getByRole("button", { name: "Play match", exact: true });
+  await expect(title).toHaveText("Drop Off");
+  await chooseOpponent.click();
+  await next.click();
+  await expect(title).toHaveText("Darkness Shroud");
+  await play.click();
   const coin = page.getByRole("button", { name: /^Flip the opening coin/ });
+  const begin = page.getByRole("button", { name: "Begin Setup", exact: true });
   await coin.click();
-  await page.getByRole("button", { name: "Begin Setup", exact: true }).click();
-  await expect.poll(() => page.evaluate(() => {
-    const device = JSON.parse(localStorage.getItem("searealm.mobile.v1"));
-    return Boolean(device?.values?.["seapals.simulator-v2.resume.v1"]);
-  })).toBe(true);
-  const checkpoint = await page.evaluate(() => JSON.parse(JSON.parse(localStorage.getItem("searealm.mobile.v1")).values["seapals.simulator-v2.resume.v1"]));
-  expect(checkpoint.state.selectedDeckId).toBe("blue-water");
+  await begin.click();
+  await expect.poll(async () => (await readCheckpoint(page))?.state).toMatchObject({
+    selectedDeckId: "blue-water", selectedOpponentDeckId: "darkness-shroud",
+  });
+  const checkpoint = await readCheckpoint(page);
+
   await page.goto("/#home");
   await page.getByRole("button", { name: "Match setup", exact: true }).click();
   await expect(page.getByRole("button", { name: "Replace saved match" })).toBeVisible();
   await page.getByRole("button", { name: /Back to lobby$/ }).click();
+  await next.click();
+  await expect(title).toHaveText("Darkness Shroud");
+  await chooseOpponent.click();
+  await next.click();
+  await expect(title).toHaveText("Open Ocean");
+  expect(await readCheckpoint(page)).toEqual(checkpoint);
+  await play.click();
+  const confirm = page.getByRole("dialog", { name: "Replace saved match?" });
+  await expect(confirm).toContainText("Drop Off");
+  await expect(confirm).toContainText("Darkness Shroud");
+  await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  expect(await readCheckpoint(page)).toEqual(checkpoint);
+
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await page.getByRole("button", { name: "Resume match", exact: true }).click();
-  await expect(page.locator(".seapals-game-shell")).toBeVisible();
+  const game = page.locator(".seapals-game-shell");
   const previousGame = page.getByRole("dialog", { name: "Resume your previous game?" });
+  await expect(game).toBeVisible();
   await expect(previousGame).toHaveCount(0);
   await expect(coin).toHaveCount(0);
   await page.reload();
-  await expect(page.locator(".seapals-game-shell")).toBeVisible();
+  await expect(game).toBeVisible();
   await expect(previousGame).toHaveCount(0);
   await expect(coin).toHaveCount(0);
-  const restored = await page.evaluate(() => JSON.parse(JSON.parse(localStorage.getItem("searealm.mobile.v1")).values["seapals.simulator-v2.resume.v1"]));
-  expect(restored.state.startingPlayer).toBe(checkpoint.state.startingPlayer);
-  expect(restored.state.foundationDeck).toEqual(checkpoint.state.foundationDeck);
-  expect(restored.state.palsDeck).toEqual(checkpoint.state.palsDeck);
+  const restored = await readCheckpoint(page);
+  expect(restored.state).toMatchObject({
+    selectedDeckId: "blue-water",
+    selectedOpponentDeckId: "darkness-shroud",
+    startingPlayer: checkpoint.state.startingPlayer,
+    foundationDeck: checkpoint.state.foundationDeck,
+    palsDeck: checkpoint.state.palsDeck,
+  });
+
+  await page.goto("/#home");
+  await chooseOpponent.click();
+  await expect(title).toHaveText("Open Ocean");
+  await play.click();
+  await confirm.getByRole("button", { name: "Replace and play" }).click();
+  await coin.click();
+  await begin.click();
+  await expect.poll(async () => (await readCheckpoint(page))?.state).toMatchObject({
+    selectedDeckId: "darkness-shroud", selectedOpponentDeckId: "open-ocean-hunt",
+  });
 });
 
 test("completed lesson checkpoints recover exactly one earned pack", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Play match", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Choose opponent", exact: true })).toBeVisible();
   // A saved completion with an interrupted reward write must recover on boot.
   // This fixture is confined to the disposable test browser's app storage.
   await expect.poll(() => page.evaluate(() => localStorage.getItem("searealm.mobile.v1"))).not.toBeNull();

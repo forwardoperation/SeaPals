@@ -1,29 +1,116 @@
-import { prebuiltDecks, getPrebuiltDeckById } from "@/data/decks/prebuiltDecks";
+import { useEffect, useRef, useState } from "react";
+import { prebuiltDecks, getPlayableDeckById } from "@/data/decks/prebuiltDecks";
+import { CardKind } from "@/data/cards/types";
+import { getDeckStats } from "@/lib/decks/deckStats";
 import { SIMULATOR_V2_LESSONS } from "@/app/simulator/simulatorV2Lessons.mjs";
 import { Icon } from "./Icon.jsx";
 
 const deckBox = (deck) => `/deck-boxes/${deck.id}.webp`;
 const deckSize = (deck) => deck.cards.reduce((total, card) => total + card.quantity, 0);
 
-export function PlayLobby({ deck, checkpoint, navigate }) {
+export function PlayLobby({ deck, opponentDeck, choosingOpponent, checkpoint, onBrowse, onNext, onBack, onPlay, navigate }) {
+  const active = choosingOpponent ? opponentDeck : deck;
+  const index = prebuiltDecks.findIndex((entry) => entry.id === active.id);
+  const adjacent = (offset) => prebuiltDecks[(index + offset + prebuiltDecks.length) % prebuiltDecks.length];
+  const previous = adjacent(-1);
+  const next = adjacent(1);
+  const step = choosingOpponent ? "Choose opponent’s deck" : "Choose your deck";
+  const stats = getDeckStats(active);
   const saved = checkpoint?.state;
-  const savedDeck = saved && getPrebuiltDeckById(saved.selectedDeckId);
+  const savedDeck = saved && getPlayableDeckById(saved.selectedDeckId);
+  const stage = useRef(null);
+  const gesture = useRef(null);
+  const previousStep = useRef(choosingOpponent);
+  const [motion, setMotion] = useState(null);
+
+  useEffect(() => {
+    for (const neighbor of [previous, next]) {
+      const image = new Image();
+      image.src = deckBox(neighbor);
+    }
+  }, [previous, next]);
+
+  useEffect(() => {
+    if (previousStep.current !== choosingOpponent) {
+      previousStep.current = choosingOpponent;
+      stage.current?.focus({ preventScroll: true });
+    }
+  }, [choosingOpponent]);
+
+  function browse(offset) {
+    setMotion({ leaving: active, backwards: offset < 0 });
+    onBrowse(offset < 0 ? previous : next);
+  }
+
+  function changeStep(backwards) {
+    setMotion({ leaving: active, backwards });
+    if (backwards) onBack();
+    else onNext();
+  }
+
+  function startSwipe(event) {
+    if (!event.isPrimary || event.button !== 0 || event.target.closest("button")) return;
+    gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function finishSwipe(event) {
+    const start = gesture.current;
+    if (!start || start.id !== event.pointerId) return;
+    gesture.current = null;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.3) browse(dx < 0 ? 1 : -1);
+  }
+
   return <section className="match-lobby" aria-labelledby="lobby-deck">
-    <button className="deck-stage" aria-label={`Choose a deck, current deck ${deck.name}`} onClick={() => navigate("decks")}>
-      <span className="deck-plinth" aria-hidden="true"><i /></span>
-      <img className="lobby-box" key={deck.id} src={deckBox(deck)} alt="" draggable="false" />
-    </button>
-    <div className="lobby-controls">
-      <div className="deck-label"><Icon name="decks" />Active deck</div>
-      <h1 id="lobby-deck">{deck.name}</h1>
-      <div className="deck-actions"><span>{deckSize(deck)} cards</span><button onClick={() => navigate("decks")}><Icon name="swap" />Change deck</button></div>
-      <div className="match-controls">
-        <div className="opponent-row"><Icon name="computer" /><span>{saved ? "Match in progress" : "Vs. computer"}</span>
-          {saved && <small>{savedDeck?.id !== deck.id && savedDeck ? savedDeck.name : saved.round > 0 ? `Round ${saved.round}` : "Setup"}</small>}
+    <div className="deck-gallery">
+      <div className="deck-stage" ref={stage} role="group" aria-roledescription="carousel" aria-label={step} aria-describedby="lobby-deck" tabIndex={0}
+        onPointerDown={startSwipe} onPointerUp={finishSwipe} onPointerCancel={() => { gesture.current = null; }}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          event.preventDefault();
+          browse(event.key === "ArrowLeft" ? -1 : 1);
+        }}>
+        <span className="deck-plinth" aria-hidden="true"><i /></span>
+        <div key={`${step}-${active.id}`} className={`deck-art${motion?.backwards ? " deck-art-backwards" : ""}`}>
+          {motion && motion.leaving.id !== active.id && <img className="lobby-box box-leaving" src={deckBox(motion.leaving)} alt="" draggable="false" />}
+          <img className={`lobby-box${motion ? " box-entering" : ""}`} src={deckBox(active)} alt="" draggable="false" onAnimationEnd={() => setMotion(null)} />
         </div>
-        <button className="match-play" onClick={() => navigate("play")}><Icon name="play" />{saved ? "Resume match" : "Play match"}</button>
-        <button className="match-setup" onClick={() => navigate("setup")}><Icon name="tune" />Match setup</button>
+        <button className="deck-arrow deck-prev" aria-label="Previous deck" onClick={() => browse(-1)}><Icon name="chevron" /></button>
+        <button className="deck-arrow deck-next" aria-label="Next deck" onClick={() => browse(1)}><Icon name="chevron" /></button>
       </div>
+      <div className="deck-pagination" aria-hidden="true">{prebuiltDecks.map((entry) => <i key={entry.id} className={entry.id === active.id ? "current" : ""} />)}</div>
+    </div>
+    <div className="lobby-controls">
+      <div aria-live="polite" aria-atomic="true">
+        <div className="deck-label"><Icon name={choosingOpponent ? "computer" : "decks"} />{step}</div>
+        <div key={`${step}-${active.id}`} className={motion ? "deck-details-entering" : undefined}>
+          <h1 id="lobby-deck">{active.name}</h1>
+          <span className="sr-only">Deck {index + 1} of {prebuiltDecks.length}</span>
+          <dl className="deck-stats" aria-label="Deck stats">
+            <div><dt>Cards</dt><dd>{stats.totalCards}</dd></div>
+            <div><dt>Creatures</dt><dd>{stats.byKind[CardKind.CREATURE] ?? 0}</dd></div>
+            <div><dt>Avg. RP</dt><dd>{stats.averageRpCost.toFixed(1)}</dd></div>
+          </dl>
+        </div>
+      </div>
+      <div className="match-controls">
+        <div className="opponent-row">
+          <Icon name={choosingOpponent ? "decks" : "computer"} />
+          {choosingOpponent ? <span>Your deck <strong>{deck.name}</strong></span> : <span>Vs. computer</span>}
+        </div>
+        <button className="match-play" onClick={choosingOpponent ? onPlay : () => changeStep(false)}>
+          {choosingOpponent ? <><Icon name="play" />Play match</> : <>Choose opponent<Icon name="arrow" /></>}
+        </button>
+        <div className={`lobby-tools${choosingOpponent ? " with-back" : ""}`}>
+          {choosingOpponent && <button className="match-back" onClick={() => changeStep(true)}><Icon name="chevron" />Back</button>}
+          <button className="match-setup" onClick={() => navigate("setup")}><Icon name="tune" />Match setup</button>
+        </div>
+      </div>
+      {savedDeck && <button className="lobby-resume" onClick={() => navigate("play")} aria-label="Resume match" aria-describedby="resume-deck">
+        <Icon name="play" /><span>Resume match</span><small id="resume-deck">{savedDeck.name} · {saved.round > 0 ? `Round ${saved.round}` : "Setup"}</small><Icon name="chevron" />
+      </button>}
     </div>
   </section>;
 }

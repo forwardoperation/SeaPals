@@ -35,6 +35,7 @@ test("simulator deck route accepts one known deck and rejects ambiguous or unkno
   assert.equal(getValidSimulatorDeck(["coral-garden", "blue-water"]), null);
   assert.equal(getValidSimulatorDeck(null), null);
   assert.equal(resolveSimulatorDeckId("not-a-deck"), DEFAULT_SIMULATOR_DECK_ID);
+  assert.equal(resolveSimulatorDeckId(null), DEFAULT_SIMULATOR_DECK_ID);
   assert.equal(resolveSimulatorDeckId(["blue-water"]), DEFAULT_SIMULATOR_DECK_ID);
   assert.equal(createSimulatorDeckHref("not-a-deck"), null);
 });
@@ -54,7 +55,7 @@ test("the simulator page preselects only a validated player deck and story mode 
   );
   assert.match(
     simulatorSource,
-    /initialOpponentDeckId = isStoryMode \? storyOpponentDeckId : defaultDeckId/,
+    /initialOpponentDeckId = isStoryMode \? storyOpponentDeckId : resolveSimulatorDeckId\(requestedOpponentDeckId\)/,
   );
 });
 

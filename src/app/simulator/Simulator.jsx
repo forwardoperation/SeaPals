@@ -4640,6 +4640,7 @@ function getSlotConnectorStyle(position) {
 export default function Simulator({
   storyMode = null,
   initialDeckId = null,
+  initialOpponentDeckId: requestedOpponentDeckId = null,
   previewExperience = true,
   accessibilitySettings = null,
   onOpenAccessibilitySettings = null,
@@ -4678,7 +4679,7 @@ export default function Simulator({
   const storyReturnLabel = String(storyMode?.returnLabel ?? "Town").trim() || "Town";
   const normalInitialDeckId = resolveSimulatorDeckId(initialDeckId);
   const initialPlayerDeckId = isStoryMode ? storyPlayerDeckId : normalInitialDeckId;
-  const initialOpponentDeckId = isStoryMode ? storyOpponentDeckId : defaultDeckId;
+  const initialOpponentDeckId = isStoryMode ? storyOpponentDeckId : resolveSimulatorDeckId(requestedOpponentDeckId);
   const initialPlayerDeckName =
     getPlayableDeckById(initialPlayerDeckId)?.name ??
     initialPlayerDeckId;
@@ -5224,7 +5225,8 @@ export default function Simulator({
     matchEntryHandledRef.current = true;
     const checkpoint = getPlayableSimulatorCheckpoint(simulatorStorage, { clearInvalid: true });
     if (directMatch) {
-      if (checkpoint) restoreSimulatorResumeCheckpoint(checkpoint);
+      const newMatchRequested = appRuntime?.consumeNewMatchRequest?.() === true;
+      if (checkpoint && !newMatchRequested) restoreSimulatorResumeCheckpoint(checkpoint);
       else restartGame(initialPlayerDeckId, initialOpponentDeckId, initialVictoryTarget, initialOpponentDifficulty);
     } else if (appRuntime) {
       // Visiting custom setup leaves the existing match untouched until Start.

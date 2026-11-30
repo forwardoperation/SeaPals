@@ -534,7 +534,10 @@ test("Simulator gates normal V2 hydration, restores durable state, and derives o
     "const opponentDifficultyProfile",
   );
   assert.match(hydration, /setResumeCheckpoint\(checkpoint\)/);
-  assert.match(hydration, /if \(directMatch\) \{\s*if \(checkpoint\) restoreSimulatorResumeCheckpoint\(checkpoint\);\s*else restartGame\(initialPlayerDeckId, initialOpponentDeckId, initialVictoryTarget, initialOpponentDifficulty\)/);
+  const directEntry = sourceSection(hydration, "if (directMatch)", "} else if (appRuntime)");
+  assert.match(directEntry, /const newMatchRequested = appRuntime\?\.consumeNewMatchRequest\?\.\(\) === true/);
+  assert.match(directEntry, /if \(checkpoint && !newMatchRequested\) restoreSimulatorResumeCheckpoint\(checkpoint\)/);
+  assert.match(directEntry, /else restartGame\(initialPlayerDeckId, initialOpponentDeckId, initialVictoryTarget, initialOpponentDifficulty\)/);
   assert.match(hydration, /else if \(appRuntime\)[\s\S]*?setSetupReplacesMatch\(Boolean\(checkpoint\)\)/);
   assert.match(hydration, /resumeDecisionResolvedRef\.current = !checkpoint/);
   assert.match(hydration, /setResumeCheckpointReady\(true\)/);

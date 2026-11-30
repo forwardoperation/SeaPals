@@ -62,7 +62,7 @@ for (const family of ["iPhone", "iPad"]) {
       writeFileSync(path.join(outputPath, `${family.toLowerCase()}-screen-text.json`), JSON.stringify(screenText, null, 2));
       const normalized = screenText.join(" ").toLowerCase().replace(/[^a-z0-9]/g, "");
       homeScreenVerified = normalized.includes("coralgarden")
-        && normalized.includes("playmatch")
+        && normalized.includes("chooseopponent")
         && !normalized.includes("preparingyourreef");
       if (homeScreenVerified) break;
       console.log(`Waiting for the complete SeaRealm home screen on ${match.name} (${attempt}/12).`);
