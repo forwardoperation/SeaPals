@@ -9,6 +9,13 @@ const nextConfig = {
   },
   async redirects() {
     return [
+      // Next serves public files by exact name. Cloudflare also serves the
+      // directory index directly at /app/ through its static asset binding.
+      {
+        source: "/app",
+        destination: "/app/index.html",
+        permanent: false,
+      },
       {
         source: "/encyclopedia/octopus",
         destination: "/encyclopedia/day-octopus",

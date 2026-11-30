@@ -54,9 +54,41 @@ export function mobileAssets(repositoryRoot) {
     assetFiles = [...selected].sort();
     return assetFiles;
   }
+  let hostedBase;
   return {
     name: "searealm-offline-assets",
+    configResolved(config) {
+      hostedBase = config.command === "build" && config.base !== "/" ? config.base : null;
+    },
+    transformIndexHtml() {
+      if (!hostedBase) return;
+      return [
+        { tag: "link", attrs: { rel: "manifest", href: `${hostedBase}manifest.webmanifest` } },
+        { tag: "link", attrs: { rel: "apple-touch-icon", sizes: "180x180", href: `${hostedBase}icons/apple-touch-icon.png` } },
+        { tag: "meta", attrs: { name: "mobile-web-app-capable", content: "yes" } },
+        { tag: "meta", attrs: { name: "apple-mobile-web-app-capable", content: "yes" } },
+        { tag: "meta", attrs: { name: "apple-mobile-web-app-title", content: "SeaRealm" } },
+      ];
+    },
     async generateBundle() {
+      if (hostedBase) {
+        const artwork = path.join(repositoryRoot, "apps/mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png");
+        const icons = [];
+        for (const size of [180, 192, 512]) {
+          const fileName = size === 180 ? "icons/apple-touch-icon.png" : `icons/icon-${size}.png`;
+          this.emitFile({ type: "asset", fileName, source: await sharp(artwork).resize(size, size).png().toBuffer() });
+          icons.push({ src: fileName, sizes: `${size}x${size}`, type: "image/png" });
+        }
+        this.emitFile({
+          type: "asset",
+          fileName: "manifest.webmanifest",
+          source: JSON.stringify({
+            id: hostedBase, start_url: hostedBase, scope: hostedBase,
+            name: "SeaRealm Trading Card Game", short_name: "SeaRealm", display: "standalone",
+            background_color: "#061b2b", theme_color: "#061b2b", icons,
+          }),
+        });
+      }
       this.emitFile({
         type: "asset",
         fileName: "licenses/Barlow-Condensed.txt",
@@ -67,13 +99,18 @@ export function mobileAssets(repositoryRoot) {
         this.emitFile({ type: "asset", fileName, source });
         manifest.push({ path: `/${fileName}`, bytes: source.length });
       };
-      for (const filename of await assets()) {
-        emit(path.relative(publicRoot, filename).split(path.sep).join("/"), await readFile(filename));
+      if (!hostedBase) {
+        // Hosted builds use the website's existing /images directory.
+        for (const filename of await assets()) {
+          emit(path.relative(publicRoot, filename).split(path.sep).join("/"), await readFile(filename));
+        }
       }
       for (const [fileName, original] of deckBoxes) {
         emit(fileName, await renderDeckBox(original));
       }
-      this.emitFile({ type: "asset", fileName: "offline-assets.json", source: JSON.stringify(manifest) });
+      if (!hostedBase) {
+        this.emitFile({ type: "asset", fileName: "offline-assets.json", source: JSON.stringify(manifest) });
+      }
     },
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {

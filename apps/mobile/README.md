@@ -29,6 +29,10 @@ The lobby uses SeaRealm’s physical deck boxes. The Open Ocean simulator deck u
 
 The deck picker, Settings and Custom Match share the original static reef artwork. The app bundles both the phone and tablet images for offline play.
 
+## Open on an iPhone from Safari
+
+Open [SeaRealm](https://searealm.com/app/) in Safari. Tap **Share**, then **Add to Home Screen**, enable **Open as Web App** if shown, and tap **Add**. The Home Screen version loads the game and artwork over the internet and saves progress on the device. The native iOS build bundles the artwork for offline play.
+
 ## Development
 
 Use Node 22.12+ (Node 24 is tested). From the repository root:

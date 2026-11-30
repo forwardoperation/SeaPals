@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build && node scripts/check-bundle.mjs",
+    "build:web": "vite build --base=/app/ --outDir ../../public/app --emptyOutDir",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test test/*.test.mjs",
     "test:browser": "playwright test --project=phone --project=tablet",

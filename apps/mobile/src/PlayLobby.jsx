@@ -4,7 +4,7 @@ import { getDeckAnalytics } from "@/lib/decks/deckAnalytics";
 import { SIMULATOR_V2_LESSONS } from "@/app/simulator/simulatorV2Lessons.mjs";
 import { Icon } from "./Icon.jsx";
 
-const deckBox = (deck) => `/deck-boxes/${deck.id}.webp`;
+const deckBox = (deck) => `${import.meta.env.BASE_URL}deck-boxes/${deck.id}.webp`;
 const deckSize = (deck) => deck.cards.reduce((total, card) => total + card.quantity, 0);
 const PROFILE_DURATION_MS = 360;
 
