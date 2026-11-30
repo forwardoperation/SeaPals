@@ -53,7 +53,8 @@ export default function App({ storage }) {
     for (const id of progress.completedLessonIds) value = grantPack(value, `lesson:${id}`, LESSONS.get(id)?.title ?? "Lesson complete");
     return value;
   });
-  const collectionRef = useRef(collection);
+  // Keep the drawn cards for every save retry. Publish them when storage confirms the write.
+  const stagedCollection = useRef(collection);
   const [settings, setSettings] = useState(() => {
     try {
       const value = JSON.parse(storage.getItem(SETTINGS_KEY) ?? "{}");
@@ -65,15 +66,27 @@ export default function App({ storage }) {
   const [revealed, setRevealed] = useState(null);
   const [inspected, setInspected] = useState(null);
   const [search, setSearch] = useState("");
-  const [opening, setOpening] = useState(false);
+  const [pendingPackId, setPendingPackId] = useState(null);
 
   useEffect(() => {
     const update = () => { setRoute(currentRoute()); window.scrollTo(0, 0); };
     window.addEventListener("hashchange", update);
     return () => window.removeEventListener("hashchange", update);
   }, []);
-  useEffect(() => storage.subscribe(setSaveError), [storage]);
-  useEffect(() => { storage.setItem(COLLECTION_KEY, JSON.stringify(collection)); }, [collection, storage]);
+  useEffect(() => {
+    const unsubscribe = storage.subscribe((error) => {
+      setSaveError(error);
+      if (!error) setCollection(stagedCollection.current);
+    });
+    storage.setItem(COLLECTION_KEY, JSON.stringify(stagedCollection.current));
+    return unsubscribe;
+  }, [storage]);
+  useEffect(() => {
+    const savedPack = collection.packs[pendingPackId];
+    if (!pendingPackId || !savedPack?.cardIds) return;
+    if (currentRoute() === "collection") setRevealed(savedPack);
+    setPendingPackId(null);
+  }, [collection, pendingPackId]);
   useEffect(() => { storage.setItem(SETTINGS_KEY, JSON.stringify(settings)); }, [settings, storage]);
   useEffect(() => {
     document.documentElement.dataset.reducedMotion = String(settings.reducedMotion);
@@ -87,11 +100,10 @@ export default function App({ storage }) {
   const onLessonComplete = useCallback((id) => {
     const lesson = LESSONS.get(id);
     if (!lesson) return;
-    const next = grantPack(collectionRef.current, `lesson:${id}`, lesson.title ?? "Lesson complete");
-    if (next === collectionRef.current) return;
-    collectionRef.current = next;
+    const next = grantPack(stagedCollection.current, `lesson:${id}`, lesson.title ?? "Lesson complete");
+    if (next === stagedCollection.current) return;
+    stagedCollection.current = next;
     storage.setItem(COLLECTION_KEY, JSON.stringify(next));
-    setCollection(next);
     setMessage("Lesson complete! A discovery pack is waiting in your collection.");
   }, [storage]);
   const runtime = useMemo(() => ({
@@ -101,18 +113,17 @@ export default function App({ storage }) {
     accessibilitySettings: settings,
   }), [storage, onLessonComplete, settings]);
 
-  async function revealPack(id) {
-    if (opening) return;
-    setOpening(true);
+  function revealPack(id) {
+    if (pendingPackId) return;
     try {
-      const next = openPack(collectionRef.current, id, PACK_POOL, deviceRandom);
-      collectionRef.current = next;
+      const next = openPack(stagedCollection.current, id, PACK_POOL, deviceRandom);
+      if (next === stagedCollection.current) return;
+      stagedCollection.current = next;
+      setPendingPackId(id);
       storage.setItem(COLLECTION_KEY, JSON.stringify(next));
-      setCollection(next);
-      await storage.flush();
-      setRevealed(next.packs[id]);
-    } catch { setMessage("Your pack is kept safe. Please retry saving before opening it again."); }
-    finally { setOpening(false); }
+    } catch {
+      setMessage("Your pack couldn’t open. Please try again.");
+    }
   }
 
   const unopened = Object.entries(collection.packs).filter(([, pack]) => !pack.cardIds);
@@ -124,7 +135,7 @@ export default function App({ storage }) {
   const playing = route === "play" || route === "learn";
 
   return <>
-    {saveError ? <div className="save-alert" role="alert">Your latest progress hasn’t saved yet. Keep the app open. <button onClick={() => { void storage.flush().catch(() => {}); }}>Retry saving</button></div> : null}
+    {saveError ? <div className="save-alert" role="alert">{pendingPackId ? "Your pack hasn’t saved yet. Keep the app open and retry to see your cards." : "Your latest progress hasn’t saved yet. Keep the app open."} <button onClick={() => { void storage.flush().catch(() => {}); }}>Retry saving</button></div> : null}
     {message ? <div className="app-toast" role="status">{message}</div> : null}
     {playing ? <Suspense fallback={<div className="boot-message" role="status">Diving into SeaRealm…</div>}>
       <Simulator key={route} initialDeckId="coral-garden" initialTutorial={route === "learn"} onExitTutorial={runtime.onHome} appRuntime={runtime} />
@@ -151,7 +162,7 @@ export default function App({ storage }) {
         {route === "collection" ? <>
           <div className="page-heading"><p className="eyebrow">Every creature has a story</p><h1>Your collection</h1><p>{owned.length} different cards · Practice decks are always available to play.</p></div>
           <section className="pack-shelf" aria-label="Discovery packs"><div><span className="pack-mark" aria-hidden="true">✦</span><h2>{unopened.length ? "A little ocean mystery awaits." : "Keep exploring."}</h2><p>{unopened.length ? `Each discovery pack holds ${CARDS_PER_PACK} cards, with a new discovery whenever possible.` : "Complete a new lesson to earn another discovery pack."}</p></div>
-            {unopened.length ? <button className="primary-button" disabled={opening} onClick={() => revealPack(unopened[0][0])}>{opening ? "Opening…" : `Open a pack · ${unopened.length}`}<Icon name="arrow" /></button> : <button className="secondary-button" onClick={() => navigate("learn")}>Explore lessons</button>}
+            {unopened.length ? <button className="primary-button" disabled={Boolean(pendingPackId)} onClick={() => revealPack(unopened[0][0])}>{pendingPackId ? "Saving pack…" : `Open a pack · ${unopened.length}`}<Icon name="arrow" /></button> : <button className="secondary-button" onClick={() => navigate("learn")}>Explore lessons</button>}
           </section>
           {latestPack ? <button className="text-button" onClick={() => setRevealed(latestPack)}>View your latest pack</button> : null}
           <label className="collection-search"><span>Find a card</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search your creatures, corals, and more" /></label>

@@ -8,8 +8,10 @@
     "build": "vite build && node scripts/check-bundle.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test test/*.test.mjs",
-    "test:browser": "playwright test",
+    "test:browser": "playwright test --project=phone --project=tablet",
+    "test:webkit": "playwright test --project=webkit-phone --project=webkit-tablet",
     "ios:sync": "npm run build && cap sync ios",
+    "ios:archive": "node scripts/archive-ios.mjs",
     "ios:open": "cap open ios"
   },
   "dependencies": {

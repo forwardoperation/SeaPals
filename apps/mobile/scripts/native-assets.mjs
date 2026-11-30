@@ -13,7 +13,8 @@ async function brandedSquare(size, logoWidth) {
   return sharp(background).composite([{ input: mark, gravity: "center" }]).flatten({ background: "#061b2b" }).png();
 }
 
-await (await brandedSquare(1024, 820)).toFile(path.join(catalog, "AppIcon.appiconset/AppIcon-512@2x.png"));
+const appIcon = await brandedSquare(1024, 820);
+await appIcon.removeAlpha().toFile(path.join(catalog, "AppIcon.appiconset/AppIcon-512@2x.png"));
 for (const filename of ["splash-2732x2732.png", "splash-2732x2732-1.png", "splash-2732x2732-2.png"]) {
   await (await brandedSquare(2732, 950)).toFile(path.join(catalog, "Splash.imageset", filename));
 }

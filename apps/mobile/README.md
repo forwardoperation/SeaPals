@@ -31,7 +31,7 @@ npm run mobile:test
 npm run test:simulator
 ```
 
-For automated browser checks, start `npm --prefix apps/mobile run preview -- --port 4173 --strictPort` after building, then run `npm --prefix apps/mobile run test:browser`. These tests launch an isolated headless Chrome profile at phone and tablet sizes; they do not use an existing user browser session. Google Chrome must be installed. The tests prohibit external network hosts and check for accidental API calls. Browser QA does not replace testing WKWebView and the native persistence bridge on real Apple devices.
+After building, start `npm --prefix apps/mobile run preview -- --port 4173 --strictPort`. In a second terminal, run `npm --prefix apps/mobile run test:browser` for installed Chrome. To run the same scenarios in WebKit, first install the pinned browser with `npm --prefix apps/mobile exec -- playwright install webkit`, then run `npm --prefix apps/mobile run test:webkit`. Both suites use isolated phone and tablet browser profiles, block external hosts, and exercise offline matches, lessons, collection saves and retries.
 
 ## Build on a Mac
 
@@ -39,9 +39,18 @@ For automated browser checks, start `npm --prefix apps/mobile run preview -- --p
 2. Clone/copy this whole repository, install both sets of dependencies as above, and run `npm run mobile:ios` from the root. This rebuilds the bundle and syncs it into the checked-in Xcode project and its Swift Package Manager dependencies.
 3. Run `npm --prefix apps/mobile run ios:open`. In Xcode select the App target and your development Team under Signing & Capabilities. The initial bundle identifier is `com.searealm.simulator`; change it in both `capacitor.config.json` and the target if your Apple account needs a different identifier, then sync again.
 4. Run on an iPhone/iPad simulator and physical devices. Check rotation, card gestures, app switching/locking, force-quit and resume, native-save failure recovery, and a fresh launch in airplane mode.
-5. With Apple Developer membership, archive a Release build and upload it to your App Store Connect app. Complete the export-compliance answers, age rating, screenshots, support/privacy URLs, and TestFlight review information there.
 
-Signing identities, provisioning profiles, and developer credentials are not stored in this repository. Windows can build/test the web bundle and generate/sync native project files, but cannot compile or sign the iOS binary.
+### Create a signed archive for TestFlight
+
+On a Mac with Xcode set up for your Apple Developer team, install both sets of dependencies and run this from the repository root. Replace the example Team ID and build number with your own.
+
+```sh
+npm run mobile:archive -- --team ABCDE12345 --build 2
+```
+
+The command rebuilds the offline game, syncs it into Xcode and archives the Release configuration for physical devices. It checks the signing team, bundle identifier, build number, and iPhone and iPad support before placing the archive in Xcode Organizer. It uses the signing assets available on the Mac. Add `--allow-provisioning-updates` if you want Xcode to obtain or update profiles using your signed-in account.
+
+To distribute a beta, open **Window → Organizer → Archives** in Xcode, select the SeaRealm build, choose **Distribute App**, and finish the upload to the App Store Connect record for its bundle identifier. Once Apple processes the build, assign it to your TestFlight group. [Apple’s beta distribution guide](https://developer.apple.com/documentation/xcode/distributing-your-app-for-beta-testing-and-releases)
 
 ## Cloud Mac build
 
@@ -49,7 +58,7 @@ The `iOS Simulator Build` GitHub Actions workflow uses a standard `macos-26` hos
 
 It runs on relevant pushes to `main` and the initial `codex/searealm-ios-cloud` branch, or manually once the workflow is present on the default branch. Standard Mac runner compute is free while this repository is public; the workflow skips private repositories pending a billing review. Artifact storage has separate account allowances. No Apple credentials or application secrets are used by this job.
 
-The simulator artifact cannot be installed on a physical phone or uploaded to TestFlight. The next distribution step is a signed Release archive using an Apple Developer team, provisioning, and App Store Connect access. Keep those credentials in protected CI secrets, never in source. The two launch checks and screenshots establish native startup; they do not replace full touch/gameplay, save/recovery, or physical-device testing.
+The hosted workflow produces a simulator build. Use the signed archive procedure above for TestFlight and test native touch, save recovery, and offline relaunch on physical devices.
 
 References: [GitHub Mac runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), [Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
 
@@ -58,6 +67,8 @@ References: [GitHub Mac runners](https://docs.github.com/en/actions/reference/ru
 `src/native.mjs` hydrates a synchronous game-storage adapter before mounting React. On iOS it persists serialized writes through Capacitor Preferences (UserDefaults); the browser preview uses its own namespaced localStorage entry. Writes are serialized, coalesced when unchanged, and retained for retry on failure. The game continually saves at its existing stable checkpoints. A force-quit during an animation can resume from the previous stable checkpoint. Lessons save their completion; an interrupted lesson restarts.
 
 This preview's collection belongs to this device. Removing the app removes the save. Cloud sync, player accounts, collection-based custom deck building, and purchases are not included. All existing practice decks remain available regardless of collected cards.
+
+A pack reveals its cards after the device confirms the save. If saving fails, keep the app open and tap **Retry saving** to keep the original draw. If you close the app before it can write the draw, the pack is still available from the last successful save.
 
 Free rewards are local game progress, **not verified purchase entitlements**. Before paid packs or physical-product redemptions, add server-validated eligibility, transaction verification, atomic/idempotent pack opening, ownership records, and account recovery. Do not import editable local inventory as paid ownership. Review the exact Apple purchase/redemption model before printing physical redemption codes.
 

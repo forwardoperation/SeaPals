@@ -48,6 +48,63 @@ test("home, pack opening, card inspection and settings survive a reload", async 
   expect(await page.locator("img").evaluateAll((images) => images.every((img) => img.complete && img.naturalWidth > 0))).toBe(true);
 });
 
+test("a failed pack save retries the same draw and reveals it only after it is saved", async ({ page }) => {
+  await page.goto("/#collection");
+  const openButton = page.getByRole("button", { name: "Open a pack · 1" });
+  await expect(openButton).toBeVisible();
+
+  const readCollection = () => page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem("searealm.mobile.v1"));
+    return JSON.parse(saved.values["searealm.collection.v1"]);
+  });
+  const original = await readCollection();
+  const originalCards = await page.locator(".collection-card").allTextContents();
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "searealm.mobile.v1") {
+        const candidate = JSON.parse(JSON.parse(value).values["searealm.collection.v1"]);
+        if (candidate.packs.welcome.cardIds) {
+          window.firstPackSave ??= candidate;
+          throw new DOMException("Test storage is full", "QuotaExceededError");
+        }
+      }
+      return setItem.call(this, key, value);
+    };
+    window.restorePackSaving = () => { Storage.prototype.setItem = setItem; };
+  });
+  await openButton.click();
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("Your pack hasn’t saved yet");
+  await expect(page.getByRole("button", { name: "Saving pack…" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "View your latest pack" })).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await page.locator(".collection-card").allTextContents()).toEqual(originalCards);
+  expect(await readCollection()).toEqual(original);
+
+  const attempted = await page.evaluate(() => {
+    window.restorePackSaving();
+    return window.firstPackSave;
+  });
+  await alert.getByRole("button", { name: "Retry saving" }).click();
+  const reveal = page.getByRole("dialog", { name: "Your discovery pack" });
+  await expect(reveal).toBeVisible();
+  await expect(alert).toHaveCount(0);
+  expect(await readCollection()).toEqual(attempted);
+  const expectedCards = { ...original.cards };
+  for (const id of attempted.packs.welcome.cardIds) expectedCards[id] = (expectedCards[id] ?? 0) + 1;
+  expect(attempted.cards).toEqual(expectedCards);
+  const names = await reveal.locator(".pack-reveal-cards strong").allTextContents();
+  expect(new Set(names).size).toBe(3);
+
+  await page.reload();
+  await page.getByRole("button", { name: "View your latest pack" }).click();
+  await expect(reveal.locator(".pack-reveal-cards strong")).toHaveText(names);
+  expect(await readCollection()).toEqual(attempted);
+  await reveal.getByRole("button", { name: "Keep exploring" }).click();
+  await expect(openButton).toHaveCount(0);
+});
+
 test("the bundled simulator and guided lessons launch without website services", async ({ page }, testInfo) => {
   const errors = [];
   const apiCalls = [];
