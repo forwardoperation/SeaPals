@@ -59,7 +59,7 @@ test("embedded lessons replay from their authored random seed", () => {
   const streamReset = sourceSection(
     simulatorSource,
     "function beginGameplayRandomStream()",
-    "  useEffect(() => {\n    if (!simulatorResumeEnabled)",
+    "\n  useEffect(",
   );
   assert.match(streamReset, /tutorialRuntime[\s\S]{0,80}?tutorialGameplayRandomSeed[\s\S]{0,80}?createSimulatorRandomSeed/);
 

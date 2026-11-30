@@ -119,6 +119,7 @@ export default function OpeningCoinBoardPresentation({
   onStop,
   onLanded,
   onBeginSetup,
+  onHome,
 }) {
   const layerRef = useRef(null);
   const previousFocusRef = useRef(null);
@@ -209,6 +210,9 @@ export default function OpeningCoinBoardPresentation({
       onKeyDown={trapFocus}
     >
       {!isWaiting ? <div className={styles.screenBlocker} aria-hidden="true" /> : null}
+      {isWaiting && onHome ? (
+        <button type="button" className={styles.homeAction} onClick={onHome}>← Back to lobby</button>
+      ) : null}
       {isWaiting ? (
         <button
           type="button"

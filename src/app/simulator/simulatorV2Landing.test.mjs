@@ -113,7 +113,7 @@ test("the normal V2 opening screen keeps deck setup primary and offers a guided 
     "data-v2-tutorial-link",
   );
 
-  assert.equal((landing.match(/<select\b/g) ?? []).length, 2, "the landing should expose exactly two deck selectors");
+  assert.equal((landing.match(/data-v2-(?:player|opponent)-deck\b/g) ?? []).length, 2, "the landing should expose two deck selectors");
   assert.ok(playerSelect, "the player deck selector needs a stable semantic hook");
   assert.match(playerSelect, /value=\{(?:selectedDeckId|playerDeckId)\}/);
   assert.match(playerSelect, /onChange=\{[^}]*set(?:SelectedDeckId|PlayerDeckId)/);
@@ -126,7 +126,7 @@ test("the normal V2 opening screen keeps deck setup primary and offers a guided 
   assert.match(landing, /<form\b[^>]*onSubmit=\{startMatch\}/);
   assert.match(
     landingComponentSource,
-    /function startMatch\([^)]*\)[\s\S]*?onStart\(playerDeckId,\s*opponentDeckId,\s*selectedDifficulty\.id\)/,
+    /function startMatch\([^)]*\)[\s\S]*?onStart\(playerDeckId,\s*opponentDeckId,\s*selectedDifficulty\.id,\s*victoryTarget\)/,
   );
 
   assert.match(landing, /New to SeaRealm\?/);
@@ -157,7 +157,8 @@ test("the normal V2 opening screen keeps deck setup primary and offers a guided 
     "the dialog focus trap should include the tutorial link",
   );
 
-  assert.doesNotMatch(landing, /Victory Target|How a turn works|Start guided tutorial/i);
+  assert.match(landing, /\{standalone \? \(\s*<label[^>]*>\s*<span[^>]*>Victory target<\/span>/);
+  assert.doesNotMatch(landing, /How a turn works|Start guided tutorial/i);
   assert.doesNotMatch(landing, /four Foundation|four Pals|Every illegal play|choose an opponent deck and victory target/i);
   assert.doesNotMatch(landing, /aria-pressed=/, "difficulty should not fall back to a wall of option buttons");
 });
@@ -226,7 +227,7 @@ test("the streamlined V2 opening names decks directly and keeps difficulty label
 
   assert.match(
     landing,
-    /<h2\b[^>]*>\s*Choose your Decks\s*<\/h2>/,
+    /<h2\b[^>]*>\{standalone \? "Custom match" : "Choose your Decks"\}<\/h2>/,
     "the launch title should use the requested deck language exactly",
   );
   assert.doesNotMatch(landing, /Choose your reefs/i);
@@ -299,7 +300,7 @@ test("the landing redesign is isolated to normal V2 games and preserves story, t
   assert.match(v2Mount, /<SimulatorV2NewGameSetup/);
   assert.match(v2Mount, /reducedMotion=\{accessibilityReducedMotion\}/);
   assert.match(v2Mount, /onTutorial=\{onStartTutorial\}/);
-  assert.match(v2Mount, /onStart=\{\(playerDeckId, opponentDeckId, difficulty\) =>[\s\S]*?restartGame\(playerDeckId, opponentDeckId, pendingVictoryTarget, difficulty\)/);
+  assert.match(v2Mount, /onStart=\{\(playerDeckId, opponentDeckId, difficulty, target\) =>[\s\S]*?restartGame\(playerDeckId, opponentDeckId, target, difficulty\)/);
 
   assert.match(newGameBranch, /isStoryMode \? \(/, "story mode should retain its dedicated setup branch");
   assert.match(newGameBranch, /tutorialUsesScriptedScenario/);

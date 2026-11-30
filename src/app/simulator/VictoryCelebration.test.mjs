@@ -69,8 +69,8 @@ test("the simulator celebrates both match wins and completed embedded VP lessons
   assert.match(simulatorSource, /embeddedLesson \? "Replay Lesson" : "Retry Practice Duel"/);
   assert.match(simulatorSource, /embeddedLesson \? tutorialRuntime\?\.continueLabel \?\? "Continue to Lessons" : `Return to \$\{storyReturnLabel\}`/);
   assert.match(simulatorSource, /data-victory-primary-action onClick=\{embeddedLesson && tutorialRuntime\?\.onContinue \? tutorialRuntime\.onContinue : \(\) => returnToStoryTown\("duel-complete"\)\}/);
-  assert.match(experienceSource, /onContinue: nextLesson \? \(\) => selectLesson\(nextLesson\.id\) : returnToSimulator/);
-  assert.match(experienceSource, /continueLabel: nextLesson \? "Next lesson" : "Return to simulator"/);
+  assert.match(experienceSource, /continueCourse = nextLesson\s*\? \(\) => \(appRuntime\?\.onSelectLesson \?\? selectLesson\)\(nextLesson\.id\)\s*: finishCourse/);
+  assert.match(experienceSource, /continueLabel = nextLesson \? "Next lesson" : entryLesson \? "Back to lessons" : "Return to simulator"/);
   assert.match(simulatorSource, /data-victory-primary-action[\s\S]*?Play Again/);
   assert.doesNotMatch(
     simulatorSource,

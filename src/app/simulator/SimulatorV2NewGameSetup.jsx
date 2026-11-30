@@ -24,13 +24,16 @@ export default function SimulatorV2NewGameSetup({
   onTutorial = null,
   standalone = false,
   onHome = null,
+  initialVictoryTarget = 30,
+  replacesMatch = false,
 }) {
   const screenRef = useRef(null);
   const restoreFocusRef = useRef(false);
   const onCancelRef = useRef(onCancel);
-  onCancelRef.current = onCancel;
+  onCancelRef.current = onCancel ?? onHome;
   const [playerDeckId, setPlayerDeckId] = useState(initialPlayerDeckId);
   const [opponentDeckId, setOpponentDeckId] = useState(initialOpponentDeckId);
+  const [victoryTarget, setVictoryTarget] = useState(initialVictoryTarget);
   const playerDeck = decks.find((deck) => deck.id === playerDeckId);
   const opponentDeck = decks.find((deck) => deck.id === opponentDeckId);
   const simulationWarnings = [...new Set([
@@ -88,7 +91,7 @@ export default function SimulatorV2NewGameSetup({
   function startMatch(event) {
     event.preventDefault();
     if (!selectedDifficulty) return;
-    onStart(playerDeckId, opponentDeckId, selectedDifficulty.id);
+    onStart(playerDeckId, opponentDeckId, selectedDifficulty.id, victoryTarget);
   }
 
   function cancelSetup() {
@@ -99,14 +102,14 @@ export default function SimulatorV2NewGameSetup({
   return (
     <div
       ref={screenRef}
-      className={`${styles.screen}${reducedMotion ? ` ${styles.reducedMotion}` : ""}`}
+      className={`${styles.screen}${standalone ? ` ${styles.standalone}` : ""}${reducedMotion ? ` ${styles.reducedMotion}` : ""}`}
       data-v2-new-game-setup
       role="dialog"
       aria-modal="true"
       aria-labelledby="seapals-v2-setup-title"
-      aria-describedby="seapals-v2-setup-description"
+      aria-describedby={standalone ? undefined : "seapals-v2-setup-description"}
     >
-      <div className={styles.oceanScene} data-v2-ocean-scene aria-hidden="true">
+      {!standalone ? <div className={styles.oceanScene} data-v2-ocean-scene aria-hidden="true">
         <span className={styles.sunGlow} />
         <span className={styles.lightRays} />
         <span className={styles.caustics} />
@@ -118,11 +121,11 @@ export default function SimulatorV2NewGameSetup({
         <span className={`${styles.fish} ${styles.fishTwo}`} />
         <span className={`${styles.fish} ${styles.fishThree}`} />
         <span className={styles.deepShade} />
-      </div>
+      </div> : null}
 
       <div className={styles.layout}>
         <section className={styles.panel}>
-          {!onCancel && onHome ? <button type="button" onClick={onHome} className={styles.cancelButton}>← Home</button> : null}
+          {!onCancel && onHome ? <button type="button" onClick={onHome} className={styles.cancelButton}>← Back to lobby</button> : null}
           {onCancel ? (
             <button type="button" onClick={cancelSetup} className={styles.cancelButton}>
               <span aria-hidden="true">&#8592;</span> Back to game
@@ -130,16 +133,16 @@ export default function SimulatorV2NewGameSetup({
           ) : null}
 
           <header className={styles.header}>
-            <img
+            {!standalone ? <img
               src="/images/brand/searealm-tcg-logo.png"
               alt="SeaRealm Trading Card Game"
               className={styles.logo}
-            />
-            <p className={styles.eyebrow}>SeaRealm Simulator</p>
-            <h2 id="seapals-v2-setup-title" className={styles.title}>Choose your Decks</h2>
-            <p id="seapals-v2-setup-description" className={styles.subtitle}>
+            /> : null}
+            {!standalone ? <p className={styles.eyebrow}>SeaRealm Simulator</p> : null}
+            <h2 id="seapals-v2-setup-title" className={styles.title}>{standalone ? "Custom match" : "Choose your Decks"}</h2>
+            {!standalone ? <p id="seapals-v2-setup-description" className={styles.subtitle}>
               Pick both decks, set the challenge, and dive in.
-            </p>
+            </p> : null}
           </header>
 
           <form className={styles.form} onSubmit={startMatch}>
@@ -153,7 +156,7 @@ export default function SimulatorV2NewGameSetup({
                     className={styles.select}
                     data-v2-player-deck
                     aria-labelledby="seapals-player-deck-label"
-                    aria-describedby="seapals-player-deck-description"
+                    aria-describedby={standalone ? undefined : "seapals-player-deck-description"}
                   >
                     {decks.map((deck) => (
                       <option key={deck.id} value={deck.id}>{deck.name}</option>
@@ -161,9 +164,9 @@ export default function SimulatorV2NewGameSetup({
                   </select>
                   <span className={styles.selectChevron} aria-hidden="true" />
                 </span>
-                <span id="seapals-player-deck-description" className={styles.deckDescription}>
+                {!standalone ? <span id="seapals-player-deck-description" className={styles.deckDescription}>
                   {playerDeck?.description}
-                </span>
+                </span> : null}
               </label>
 
               <label className={`${styles.deckField} ${styles.opponentField}`}>
@@ -175,7 +178,7 @@ export default function SimulatorV2NewGameSetup({
                     className={styles.select}
                     data-v2-opponent-deck
                     aria-labelledby="seapals-opponent-deck-label"
-                    aria-describedby="seapals-opponent-deck-description"
+                    aria-describedby={standalone ? undefined : "seapals-opponent-deck-description"}
                   >
                     {decks.map((deck) => (
                       <option key={deck.id} value={deck.id}>{deck.name}</option>
@@ -183,9 +186,9 @@ export default function SimulatorV2NewGameSetup({
                   </select>
                   <span className={styles.selectChevron} aria-hidden="true" />
                 </span>
-                <span id="seapals-opponent-deck-description" className={styles.deckDescription}>
+                {!standalone ? <span id="seapals-opponent-deck-description" className={styles.deckDescription}>
                   {opponentDeck?.description}
-                </span>
+                </span> : null}
               </label>
             </div>
 
@@ -237,12 +240,26 @@ export default function SimulatorV2NewGameSetup({
               </div>
             </fieldset>
 
+            {standalone ? (
+              <label className={styles.deckField}>
+                <span className={styles.fieldLabel} id="searealm-victory-target-label">Victory target</span>
+                <span className={styles.selectWrap}>
+                  <select className={styles.select} aria-labelledby="searealm-victory-target-label" value={victoryTarget} onChange={(event) => setVictoryTarget(Number(event.target.value))}>
+                    <option value={10}>10 VP · Quick</option>
+                    <option value={26}>26 VP · Guided strategy</option>
+                    <option value={30}>30 VP · Full game</option>
+                  </select>
+                  <span className={styles.selectChevron} aria-hidden="true" />
+                </span>
+              </label>
+            ) : null}
+            {replacesMatch ? <p className={styles.replacementNote}>Starting a new match replaces your saved match.</p> : null}
             <button type="submit" className={styles.startButton} data-v2-start-game>
-              <span>Start Match</span>
+              <span>{replacesMatch ? "Replace saved match" : "Start Match"}</span>
               <span className={styles.startIcon} aria-hidden="true">&#8594;</span>
             </button>
 
-            <div className={styles.tutorialChoice}>
+            {!standalone ? <div className={styles.tutorialChoice}>
               <span className={styles.tutorialQuestion}>New to SeaRealm?</span>
               {onTutorial ? (
                 <button type="button" onClick={() => onTutorial(playerDeckId)} className={styles.tutorialButton} data-v2-tutorial-link>
@@ -260,7 +277,7 @@ export default function SimulatorV2NewGameSetup({
                 <span>Learn to play · {SIMULATOR_V2_LESSONS.length} lessons</span>
                 <span className={styles.tutorialIcon} aria-hidden="true">&#8594;</span>
               </Link>}
-            </div>
+            </div> : null}
           </form>
           {!standalone ? <p className={styles.analyticsLink}>
             Completed matches contribute anonymous game statistics.

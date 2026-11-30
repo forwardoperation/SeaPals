@@ -13,6 +13,20 @@ First standalone preview, built with Capacitor and Vite around the existing SeaR
 
 Play opens directly without an account or parental gate. This preview has no purchases, ads, analytics transmission, online chat, or external website destinations. Parent involvement can be introduced around accounts and purchases when those features exist. This is a preview implementation, not an App Store privacy/legal approval.
 
+## Lobby and navigation
+
+The Play tab opens with the last selected deck and one match action. Tap the box or **Change deck** to choose from the seven practice decks. **Play match** goes straight to the opening toss. **Resume match** restores the saved game, including its original decks. **Match setup** offers separate controls for opponent, difficulty and victory target.
+
+### Pokémon TCG Live flow audit
+
+| Documented behavior in Live | SeaRealm implementation |
+| --- | --- |
+| Players can set a valid deck as active. [Pokémon Support on active decks](https://support.pokemon.com/hc/en-us/articles/51315704243476-Why-can-t-I-use-my-card-or-deck-in-Pok%C3%A9mon-TCG-Live) | The Decks tab remembers the player’s choice. Changing decks is optional before each match. |
+| Learn opens replayable, individually selectable practice lessons. [Learning Lab FAQ](https://support.pokemon.com/hc/en-us/articles/45562128423444-Pok%C3%A9mon-TCG-Live-Learning-Lab-FAQ) | Learn shows the five lessons, their duration and completion. Players can enter a lesson and return to the list. |
+| Card Dex has its own place in the home menu for browsing and inspecting cards. [Pokémon’s Card Dex announcement](https://community.pokemon.com/en-us/discussion/19258/letter-to-the-community-july-10-2025) | Collection owns card search, inspection and pack opening. Its badge shows how many packs are waiting. |
+
+The lobby uses SeaRealm’s physical deck boxes. The Open Ocean simulator deck uses the box labeled Pelagic Zone. Phone portrait places the deck above the match controls. Tablet landscape puts the deck and controls side by side.
+
 ## Development
 
 Use Node 22.12+ (Node 24 is tested). From the repository root:

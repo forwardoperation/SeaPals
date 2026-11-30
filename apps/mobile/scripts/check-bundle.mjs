@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { createJiti } from "jiti";
+import sharp from "sharp";
 
 const appRoot = fileURLToPath(new URL("..", import.meta.url));
 const dist = path.join(appRoot, "dist");
@@ -22,6 +23,14 @@ for (const asset of manifest) {
 }
 const jiti = createJiti(import.meta.url);
 const { allCards, getCardImage } = await jiti.import("../../../src/data/cards/index.js");
+const { prebuiltDecks } = await jiti.import("../../../src/data/decks/prebuiltDecks.js");
+for (const { id } of prebuiltDecks) {
+  const filename = `deck-boxes/${id}.webp`;
+  assert.ok(manifestPaths.has(`/${filename}`), `Missing offline deck box for ${id}.`);
+  const metadata = await sharp(path.join(dist, filename)).metadata();
+  assert.ok(metadata.format === "webp" && metadata.hasAlpha && metadata.height <= 820,
+    `Expected a compact, transparent deck box for ${id}.`);
+}
 for (const card of allCards) {
   const image = getCardImage(card).split("?")[0];
   assert.ok(manifestPaths.has(image), `Card art is missing from the offline bundle: ${card.id} (${image})`);
@@ -31,4 +40,4 @@ for (const filename of await readdir(path.join(dist, "assets"))) {
   const code = await readFile(path.join(dist, "assets", filename), "utf8");
   assert.ok(!/googletagmanager\.com|google-analytics\.com|SUPABASE_SERVICE_ROLE_KEY/.test(code), `Website analytics or server secrets entered ${filename}`);
 }
-console.log(`Offline bundle verified: ${allCards.length} cards, ${manifest.length} assets, ${(totalBytes / 1024 / 1024).toFixed(1)} MiB of bundled artwork.`);
+console.log(`Offline bundle verified: ${allCards.length} cards, ${prebuiltDecks.length} deck boxes, ${manifest.length} assets, ${(totalBytes / 1024 / 1024).toFixed(1)} MiB of bundled artwork.`);

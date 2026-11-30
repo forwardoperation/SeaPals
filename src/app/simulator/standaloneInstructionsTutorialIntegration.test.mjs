@@ -22,8 +22,9 @@ test("instructions opens V2 lessons with an exit back to instructions or the sel
   assert.match(pageSource, /initialDeckId=\{returnDeck\?\.id \?\? null\}/);
   assert.match(clientSource, /<SimulatorV2Experience[\s\S]*?initialDeckId=\{initialDeckId\}[\s\S]*?initialTutorial[\s\S]*?onExitTutorial=\{returnToInstructions\}/);
   assert.match(clientSource, /router\.replace\(returnPath\)/);
-  assert.match(experienceSource, /useState\(initialTutorial \? "chooser" : null\)/);
-  assert.match(experienceSource, /onExit=\{panel === "intro" \? \(\) => setPanel\("chooser"\) : onExitTutorial \?\? returnToSimulator\}/);
+  assert.match(experienceSource, /useState\(entryLesson \? "intro" : initialTutorial \? "chooser" : null\)/);
+  assert.match(experienceSource, /returnToLessons = entryLesson && onExitTutorial \? onExitTutorial : \(\) => setPanel\("chooser"\)/);
+  assert.match(experienceSource, /onExit=\{panel === "intro" \? returnToLessons : onExitTutorial \?\? returnToSimulator\}/);
   assert.doesNotMatch(
     clientSource,
     /adventureStorage|adventureOnboarding|recordTutorialCheckpoint|recordPracticeDuelResult|storyModeData|localStorage|sessionStorage/,

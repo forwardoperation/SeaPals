@@ -15,10 +15,11 @@ const {
 } = lessonCurriculum;
 const SIMULATOR_V2_LESSON_MODULES = lessonCurriculum.SIMULATOR_V2_LESSON_MODULES ?? [];
 
-export default function SimulatorV2Experience({ initialDeckId, initialTutorial = false, onExitTutorial = null, appRuntime = null }) {
-  const [lessonId, setLessonId] = useState(null);
+export default function SimulatorV2Experience({ initialDeckId, directMatch = false, initialTutorial = false, initialLessonId = null, onExitTutorial = null, appRuntime = null }) {
+  const entryLesson = getSimulatorV2Lesson(initialLessonId);
+  const [lessonId, setLessonId] = useState(entryLesson?.id ?? null);
   const [attempt, setAttempt] = useState(0);
-  const [panel, setPanel] = useState(initialTutorial ? "chooser" : null);
+  const [panel, setPanel] = useState(entryLesson ? "intro" : initialTutorial ? "chooser" : null);
   const [completedLessonIds, setCompletedLessonIds] = useState([]);
   const [returnDeckId, setReturnDeckId] = useState(initialDeckId);
   const lesson = getSimulatorV2Lesson(lessonId);
@@ -57,14 +58,20 @@ export default function SimulatorV2Experience({ initialDeckId, initialTutorial =
     setPanel(null);
   }
 
+  const returnToLessons = entryLesson && onExitTutorial ? onExitTutorial : () => setPanel("chooser");
+  const finishCourse = entryLesson && onExitTutorial ? onExitTutorial : returnToSimulator;
   const nextLesson = lesson ? SIMULATOR_V2_LESSONS[SIMULATOR_V2_LESSONS.findIndex((entry) => entry.id === lesson.id) + 1] : null;
+  const continueCourse = nextLesson
+    ? () => (appRuntime?.onSelectLesson ?? selectLesson)(nextLesson.id)
+    : finishCourse;
+  const continueLabel = nextLesson ? "Next lesson" : entryLesson ? "Back to lessons" : "Return to simulator";
   const runtime = lesson ? {
     ...createSimulatorV2LessonRuntime(lesson.id, { completedLessonIds }),
     lessonStarted: panel === null,
     onComplete: completeLesson,
     onReplay: () => selectLesson(lesson.id),
-    onContinue: nextLesson ? () => selectLesson(nextLesson.id) : returnToSimulator,
-    continueLabel: nextLesson ? "Next lesson" : "Return to simulator",
+    onContinue: continueCourse,
+    continueLabel,
   } : null;
 
   return (
@@ -73,6 +80,7 @@ export default function SimulatorV2Experience({ initialDeckId, initialTutorial =
         <Simulator
           key={lesson ? `${lesson.id}:${attempt}` : `match:${returnDeckId ?? "default"}`}
           initialDeckId={returnDeckId}
+          directMatch={directMatch && !initialTutorial && !lesson}
           appRuntime={appRuntime}
           accessibilitySettings={appRuntime?.accessibilitySettings ?? null}
           previewExperience
@@ -84,7 +92,7 @@ export default function SimulatorV2Experience({ initialDeckId, initialTutorial =
             victoryTarget: lesson.victoryTarget,
             difficulty: "easy",
             returnLabel: "Lessons",
-            onExit: () => setPanel("chooser"),
+            onExit: returnToLessons,
             tutorial: runtime,
           } : null}
         />
@@ -100,14 +108,10 @@ export default function SimulatorV2Experience({ initialDeckId, initialTutorial =
           feedback={lesson?.completion}
           progress={{ completedLessonIds }}
           onSelect={selectLesson}
-          onExit={panel === "intro" ? () => setPanel("chooser") : onExitTutorial ?? returnToSimulator}
+          onExit={panel === "intro" ? returnToLessons : onExitTutorial ?? returnToSimulator}
           onReplay={lesson ? () => selectLesson(lesson.id) : null}
-          onNext={panel === "intro"
-            ? beginLesson
-            : nextLesson
-              ? () => selectLesson(nextLesson.id)
-              : returnToSimulator}
-          nextLabel={panel === "intro" ? "Start lesson" : nextLesson ? "Next lesson" : "Start a match"}
+          onNext={panel === "intro" ? beginLesson : continueCourse}
+          nextLabel={panel === "intro" ? "Start lesson" : continueLabel}
         />
       ) : null}
     </>

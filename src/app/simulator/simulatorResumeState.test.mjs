@@ -292,6 +292,20 @@ test("storage helpers save, read, clear, and fail closed without interrupting ga
   assert.equal(clearSimulatorResumeCheckpoint(null), false);
 });
 
+test("the lobby can check both saved decks and card rules without changing a checkpoint", () => {
+  const state = createDurableGame();
+  const storage = new MemoryStorage();
+  writeSimulatorResumeCheckpoint(storage, state, { now: 1234 });
+  const before = storage.getItem(SIMULATOR_RESUME_STORAGE_KEY);
+  for (const missing of [state.selectedDeckId, state.selectedOpponentDeckId]) {
+    assert.equal(readSimulatorResumeCheckpoint(storage, { isKnownDeckId: (id) => id !== missing, clearInvalid: false }), null);
+    assert.equal(storage.getItem(SIMULATOR_RESUME_STORAGE_KEY), before);
+  }
+  assert.equal(readSimulatorResumeCheckpoint(storage, { isKnownCardId: () => false, clearInvalid: false }), null);
+  assert.equal(storage.getItem(SIMULATOR_RESUME_STORAGE_KEY), before);
+  assert.equal(readSimulatorResumeCheckpoint(storage, { isKnownDeckId: () => true }).savedAt, 1234);
+});
+
 test("every in-flight interaction keeps the previous known-good checkpoint untouched", () => {
   const base = {
     resumeCheckpointReady: true,
@@ -516,10 +530,12 @@ test("Simulator gates normal V2 hydration, restores durable state, and derives o
   assert.match(simulatorSource, /const simulatorResumeEnabled = Boolean\(previewExperience && !isStoryMode && !tutorialRuntime\)/);
   const hydration = sourceSection(
     simulatorSource,
-    "useEffect(() => {\n    if (!simulatorResumeEnabled) return;\n    let checkpoint = readSimulatorResumeCheckpoint",
+    "useEffect(() => {\n    if (!simulatorResumeEnabled || matchEntryHandledRef.current) return;",
     "const opponentDifficultyProfile",
   );
   assert.match(hydration, /setResumeCheckpoint\(checkpoint\)/);
+  assert.match(hydration, /if \(directMatch\) \{\s*if \(checkpoint\) restoreSimulatorResumeCheckpoint\(checkpoint\);\s*else restartGame\(initialPlayerDeckId, initialOpponentDeckId, initialVictoryTarget, initialOpponentDifficulty\)/);
+  assert.match(hydration, /else if \(appRuntime\)[\s\S]*?setSetupReplacesMatch\(Boolean\(checkpoint\)\)/);
   assert.match(hydration, /resumeDecisionResolvedRef\.current = !checkpoint/);
   assert.match(hydration, /setResumeCheckpointReady\(true\)/);
   assert.match(simulatorSource, /window\.addEventListener\("pagehide", saveCheckpoint\)/);

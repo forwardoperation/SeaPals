@@ -11,6 +11,30 @@
   background: #052f43;
 }
 
+.screen.standalone { background: #081b25; }
+.standalone .panel {
+  width: min(100%, 34rem);
+  padding: clamp(1rem, 4vw, 2.25rem);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.standalone .panel::before { display: none; }
+.standalone .header { text-align: left; }
+.standalone .title { display: block; margin: 1rem 0; }
+.standalone .select { font-size: 1rem; }
+.standalone .deckField, .standalone .difficultyField {
+  border-color: #37606a;
+  background: #102b35;
+}
+.standalone .startButton {
+  color: #07201e;
+  background: #bfeaa0;
+  box-shadow: none;
+}
+.replacementNote { margin: 0; color: #f6d598; font-size: .875rem; }
+
 .oceanScene {
   position: absolute;
   inset: 0;

@@ -217,9 +217,9 @@ import {
 import {
   clearSimulatorResumeCheckpoint,
   isSimulatorResumeCheckpointStable,
-  readSimulatorResumeCheckpoint,
   writeSimulatorResumeCheckpoint,
 } from "./simulatorResumeState.mjs";
+import { getPlayableSimulatorCheckpoint } from "./playableSimulatorCheckpoint";
 import {
   createSimulatorRandomSeed,
   createSimulatorRandomStream,
@@ -4645,6 +4645,7 @@ export default function Simulator({
   onOpenAccessibilitySettings = null,
   onStartTutorial = null,
   appRuntime = null,
+  directMatch = false,
 } = {}) {
   const simulatorStorage = appRuntime?.storage ?? (typeof window !== "undefined" ? window.localStorage : null);
   const isStoryMode = Boolean(storyMode);
@@ -4702,6 +4703,8 @@ export default function Simulator({
   const [resumeDecisionResolved, setResumeDecisionResolved] = useState(!simulatorResumeEnabled);
   const resumeDecisionResolvedRef = useRef(!simulatorResumeEnabled);
   const resumeSaveSuppressedRef = useRef(false);
+  const matchEntryHandledRef = useRef(false);
+  const [setupReplacesMatch, setSetupReplacesMatch] = useState(false);
   const scriptedFoundationLessonCardId = tutorialUsesScriptedScenario
     ? getScriptedTutorialFoundationDrawCardId(storyPlayerDeckId)
     : null;
@@ -5217,25 +5220,22 @@ export default function Simulator({
   }
 
   useEffect(() => {
-    if (!simulatorResumeEnabled) return;
-    let checkpoint = readSimulatorResumeCheckpoint(simulatorStorage, {
-      isKnownCardId: (cardId) => Boolean(cardsById[cardId]),
-    });
-    if (
-      checkpoint
-      && (
-        !getPlayableDeckById(checkpoint.state.selectedDeckId)
-        || !getPlayableDeckById(checkpoint.state.selectedOpponentDeckId)
-      )
-    ) {
-      clearSimulatorResumeCheckpoint(simulatorStorage);
-      checkpoint = null;
+    if (!simulatorResumeEnabled || matchEntryHandledRef.current) return;
+    matchEntryHandledRef.current = true;
+    const checkpoint = getPlayableSimulatorCheckpoint(simulatorStorage, { clearInvalid: true });
+    if (directMatch) {
+      if (checkpoint) restoreSimulatorResumeCheckpoint(checkpoint);
+      else restartGame(initialPlayerDeckId, initialOpponentDeckId, initialVictoryTarget, initialOpponentDifficulty);
+    } else if (appRuntime) {
+      // Visiting custom setup leaves the existing match untouched until Start.
+      setSetupReplacesMatch(Boolean(checkpoint));
+    } else {
+      setResumeCheckpoint(checkpoint);
+      resumeDecisionResolvedRef.current = !checkpoint;
+      setResumeDecisionResolved(!checkpoint);
     }
-    setResumeCheckpoint(checkpoint);
-    resumeDecisionResolvedRef.current = !checkpoint;
-    setResumeDecisionResolved(!checkpoint);
     setResumeCheckpointReady(true);
-  }, [simulatorResumeEnabled]);
+  }, [simulatorResumeEnabled, directMatch, simulatorStorage]);
   const opponentDifficultyProfile = getOpponentDifficultyProfile(opponentDifficulty);
   const storyPlayerDeckName = storyPlayerDeckSnapshot?.name
     ?? getPlayableDeckById(storyPlayerDeckId)?.name
@@ -21803,6 +21803,10 @@ export default function Simulator({
   }
 
   function requestSimulatorExit() {
+    if (appRuntime && embeddedLesson && !gameResult) {
+      setTutorialExitConfirmationOpen(true);
+      return;
+    }
     if (isStoryMode && tutorialExitRequiresConfirmation) {
       requestStoryExit();
       return;
@@ -21860,6 +21864,7 @@ export default function Simulator({
     }
     setPendingVictoryTarget(victoryTarget);
     setPendingOpponentDifficulty(opponentDifficulty);
+    setSetupReplacesMatch(!gameResult);
     setEventOverlay({
       type: "new-game-setup",
       title: "Start a New SeaRealm Game",
@@ -28090,6 +28095,7 @@ export default function Simulator({
                   onStop={flipForOpeningTurn}
                   onLanded={completeOpeningCoinFlip}
                   onBeginSetup={chooseOpeningTurn}
+                  onHome={!isStoryMode ? appRuntime?.onHome : null}
                 />
               ) : null}
               {previewExperience ? (
@@ -29012,7 +29018,11 @@ export default function Simulator({
             </>
           ) : (
             <>
-              {selectedPlayerDeck ? (
+              {appRuntime?.onHome ? (
+                <button type="button" onClick={appRuntime.onHome} className="min-h-11 rounded-full border-2 border-amber-100/85 px-6 py-2.5 font-bold text-amber-50">
+                  Back to lobby
+                </button>
+              ) : selectedPlayerDeck ? (
                 <Link
                   href={{ pathname: "/store", query: { deck: selectedPlayerDeck.id } }}
                   className="rounded-full border-2 border-amber-100/85 bg-slate-950/45 px-6 py-2.5 text-sm font-black text-amber-50 transition hover:bg-amber-100/15"
@@ -29050,7 +29060,11 @@ export default function Simulator({
             </>
           ) : (
             <>
-              {selectedPlayerDeck ? (
+              {appRuntime?.onHome ? (
+                <button type="button" onClick={appRuntime.onHome} className="min-h-11 rounded-full border-2 border-cyan-100/75 px-6 py-2.5 font-bold text-cyan-50">
+                  Back to lobby
+                </button>
+              ) : selectedPlayerDeck ? (
                 <Link
                   href={{ pathname: "/store", query: { deck: selectedPlayerDeck.id } }}
                   className="rounded-full border-2 border-cyan-100/75 bg-slate-950/45 px-6 py-2.5 text-sm font-black text-cyan-50 transition hover:bg-cyan-100/10"
@@ -29128,14 +29142,14 @@ export default function Simulator({
       {tutorialExitConfirmationOpen ? (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="tutorial-exit-title" aria-describedby="tutorial-exit-description">
           <div className="w-full max-w-lg rounded-[2rem] border border-cyan-300/45 bg-slate-900 p-6 text-white shadow-2xl sm:p-8">
-            <div className="text-xs font-black uppercase tracking-[0.22em] text-cyan-300">Unfinished Aquarium Lesson</div>
+            {!appRuntime ? <div className="text-xs font-black uppercase tracking-[0.22em] text-cyan-300">Unfinished Aquarium Lesson</div> : null}
             <h2 id="tutorial-exit-title" className="mt-2 text-2xl font-black sm:text-3xl">Leave the lesson?</h2>
             <p id="tutorial-exit-description" className="mt-4 text-base leading-relaxed text-slate-200">
-              Your completed lesson skills are saved. The current practice reef and board will restart from setup, so leaving now means you will replay this practice duel when you return.
+              {appRuntime ? "You’ll restart this lesson the next time you play." : "Your completed lesson skills are saved. The current practice reef and board will restart from setup, so leaving now means you will replay this practice duel when you return."}
             </p>
             <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <button type="button" onClick={confirmTutorialExit} className="min-h-11 rounded-full border border-rose-300/50 px-6 py-2.5 text-sm font-black text-rose-100 transition hover:bg-rose-300/10">
-                Leave &amp; Restart Later
+                {appRuntime ? "Leave lesson" : "Leave & Restart Later"}
               </button>
               <button type="button" autoFocus onClick={() => setTutorialExitConfirmationOpen(false)} className="min-h-11 rounded-full bg-emerald-400 px-7 py-2.5 text-sm font-black text-slate-950 shadow-lg transition hover:bg-emerald-300">
                 Keep Playing
@@ -29148,14 +29162,14 @@ export default function Simulator({
       {simulatorExitConfirmationOpen ? (
         <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="simulator-exit-title" aria-describedby="simulator-exit-description">
           <div className="w-full max-w-md rounded-[2rem] border border-cyan-300/45 bg-slate-900 p-6 text-white shadow-2xl sm:p-8">
-            <div className="text-xs font-black uppercase tracking-[0.22em] text-cyan-300">{appRuntime ? "Back to your reef" : "Quit Game"}</div>
-            <h2 id="simulator-exit-title" className="mt-2 text-2xl font-black sm:text-3xl">{appRuntime ? "Return to home?" : "Are you sure you want to quit the game?"}</h2>
+            {!appRuntime ? <div className="text-xs font-black uppercase tracking-[0.22em] text-cyan-300">Quit Game</div> : null}
+            <h2 id="simulator-exit-title" className="mt-2 text-2xl font-black sm:text-3xl">{appRuntime ? "Return to lobby?" : "Are you sure you want to quit the game?"}</h2>
             <p id="simulator-exit-description" className="mt-4 text-base leading-relaxed text-slate-200">
               {appRuntime ? "You can continue this match from its last saved checkpoint." : "Your current game will end and its board progress will be lost."}
             </p>
             <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <button type="button" onClick={confirmSimulatorExit} className="min-h-11 rounded-full border border-rose-300/50 px-6 py-2.5 text-sm font-black text-rose-100 transition hover:bg-rose-300/10">
-                {appRuntime ? "Return home" : "Quit Game"}
+                {appRuntime ? "Return to lobby" : "Quit Game"}
               </button>
               <button type="button" autoFocus onClick={() => setSimulatorExitConfirmationOpen(false)} className="min-h-11 rounded-full bg-emerald-400 px-7 py-2.5 text-sm font-black text-slate-950 shadow-lg transition hover:bg-emerald-300">
                 Keep Playing
@@ -29168,6 +29182,8 @@ export default function Simulator({
       {v2NewGameSetupActive ? (
         <SimulatorV2NewGameSetup
           standalone={Boolean(appRuntime)}
+          replacesMatch={Boolean(appRuntime && setupReplacesMatch)}
+          initialVictoryTarget={pendingVictoryTarget}
           onHome={appRuntime?.onHome ?? null}
           decks={prebuiltDecks}
           initialPlayerDeckId={selectedDeckId}
@@ -29177,9 +29193,10 @@ export default function Simulator({
           reducedMotion={accessibilityReducedMotion}
           onTutorial={onStartTutorial}
           onCancel={eventOverlay.initial ? null : closeEventOverlay}
-          onStart={(playerDeckId, opponentDeckId, difficulty) => (
-            restartGame(playerDeckId, opponentDeckId, pendingVictoryTarget, difficulty)
-          )}
+          onStart={(playerDeckId, opponentDeckId, difficulty, target) => {
+            restartGame(playerDeckId, opponentDeckId, target, difficulty);
+            appRuntime?.onMatchStart?.();
+          }}
         />
       ) : null}
 

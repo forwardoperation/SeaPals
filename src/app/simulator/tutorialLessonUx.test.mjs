@@ -76,7 +76,7 @@ test("Simulator wires the milestone through normal end-turn mechanics and render
   assert.match(source, /Your completed lesson skills are saved/);
   assert.match(source, /current practice reef and board will restart/i);
   assert.match(source, /Keep Playing/);
-  assert.match(source, /Leave &amp; Restart Later/);
+  assert.match(source, /appRuntime \? "Leave lesson" : "Leave & Restart Later"/);
   assert.match(source, /tutorialActive: Boolean\(tutorialContract && scriptedTutorialScenario\)/);
   assert.match(source, /window\.addEventListener\("beforeunload", warnBeforeLeaving\)/);
   assert.match(source, /window\.addEventListener\("popstate", historyGuard\.handlePopState\)/);

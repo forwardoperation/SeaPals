@@ -16,11 +16,21 @@ test("home, pack opening, card inspection and settings survive a reload", async 
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("request", (request) => networkRequests.push(request.url()));
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Build a reef. Discover an ocean." })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Let’s play" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Coral Garden", exact: true })).toBeVisible();
+  const box = page.getByRole("button", { name: "Choose a deck, current deck Coral Garden" }).locator("img");
+  await expect.poll(() => box.evaluate((image) => image.complete && image.naturalWidth > 0)).toBe(true);
+  const play = page.getByRole("button", { name: "Play match", exact: true });
+  await expect(play).toBeInViewport({ ratio: 1 });
+  // A fixed tab bar can cover a button that still lies inside the viewport.
+  expect(await play.evaluate((button) => {
+    const { left, width, top, bottom } = button.getBoundingClientRect();
+    return [top + 3, bottom - 3].every((y) => button.contains(document.elementFromPoint(left + width / 2, y)));
+  })).toBe(true);
+  await expect(page.getByText(/green sea turtle/i)).toHaveCount(0);
+  await expect(page.locator('img[src*="green-sea-turtle" i], img[alt*="green sea turtle" i]')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("home.png"), fullPage: true });
-  await page.getByRole("button", { name: "Collection", exact: false }).last().click();
+  await page.getByRole("navigation").getByRole("button", { name: /collection/i }).click();
   await page.getByRole("button", { name: "Open a pack" }).click();
   await expect(page.getByRole("dialog", { name: "Your discovery pack" })).toBeVisible();
   await expect(page.locator(".pack-reveal-cards img")).toHaveCount(3);
@@ -52,6 +62,7 @@ test("a failed pack save retries the same draw and reveals it only after it is s
   await page.goto("/#collection");
   const openButton = page.getByRole("button", { name: "Open a pack · 1" });
   await expect(openButton).toBeVisible();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("searealm.mobile.v1"))).not.toBeNull();
 
   const readCollection = () => page.evaluate(() => {
     const saved = JSON.parse(localStorage.getItem("searealm.mobile.v1"));
@@ -94,8 +105,9 @@ test("a failed pack save retries the same draw and reveals it only after it is s
   const expectedCards = { ...original.cards };
   for (const id of attempted.packs.welcome.cardIds) expectedCards[id] = (expectedCards[id] ?? 0) + 1;
   expect(attempted.cards).toEqual(expectedCards);
+  expect(new Set(attempted.packs.welcome.cardIds).size).toBe(3);
   const names = await reveal.locator(".pack-reveal-cards strong").allTextContents();
-  expect(new Set(names).size).toBe(3);
+  expect(names).toHaveLength(3);
 
   await page.reload();
   await page.getByRole("button", { name: "View your latest pack" }).click();
@@ -105,20 +117,24 @@ test("a failed pack save retries the same draw and reveals it only after it is s
   await expect(openButton).toHaveCount(0);
 });
 
-test("the bundled simulator and guided lessons launch without website services", async ({ page }, testInfo) => {
+test("match setup and guided lessons are reachable from the lobby without website services", async ({ page }, testInfo) => {
   const errors = [];
   const apiCalls = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("request", (request) => { if (request.url().includes("/api/")) apiCalls.push(request.url()); });
-  await page.goto("/#play");
-  await expect(page.getByRole("heading", { name: "Choose your Decks" })).toBeVisible();
+  await page.goto("/");
+  await page.getByRole("button", { name: "Match setup", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Custom match" })).toBeVisible();
   await expect(page.getByText("Completed matches contribute anonymous game statistics.")).toHaveCount(0);
   await page.getByRole("button", { name: "Start Match", exact: true }).click();
   await expect(page.locator(".seapals-game-shell")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("match.png") });
-  await page.goto("/#learn");
-  await expect(page.getByRole("button", { name: /first reef/i }).first()).toBeVisible();
-  await page.getByRole("button", { name: /first reef/i }).first().click();
+  await page.goto("/#home");
+  await page.getByRole("navigation").getByRole("button", { name: /learn/i }).click();
+  const lesson = page.getByRole("button", { name: /first reef/i });
+  await lesson.click();
+  await page.getByRole("button", { name: "Return to the lesson list" }).click();
+  await lesson.click();
   await page.getByRole("button", { name: "Start Lesson", exact: true }).click();
   await expect(page.locator(".seapals-embedded-lesson")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("lesson.png") });
@@ -126,20 +142,41 @@ test("the bundled simulator and guided lessons launch without website services",
   expect(apiCalls).toEqual([]);
 });
 
-test("a started match survives a restart without changing its decks or opening coin", async ({ page }) => {
-  await page.goto("/#play");
-  await page.getByRole("button", { name: "Start Match", exact: true }).click();
-  await page.getByRole("button", { name: /^Flip the opening coin/ }).click();
+test("the active deck persists and launches or resumes its match in one tap", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Change deck", exact: true }).click();
+  await page.getByRole("button", { name: "Use Drop Off", exact: true }).click();
+  const deck = page.getByRole("heading", { name: "Drop Off", exact: true });
+  await expect(deck).toBeVisible();
+  await page.reload();
+  await expect(deck).toBeVisible();
+  const tabs = page.getByRole("navigation");
+  await tabs.getByRole("button", { name: "Decks", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Use Coral Garden", exact: true })).toBeVisible();
+  await tabs.getByRole("button", { name: "Play", exact: true }).click();
+  await page.getByRole("button", { name: "Play match", exact: true }).click();
+  const coin = page.getByRole("button", { name: /^Flip the opening coin/ });
+  await coin.click();
   await page.getByRole("button", { name: "Begin Setup", exact: true }).click();
   await expect.poll(() => page.evaluate(() => {
     const device = JSON.parse(localStorage.getItem("searealm.mobile.v1"));
     return Boolean(device?.values?.["seapals.simulator-v2.resume.v1"]);
   })).toBe(true);
   const checkpoint = await page.evaluate(() => JSON.parse(JSON.parse(localStorage.getItem("searealm.mobile.v1")).values["seapals.simulator-v2.resume.v1"]));
+  expect(checkpoint.state.selectedDeckId).toBe("blue-water");
+  await page.goto("/#home");
+  await page.getByRole("button", { name: "Match setup", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Replace saved match" })).toBeVisible();
+  await page.getByRole("button", { name: /Back to lobby$/ }).click();
+  await page.getByRole("button", { name: "Resume match", exact: true }).click();
+  await expect(page.locator(".seapals-game-shell")).toBeVisible();
+  const previousGame = page.getByRole("dialog", { name: "Resume your previous game?" });
+  await expect(previousGame).toHaveCount(0);
+  await expect(coin).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("dialog", { name: "Resume your previous game?" })).toBeVisible();
-  await page.getByRole("button", { name: "Resume Game", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Resume your previous game?" })).toHaveCount(0);
+  await expect(page.locator(".seapals-game-shell")).toBeVisible();
+  await expect(previousGame).toHaveCount(0);
+  await expect(coin).toHaveCount(0);
   const restored = await page.evaluate(() => JSON.parse(JSON.parse(localStorage.getItem("searealm.mobile.v1")).values["seapals.simulator-v2.resume.v1"]));
   expect(restored.state.startingPlayer).toBe(checkpoint.state.startingPlayer);
   expect(restored.state.foundationDeck).toEqual(checkpoint.state.foundationDeck);
@@ -148,9 +185,10 @@ test("a started match survives a restart without changing its decks or opening c
 
 test("completed lesson checkpoints recover exactly one earned pack", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Let’s play" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Play match", exact: true })).toBeVisible();
   // A saved completion with an interrupted reward write must recover on boot.
   // This fixture is confined to the disposable test browser's app storage.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("searealm.mobile.v1"))).not.toBeNull();
   await page.evaluate(() => {
     const saved = JSON.parse(localStorage.getItem("searealm.mobile.v1"));
     saved.values["seapals-simulator-v2-lessons-v2"] = JSON.stringify({ version: 4, completedLessonIds: ["first-reef", "not-a-lesson"] });

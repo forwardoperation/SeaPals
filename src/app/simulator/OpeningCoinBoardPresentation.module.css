@@ -7,6 +7,21 @@
   pointer-events: none;
 }
 
+.homeAction {
+  position: fixed;
+  z-index: 3;
+  top: max(.5rem, env(safe-area-inset-top));
+  left: max(.5rem, env(safe-area-inset-left));
+  min-height: 44px;
+  padding: .5rem .85rem;
+  border: 1px solid #68868a;
+  border-radius: .65rem;
+  background: #102935;
+  color: #f3f6ee;
+  font-weight: 700;
+  pointer-events: auto;
+}
+
 .screenBlocker {
   position: fixed;
   z-index: 0;

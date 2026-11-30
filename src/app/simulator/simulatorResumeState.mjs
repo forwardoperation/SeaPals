@@ -441,7 +441,7 @@ export function createSimulatorResumeCheckpoint(state, { now = Date.now() } = {}
   };
 }
 
-export function parseSimulatorResumeCheckpoint(rawCheckpoint, { isKnownCardId = null } = {}) {
+export function parseSimulatorResumeCheckpoint(rawCheckpoint, { isKnownCardId = null, isKnownDeckId = null } = {}) {
   try {
     const parsed = typeof rawCheckpoint === "string"
       ? JSON.parse(rawCheckpoint)
@@ -450,6 +450,7 @@ export function parseSimulatorResumeCheckpoint(rawCheckpoint, { isKnownCardId = 
     if (!Number.isFinite(parsed.savedAt) || parsed.savedAt <= 0) return null;
     const state = pickRestorableState(parsed.state);
     if (!isSimulatorResumeStateEligible(state)) return null;
+    if (isKnownDeckId && (!isKnownDeckId(state.selectedDeckId) || !isKnownDeckId(state.selectedOpponentDeckId))) return null;
     if (
       typeof isKnownCardId === "function"
       && getReferencedCardIds(state).some((cardId) => !isKnownCardId(cardId))
@@ -464,13 +465,13 @@ export function parseSimulatorResumeCheckpoint(rawCheckpoint, { isKnownCardId = 
   }
 }
 
-export function readSimulatorResumeCheckpoint(storage, options) {
+export function readSimulatorResumeCheckpoint(storage, { clearInvalid = true, ...options } = {}) {
   try {
     if (typeof storage?.getItem !== "function") return null;
     const rawCheckpoint = storage.getItem(SIMULATOR_RESUME_STORAGE_KEY);
     if (!rawCheckpoint) return null;
     const checkpoint = parseSimulatorResumeCheckpoint(rawCheckpoint, options);
-    if (!checkpoint) storage?.removeItem?.(SIMULATOR_RESUME_STORAGE_KEY);
+    if (!checkpoint && clearInvalid) storage?.removeItem?.(SIMULATOR_RESUME_STORAGE_KEY);
     return checkpoint;
   } catch {
     return null;
