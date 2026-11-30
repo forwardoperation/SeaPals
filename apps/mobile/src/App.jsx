@@ -3,7 +3,6 @@ import { allCards, cardsById, getCardImage } from "@/data/cards";
 import { DEFAULT_PREBUILT_DECK_ID, getPlayableDeckById, getPrebuiltDeckById, prebuiltDecks } from "@/data/decks/prebuiltDecks";
 import { getPlayableSimulatorCheckpoint } from "@/app/simulator/playableSimulatorCheckpoint.js";
 import { Icon } from "./Icon.jsx";
-import { MenuOcean } from "./MenuOcean.jsx";
 import { PlayLobby, DeckPicker, LessonLibrary } from "./PlayLobby.jsx";
 import { SIMULATOR_V2_LESSONS, SIMULATOR_V2_LESSON_PROGRESS_KEY, parseSimulatorV2LessonProgress } from "@/app/simulator/simulatorV2Lessons.mjs";
 import { CORE_RULES } from "@/lib/rulesAssistant.mjs";
@@ -180,7 +179,10 @@ export default function App({ storage }) {
   const showMenuOcean = !playing || customSetupVisible;
 
   return <>
-    {showMenuOcean && <MenuOcean reducedMotion={settings.reducedMotion} />}
+    {showMenuOcean && <picture className="menu-ocean" aria-hidden="true">
+      <source media="(max-width: 700px)" srcSet="/images/backgrounds/ocean-dive-floor-mobile.webp" />
+      <img src="/images/backgrounds/ocean-dive-floor.webp" alt="" />
+    </picture>}
     {saveError ? <div className="save-alert" role="alert">{pendingPackId ? "Your pack hasn’t saved yet. Keep the app open and retry to see your cards." : "Your latest progress hasn’t saved yet. Keep the app open."} <button onClick={() => { void storage.flush().catch(() => {}); }}>Retry saving</button></div> : null}
     {message ? <div className="app-toast" role="status">{message}</div> : null}
     {playing ? <Suspense fallback={<div className={`boot-message${showMenuOcean ? " menu-loading" : ""}`} role="status">Loading game…</div>}>

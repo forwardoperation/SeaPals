@@ -42,9 +42,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   padding-bottom: calc(var(--dock) + env(safe-area-inset-bottom));
 }
 .menu-ocean { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; background: #062138; }
-.menu-ocean img, .menu-ocean video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 40% 60%; }
-.menu-ocean video { opacity: 0; }
-.menu-ocean video[data-playing="true"] { opacity: 1; }
+.menu-ocean img { width: 100%; height: 100%; object-fit: cover; object-position: 40% 60%; }
 .menu-ocean::after {
   content: "";
   position: absolute;
@@ -251,7 +249,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     background:
       linear-gradient(180deg, #041727ad 0%, #03203905 22%, #031c2f05 38%, #062138dc 60%, #081b2a 79%);
   }
-  .menu-ocean img, .menu-ocean video { object-position: center 22%; }
+  .menu-ocean img { object-position: center 22%; }
   .match-lobby { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 6px; padding: 2px 0 4px; }
   .deck-gallery { width: min(100%, 460px); margin-inline: auto; }
   .deck-stage { --box-height: clamp(94px, calc(100dvh - 510px - env(safe-area-inset-top) - env(safe-area-inset-bottom)), 318px); --box-lift: 15px; height: calc(var(--box-height) + 26px); }

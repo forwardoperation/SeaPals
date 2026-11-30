@@ -10,9 +10,8 @@ const repositoryRoot = path.resolve(appRoot, "../..");
 
 export default defineConfig({
   root: appRoot,
-  // App-local menu footage is served with byte ranges in development and copied into dist.
   // The asset plugin selects the shared game art from the website's public directory.
-  publicDir: path.join(appRoot, "public"),
+  publicDir: false,
   plugins: [
     {
       name: "shared-game-global-style",

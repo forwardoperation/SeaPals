@@ -41,51 +41,32 @@ test.beforeEach(async ({ context }) => {
   });
 });
 
-async function expectStillOcean(ocean) {
-  const still = ocean.locator("picture img");
-  await expect(still).toBeVisible();
-  await expect.poll(() => still.evaluate((image) => image.complete && image.naturalWidth > 0)).toBe(true);
-  await expect.poll(() => ocean.locator("video").evaluateAll((videos) => videos.every((video) => {
-    const style = getComputedStyle(video);
-    return style.visibility === "hidden" || style.display === "none" || Number(style.opacity) === 0;
-  }))).toBe(true);
-}
-
-test("the reef loop continues through the menus and stops when a custom match starts", async ({ page, browserName }) => {
+test("menus share the original static reef artwork and leave the match board clear", async ({ page }) => {
+  const mediaRequests = [];
+  page.on("request", (request) => {
+    if (request.resourceType() === "media") mediaRequests.push(request.url());
+  });
   await page.goto("/");
-  const ocean = page.locator(".menu-ocean");
-  const video = ocean.locator("video");
-  const image = ocean.locator("picture img");
-  const asset = `ocean-dive-floor${page.viewportSize().width <= 700 ? "-mobile" : ""}`;
-  const origin = new URL(page.url()).origin;
-  await expect(ocean).toHaveAttribute("aria-hidden", "true");
-  const poster = `${origin}/media/${asset}.webp`;
-  await expect.poll(() => image.evaluate((element) => element.currentSrc)).toBe(poster);
-  await expect(video).toHaveJSProperty("poster", poster);
-  await expect.poll(() => video.evaluate((element) => element.currentSrc)).toBe(`${origin}/media/${asset}.mp4`);
-  for (const property of ["loop", "muted", "playsInline"]) await expect(video).toHaveJSProperty(property, true);
-
-  // Windows Playwright WebKit can report H.264 support but lack a system decoder.
-  const mayLackDecoder = process.platform === "win32" && browserName === "webkit";
-  await expect.poll(() => video.evaluate((element, allowUnsupported) =>
-    (!element.paused && element.currentTime > 0 && element.videoWidth > 0) ||
-    (allowUnsupported && element.error?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED), mayLackDecoder)
-  ).toBe(true);
-  if (await video.evaluate((element) => element.error !== null)) {
-    await expectStillOcean(ocean);
-  } else {
-    await expect(video).toHaveCSS("opacity", "1");
-    await video.evaluate((element) => { element.currentTime = element.duration - 0.2; });
-    await expect.poll(() => video.evaluate((element) =>
-      !element.seeking && !element.paused && element.currentTime < element.duration / 2)
-    ).toBe(true);
+  const ocean = page.locator("picture.menu-ocean");
+  const image = ocean.locator("img");
+  const size = page.viewportSize().width <= 700 ? "-mobile" : "";
+  const artwork = new URL(`/images/backgrounds/ocean-dive-floor${size}.webp`, page.url()).href;
+  async function expectReef() {
+    await expect(image).toBeVisible();
+    await expect.poll(() => image.evaluate((img) => img.complete && img.naturalWidth > 0 && img.currentSrc))
+      .toBe(artwork);
+    await expect(page.locator("video")).toHaveCount(0);
   }
+  await expect(ocean).toHaveAttribute("aria-hidden", "true");
+  await expectReef();
 
-  const originalPlayer = await video.elementHandle();
   await page.getByRole("button", { name: "Choose opponent", exact: true }).click();
+  await expectReef();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
-  expect(await video.evaluate((element, original) => element === original, originalPlayer)).toBe(true);
+  await expectReef();
+  await page.getByRole("checkbox", { name: "Reduce motion" }).check();
+  await expectReef();
   await page.getByRole("button", { name: "SeaRealm home" }).click();
   await page.getByRole("button", { name: "Match setup", exact: true }).click();
   const shell = page.locator(".seapals-game-shell");
@@ -95,11 +76,10 @@ test("the reef loop continues through the menus and stops when a custom match st
   await expect(setup).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(setup).toHaveCSS("background-image", "none");
   await expect(shell.locator(":scope > :visible")).toHaveCount(1);
-  expect(await video.evaluate((element, original) => element === original, originalPlayer)).toBe(true);
+  await expectReef();
+  expect(mediaRequests).toEqual([]);
   await page.getByRole("button", { name: "Start Match", exact: true }).click();
   await expect(ocean).toHaveCount(0);
-  await expect.poll(() => originalPlayer.evaluate((element) => element.paused)).toBe(true);
-  await originalPlayer.dispose();
 
   await page.getByRole("button", { name: /^Flip the opening coin/ }).click();
   await page.getByRole("button", { name: "Begin Setup", exact: true }).click();
@@ -107,37 +87,11 @@ test("the reef loop continues through the menus and stops when a custom match st
   await gameMenu.click();
   await page.getByRole("button", { name: "Start New Game", exact: true }).click();
   await expect(setup).toBeVisible();
-  await expect(ocean).toBeVisible();
+  await expectReef();
   await expect(gameMenu).toBeHidden();
   await setup.getByRole("button", { name: /Back to game/ }).click();
   await expect(ocean).toHaveCount(0);
   await expect(gameMenu).toBeVisible();
-});
-
-test("reduced motion and unavailable footage keep the recorded reef poster visible", async ({ page }) => {
-  const requests = [];
-  await page.route("**/media/ocean-dive-floor*.mp4", (route) => {
-    requests.push(route.request().url());
-    return route.abort();
-  });
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/#settings");
-  const ocean = page.locator(".menu-ocean");
-  const video = ocean.locator("video");
-  await expectStillOcean(ocean);
-  await expect(video).toHaveCount(0);
-  expect(requests).toHaveLength(0);
-
-  const reduceMotion = page.getByRole("checkbox", { name: "Reduce motion" });
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await expect(reduceMotion).toBeChecked();
-  await expect(video).toHaveCount(0);
-  await reduceMotion.uncheck();
-  await expect.poll(() => requests.length).toBeGreaterThan(0);
-  await expectStillOcean(ocean);
-  await page.getByRole("button", { name: "SeaRealm home" }).click();
-  await expect(page.getByRole("button", { name: "Choose opponent", exact: true })).toBeVisible();
-  await expectStillOcean(ocean);
 });
 
 test("home, pack opening, card inspection and settings survive a reload", async ({ page }, testInfo) => {

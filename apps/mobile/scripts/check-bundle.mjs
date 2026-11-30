@@ -36,10 +36,7 @@ for (const card of allCards) {
   assert.ok(manifestPaths.has(image), `Card art is missing from the offline bundle: ${card.id} (${image})`);
 }
 for (const name of ["ocean-dive-floor", "ocean-dive-floor-mobile"]) {
-  const poster = await sharp(path.join(dist, "media", `${name}.webp`)).metadata();
-  assert.equal(poster.format, "webp", `Invalid reef poster: ${name}`);
-  const clip = await readFile(path.join(dist, "media", `${name}.mp4`));
-  assert.equal(clip.toString("ascii", 4, 8), "ftyp", `Missing MP4 header for ${name}`);
+  assert.ok(manifestPaths.has(`/images/backgrounds/${name}.webp`), `Missing menu background: ${name}`);
 }
 for (const filename of await readdir(path.join(dist, "assets"))) {
   if (!filename.endsWith(".js")) continue;
