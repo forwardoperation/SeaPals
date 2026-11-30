@@ -11,13 +11,15 @@
   background: #052f43;
 }
 
-.screen.standalone { background: #081b25; }
+:global([data-app-match-setup]) > :not(.screen) { display: none; }
+.screen.standalone { background: transparent; }
 .standalone .panel {
   width: min(100%, 34rem);
   padding: clamp(1rem, 4vw, 2.25rem);
-  border: 0;
-  background: transparent;
-  box-shadow: none;
+  border: 1px solid #9cc8dc4d;
+  border-radius: 1.3rem;
+  background: rgb(6 24 40 / 84%);
+  box-shadow: 0 12px 36px #03101e42;
   backdrop-filter: none;
 }
 .standalone .panel::before { display: none; }
@@ -25,12 +27,12 @@
 .standalone .title { display: block; margin: 1rem 0; }
 .standalone .select { font-size: 1rem; }
 .standalone .deckField, .standalone .difficultyField {
-  border-color: #37606a;
-  background: #102b35;
+  border-color: #9cc8dc42;
+  background: rgb(16 42 61 / 86%);
 }
 .standalone .startButton {
-  color: #07201e;
-  background: #bfeaa0;
+  color: #17232c;
+  background: linear-gradient(#ffd77a, #ffc55b);
   box-shadow: none;
 }
 .replacementNote { margin: 0; color: #f6d598; font-size: .875rem; }

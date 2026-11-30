@@ -35,6 +35,11 @@ for (const card of allCards) {
   const image = getCardImage(card).split("?")[0];
   assert.ok(manifestPaths.has(image), `Card art is missing from the offline bundle: ${card.id} (${image})`);
 }
+for (const name of ["ocean-dive-floor", "ocean-dive-floor-mobile"]) {
+  assert.ok(manifestPaths.has(`/images/backgrounds/${name}.webp`), `Missing reef poster: ${name}`);
+  const clip = await readFile(path.join(dist, "media", `${name}.mp4`));
+  assert.equal(clip.toString("ascii", 4, 8), "ftyp", `Missing MP4 header for ${name}`);
+}
 for (const filename of await readdir(path.join(dist, "assets"))) {
   if (!filename.endsWith(".js")) continue;
   const code = await readFile(path.join(dist, "assets", filename), "utf8");

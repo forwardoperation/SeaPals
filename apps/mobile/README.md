@@ -27,6 +27,8 @@ The Play tab opens on **Choose Your Deck**. Swipe the box or use the arrows to b
 
 The lobby uses SeaRealm’s physical deck boxes. The Open Ocean simulator deck uses the box labeled Pelagic Zone. Phone portrait places the deck above the match controls. Tablet landscape puts the deck and controls side by side.
 
+The menus and Custom Match share a silent, looping reef background. The light moves across the original deck-picker scene. Both video sizes are bundled for offline play. Reduce Motion and devices without video playback show the original still artwork.
+
 ## Development
 
 Use Node 22.12+ (Node 24 is tested). From the repository root:

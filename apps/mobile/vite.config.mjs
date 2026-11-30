@@ -10,9 +10,9 @@ const repositoryRoot = path.resolve(appRoot, "../..");
 
 export default defineConfig({
   root: appRoot,
-  // The website public directory also contains store/media assets. Bundle only
-  // the game assets selected below, with no remote website dependency.
-  publicDir: false,
+  // App-local menu footage is served with byte ranges in development and copied into dist.
+  // The asset plugin selects the shared game art from the website's public directory.
+  publicDir: path.join(appRoot, "public"),
   plugins: [
     {
       name: "shared-game-global-style",

@@ -22692,7 +22692,8 @@ export default function Simulator({
   }
 
   return (
-    <main className={`seapals-game-shell fixed inset-0 z-30 overflow-hidden bg-[#061522] p-2 text-slate-100 sm:p-3${previewExperience ? " seapals-simulator-preview" : ""}${embeddedLesson ? " seapals-embedded-lesson" : ""}${embeddedCompactConditionPanelTeaching ? " seapals-condition-teaching" : ""}${compactRpSourcePresentationActive ? " seapals-rp-source-focus" : ""}${tutorialHelpFloating ? " seapals-tutorial-help-floating" : ""}${tutorialHelpInline ? " seapals-tutorial-help-inline" : ""}${accessibilityReducedMotion ? " seapals-reduced-motion" : ""}${accessibilityHighContrast ? " seapals-high-contrast" : ""}`}>
+    <main data-app-match-setup={appRuntime && v2NewGameSetupActive ? "" : undefined}
+      className={`seapals-game-shell fixed inset-0 z-30 overflow-hidden bg-[#061522] p-2 text-slate-100 sm:p-3${previewExperience ? " seapals-simulator-preview" : ""}${embeddedLesson ? " seapals-embedded-lesson" : ""}${embeddedCompactConditionPanelTeaching ? " seapals-condition-teaching" : ""}${compactRpSourcePresentationActive ? " seapals-rp-source-focus" : ""}${tutorialHelpFloating ? " seapals-tutorial-help-floating" : ""}${tutorialHelpInline ? " seapals-tutorial-help-inline" : ""}${accessibilityReducedMotion ? " seapals-reduced-motion" : ""}${accessibilityHighContrast ? " seapals-high-contrast" : ""}`}>
       <style jsx global>{`
         .seapals-weakness-camera-focus {
           transition: transform 480ms cubic-bezier(.2, .8, .2, 1);
@@ -22996,6 +22997,7 @@ export default function Simulator({
           --seapals-mobile-hand-bottom: .2rem;
           --seapals-mobile-dock-clearance: calc(var(--seapals-mobile-hand-height) + var(--seapals-mobile-hand-bottom));
         }
+        .seapals-game-shell[data-app-match-setup] { background: transparent; }
         .seapals-hud-panel { background: linear-gradient(145deg, rgba(15,35,52,.96), rgba(8,24,39,.96)); }
         .seapals-arena-frame { box-shadow: 0 24px 80px rgba(0,0,0,.42), inset 0 1px rgba(255,255,255,.06); }
         .seapals-turn-button:not(:disabled) { animation: seapalsHudGlow 2.4s ease-in-out infinite; }
@@ -29184,6 +29186,7 @@ export default function Simulator({
       {v2NewGameSetupActive ? (
         <SimulatorV2NewGameSetup
           standalone={Boolean(appRuntime)}
+          onVisibilityChange={appRuntime?.onCustomSetupVisibilityChange}
           replacesMatch={Boolean(appRuntime && setupReplacesMatch)}
           initialVictoryTarget={pendingVictoryTarget}
           onHome={appRuntime?.onHome ?? null}

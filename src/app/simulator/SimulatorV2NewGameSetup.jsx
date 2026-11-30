@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { cardsById } from "@/data/cards";
 import { getDeckSimulationWarnings } from "@/lib/decks/deckSimulationWarnings.mjs";
@@ -24,6 +24,7 @@ export default function SimulatorV2NewGameSetup({
   onTutorial = null,
   standalone = false,
   onHome = null,
+  onVisibilityChange = null,
   initialVictoryTarget = 30,
   replacesMatch = false,
 }) {
@@ -50,6 +51,11 @@ export default function SimulatorV2NewGameSetup({
   const difficultyProgress = difficultyOptions.length > 1
     ? (difficultyIndex / (difficultyOptions.length - 1)) * 100
     : 0;
+
+  useLayoutEffect(() => {
+    onVisibilityChange?.(true);
+    return () => onVisibilityChange?.(false);
+  }, [onVisibilityChange]);
 
   useEffect(() => {
     const screen = screenRef.current;

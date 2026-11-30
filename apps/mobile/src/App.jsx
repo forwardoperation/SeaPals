@@ -3,6 +3,7 @@ import { allCards, cardsById, getCardImage } from "@/data/cards";
 import { DEFAULT_PREBUILT_DECK_ID, getPlayableDeckById, getPrebuiltDeckById, prebuiltDecks } from "@/data/decks/prebuiltDecks";
 import { getPlayableSimulatorCheckpoint } from "@/app/simulator/playableSimulatorCheckpoint.js";
 import { Icon } from "./Icon.jsx";
+import { MenuOcean } from "./MenuOcean.jsx";
 import { PlayLobby, DeckPicker, LessonLibrary } from "./PlayLobby.jsx";
 import { SIMULATOR_V2_LESSONS, SIMULATOR_V2_LESSON_PROGRESS_KEY, parseSimulatorV2LessonProgress } from "@/app/simulator/simulatorV2Lessons.mjs";
 import { CORE_RULES } from "@/lib/rulesAssistant.mjs";
@@ -51,6 +52,7 @@ function Modal({ title, onClose, children, className = "" }) {
 
 export default function App({ storage }) {
   const [route, setRoute] = useState(currentRoute);
+  const [customSetupVisible, setCustomSetupVisible] = useState(() => currentRoute() === "setup");
   const [activeDeck, setActiveDeck] = useState(() => getPrebuiltDeckById(storage.getItem(ACTIVE_DECK_KEY)) ?? STARTER);
   const [opponentDeck, setOpponentDeck] = useState(() => getPrebuiltDeckById(storage.getItem(OPPONENT_DECK_KEY)) ?? getPrebuiltDeckById(DEFAULT_PREBUILT_DECK_ID));
   const [showReplaceMatch, setShowReplaceMatch] = useState(false);
@@ -94,6 +96,7 @@ export default function App({ storage }) {
       const nextRoute = currentRoute();
       if (nextRoute !== "play") newMatchRequest.current = false;
       setShowReplaceMatch(false);
+      setCustomSetupVisible(nextRoute === "setup");
       setRoute(nextRoute);
       window.scrollTo(0, 0);
     };
@@ -143,7 +146,9 @@ export default function App({ storage }) {
     onHome: () => navigate("home"),
     onLessonComplete,
     onSelectLesson: (id) => navigate(`lesson/${id}`),
+    onCustomSetupVisibilityChange: setCustomSetupVisible,
     onMatchStart: () => {
+      setCustomSetupVisible(false);
       if (currentRoute() === "setup") window.history.replaceState(window.history.state, "", "#play");
     },
     accessibilitySettings: settings,
@@ -172,23 +177,21 @@ export default function App({ storage }) {
   const checkpoint = useMemo(() => inLobby ? getPlayableSimulatorCheckpoint(storage) : null, [inLobby, storage]);
   const lessonId = route.startsWith("lesson/") ? route.slice(7) : null;
   const playing = route === "play" || route === "setup" || Boolean(lessonId);
+  const showMenuOcean = !playing || customSetupVisible;
 
   return <>
+    {showMenuOcean && <MenuOcean reducedMotion={settings.reducedMotion} />}
     {saveError ? <div className="save-alert" role="alert">{pendingPackId ? "Your pack hasn’t saved yet. Keep the app open and retry to see your cards." : "Your latest progress hasn’t saved yet. Keep the app open."} <button onClick={() => { void storage.flush().catch(() => {}); }}>Retry saving</button></div> : null}
     {message ? <div className="app-toast" role="status">{message}</div> : null}
-    {playing ? <Suspense fallback={<div className="boot-message" role="status">Loading game…</div>}>
+    {playing ? <Suspense fallback={<div className={`boot-message${showMenuOcean ? " menu-loading" : ""}`} role="status">Loading game…</div>}>
       <Simulator key={route} initialDeckId={activeDeck.id} initialOpponentDeckId={opponentDeck.id} directMatch={route === "play"}
         initialLessonId={lessonId} onExitTutorial={openLearn} appRuntime={runtime} />
     </Suspense> : <div className={`mobile-app ${inLobby ? "lobby-screen" : "library-screen"}`}>
-      {inLobby && <picture className="lobby-water" aria-hidden="true">
-        <source media="(max-width: 700px)" srcSet="/images/backgrounds/ocean-dive-floor-mobile.webp" />
-        <img src="/images/backgrounds/ocean-dive-floor.webp" alt="" />
-      </picture>}
       <header className="app-header">
         <button className="brand-button" onClick={() => navigate("home")} aria-label="SeaRealm home"><img src="/images/brand/searealm-tcg-logo.png" alt="SeaRealm Trading Card Game" /></button>
         <button className="icon-button" onClick={() => navigate("settings")} aria-label="Settings"><Icon name="settings" /></button>
       </header>
-      <main className="app-content">
+      <main className={`app-content${route === "settings" ? " settings-content" : ""}`}>
         {inLobby && <PlayLobby deck={activeDeck} opponentDeck={opponentDeck} choosingOpponent={choosingOpponent}
           checkpoint={checkpoint} reducedMotion={settings.reducedMotion} onBrowse={choosingOpponent ? selectOpponent : selectDeck}
           onNext={() => navigate("opponent")} onBack={() => navigate("home")}
