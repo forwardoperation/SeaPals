@@ -44,7 +44,6 @@ function DeckProfile({ cards, reducedMotion }) {
         <dt>{label}</dt>
         <dd>
           <span className="profile-track" aria-hidden="true"><i style={{ width: `${scores[index]}%` }} /></span>
-          <span className="profile-score" aria-hidden="true">{Math.round(scores[index])}%</span>
           <span className="sr-only">{value}%</span>
         </dd>
       </div>

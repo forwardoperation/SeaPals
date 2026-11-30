@@ -144,10 +144,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .deck-profile { display: grid; gap: 6px; margin: 0; font-size: 14px; line-height: 1.3; }
 .deck-profile > div { display: grid; grid-template-columns: 6.3em minmax(0, 1fr); align-items: center; }
 .deck-profile dt { color: #c3dce8; font-weight: 550; }
-.deck-profile dd { display: flex; align-items: center; gap: 10px; margin: 0; }
-.profile-track { flex: 1; height: 5px; overflow: hidden; border-radius: 4px; background: #63829a52; }
+.deck-profile dd { margin: 0; }
+.profile-track { display: block; height: 5px; overflow: hidden; border-radius: 4px; background: #63829a52; }
 .profile-track i { display: block; height: 100%; background: #79d8e3; border-radius: inherit; transition-property: none; }
-.profile-score { min-width: 4ch; text-align: right; font-weight: 700; color: #eef9fb; font-variant-numeric: tabular-nums; }
 .match-setup, .match-back { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 8px; min-height: 44px; border: 0; background: none; color: #c9dce6; font-size: 14px; font-weight: 650; }
 .match-setup svg, .match-back svg { width: 17px; height: 17px; }
 .match-controls { margin-top: 23px; padding-top: 19px; border-top: 1px solid #c3e5f443; }
@@ -299,9 +298,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 @media (max-width: 700px) and (max-height: 700px), (orientation: landscape) and (max-height: 540px) {
   .deck-profile { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; font-size: 12px; }
-  .deck-profile > div { position: relative; grid-template-columns: 1fr auto; padding-bottom: 6px; }
-  .profile-score { min-width: 0; }
-  .profile-track { position: absolute; inset: auto 0 0; height: 3px; }
+  .deck-profile > div { grid-template-columns: 1fr; row-gap: 3px; }
+  .profile-track { height: 3px; }
 }
 @media (orientation: landscape) and (max-height: 350px) {
   .match-lobby { padding-block: 0; }

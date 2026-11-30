@@ -174,13 +174,19 @@ test("match setup and guided lessons are reachable from the lobby without websit
   expect(apiCalls).toEqual([]);
 });
 
+function readBarPercentages(profile) {
+  return profile.locator(".profile-track").evaluateAll((tracks) => tracks.map((track) =>
+    100 * track.firstElementChild.getBoundingClientRect().width / track.getBoundingClientRect().width
+  ));
+}
+
 test("swiping shows the website's performance profile for both players and preserves each choice", async ({ page, browserName }, testInfo) => {
   if (page.viewportSize().width < 500) await page.setViewportSize({ width: 375, height: 667 });
   await page.goto("/");
   const stage = page.locator(".deck-stage");
   const title = page.getByRole("heading", { level: 1 });
   const profile = page.locator('dl[aria-label="Performance profile"]');
-  const scores = profile.locator(".profile-score");
+  const scores = profile.locator("dd");
   const coralGardenScores = ["18%", "36%", "41%", "39%", "35%"];
   const dropOffScores = ["33%", "40%", "35%", "35%", "36%"];
   const darknessShroudScores = ["31%", "29%", "21%", "34%", "33%"];
@@ -192,6 +198,7 @@ test("swiping shows the website's performance profile for both players and prese
   await expect(page.getByText("Choose your deck", { exact: true })).toBeVisible();
   await expect(title).toHaveText("Coral Garden");
   await expect(profile.locator("dt")).toHaveText(["Offense", "Defense", "Economy", "Consistency", "Tempo"]);
+  await expect(profile.locator("dd .sr-only")).toHaveText(coralGardenScores);
   await expect(scores).toHaveText(coralGardenScores);
   await previous.click();
   await expect(title).toHaveText("Disruption");
@@ -215,6 +222,7 @@ test("swiping shows the website's performance profile for both players and prese
   await stage.press("ArrowRight");
   await expect(title).toHaveText("Darkness Shroud");
   await expect(scores).toHaveText(darknessShroudScores);
+  await expect.poll(async () => (await readBarPercentages(profile)).map((fill) => `${Math.round(fill)}%`)).toEqual(darknessShroudScores);
   await expect(play).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("opponent.png"), fullPage: true, animations: "disabled" });
   await page.getByRole("button", { name: "Back", exact: true }).click();
@@ -236,33 +244,25 @@ test("swiping shows the website's performance profile for both players and prese
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test("rating bars persist and reverse direction from their displayed values", async ({ page }) => {
+test("rating bars persist and reverse direction from their current widths", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
   await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
   await page.goto("/");
   const profile = page.locator(".deck-profile");
-  const score = profile.locator(".profile-score").first();
-  const readOffense = () => profile.locator("dd").first().evaluate((row) => {
-    const track = row.querySelector(".profile-track");
-    return {
-      score: parseInt(row.querySelector(".profile-score").textContent, 10),
-      fill: 100 * track.firstElementChild.getBoundingClientRect().width / track.getBoundingClientRect().width,
-    };
-  });
+  const score = profile.locator("dd").first();
+  const readOffense = async () => (await readBarPercentages(profile))[0];
   await expect(score).toHaveText("18%");
   const original = await profile.evaluateHandle((list) => [
-    list, ...list.querySelectorAll("dt, dd, .profile-track, .profile-track > *, .profile-score"),
+    list, ...list.querySelectorAll("dt, dd, .profile-track, .profile-track > *"),
   ]);
 
   await page.getByRole("button", { name: "Previous deck" }).dispatchEvent("click");
   await expect(page.getByRole("heading", { name: "Disruption", exact: true })).toBeVisible();
   await page.clock.runFor(96);
   const rising = await readOffense();
-  expect(rising.score).toBeGreaterThan(18);
-  expect(rising.score).toBeLessThan(48);
-  expect(Math.abs(rising.fill - rising.score)).toBeLessThan(1);
-  await expect(score).toHaveAttribute("aria-hidden", "true");
-  await expect(profile.locator("dd").first()).toMatchAriaSnapshot(`
+  expect(rising).toBeGreaterThan(18);
+  expect(rising).toBeLessThan(48);
+  await expect(score).toMatchAriaSnapshot(`
     - definition: 48%
   `);
 
@@ -271,16 +271,15 @@ test("rating bars persist and reverse direction from their displayed values", as
   expect(await readOffense()).toEqual(rising);
   await page.clock.runFor(96);
   const falling = await readOffense();
-  expect(falling.score).toBeLessThan(rising.score);
-  expect(falling.score).toBeGreaterThan(18);
-  expect(Math.abs(falling.fill - falling.score)).toBeLessThan(1);
+  expect(falling).toBeLessThan(rising);
+  expect(falling).toBeGreaterThan(18);
   await page.clock.runFor(600);
-  await expect(score).toHaveText("18%");
+  expect(await readOffense()).toBeCloseTo(18, 1);
 
   await page.getByRole("button", { name: "Choose opponent", exact: true }).dispatchEvent("click");
   await expect(page.getByText("Choose opponent’s deck", { exact: true })).toBeVisible();
   await page.clock.runFor(600);
-  await expect(score).toHaveText("33%");
+  expect(await readOffense()).toBeCloseTo(33, 1);
   expect(await profile.evaluate((list, nodes) => nodes.every((node) => list.contains(node)), original)).toBe(true);
   await original.dispose();
 
@@ -291,7 +290,7 @@ test("rating bars persist and reverse direction from their displayed values", as
   await expect(score).toHaveText("18%");
   await page.getByRole("button", { name: "Previous deck" }).dispatchEvent("click");
   await expect(score).toHaveText("48%");
-  expect((await readOffense()).fill).toBeCloseTo(48, 1);
+  expect(await readOffense()).toBeCloseTo(48, 1);
 });
 
 test("Play match uses both chosen decks and protects a saved match until replacement", async ({ page }) => {
