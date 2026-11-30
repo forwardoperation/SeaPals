@@ -917,6 +917,7 @@ test("the V2 Condition button opens the exact active card specifics and safely h
   assert.match(openConditionDetails, /sourceCardId:\s*activeCondition\.id/);
   assert.match(openConditionDetails, /title:\s*activeCondition\.name/);
   assert.match(openConditionDetails, /message:\s*activeCondition\.text/);
+  assert.match(simulatorSource, /conditionDetailEvent \? conditionDetailCard\?\.image && \(\s*<img src=\{conditionDetailCard\.image\}/);
   assert.match(
     simulatorSource,
     /id="seapals-event-dialog"[\s\S]*?role="dialog"[\s\S]*?data-v2-condition-details=\{eventOverlay\.type === "condition-detail" \? "true" : undefined\}/,

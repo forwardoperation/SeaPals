@@ -3503,6 +3503,10 @@ function CompactSearchEmpty({ detail, actionLabel, onAction }) {
   );
 }
 
+function focusConditionDialog(dialog) {
+  dialog?.focus({ preventScroll: true });
+}
+
 function getCompactDialogFocusableControls(container) {
   if (!container) return [];
   return [...container.querySelectorAll(
@@ -7836,6 +7840,7 @@ export default function Simulator({
       }
     : checkpointTutorialHelp;
   const compactTurnStage = compactTurnSequence?.stages?.[compactTurnSequence.stageIndex] ?? null;
+  const compactConditionImage = getCardImage(compactTurnSequence?.condition);
   const weaknessFocusActive = shouldTeachSimulatorV2CoralDiseaseWeakness({
     lessonId: embeddedLesson?.id,
     stageKind: compactTurnStage?.kind,
@@ -24771,7 +24776,24 @@ export default function Simulator({
           pointer-events: auto;
           animation: seapalsCompactConditionBannerIn 280ms cubic-bezier(.18,.78,.2,1) both;
         }
-        .seapals-compact-turn-banner.is-condition > span {
+        .seapals-compact-condition-art {
+          display: block;
+          width: min(100%, 29dvh, 15rem);
+          height: auto;
+          margin: 0 auto .8rem;
+          border-radius: .55rem;
+        }
+        @media (min-width: 36rem) {
+          .seapals-compact-turn-banner.is-condition {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 1.1rem;
+          }
+          .seapals-compact-condition-art { flex: none; width: 40%; margin: 0; }
+          .seapals-compact-condition-art + .seapals-compact-condition-copy { text-align: left; }
+        }
+        .seapals-compact-condition-copy > span {
           display: block;
           color: #c4b5fd;
           font-size: .62rem;
@@ -24779,17 +24801,17 @@ export default function Simulator({
           letter-spacing: .2em;
           text-transform: uppercase;
         }
-        .seapals-compact-turn-banner.is-condition > strong {
+        .seapals-compact-condition-copy > strong {
           display: block;
           margin-top: .2rem;
           font-size: clamp(.95rem, 4vw, 1.25rem);
           font-weight: 950;
         }
-        .seapals-compact-turn-banner.is-condition > p {
+        .seapals-compact-condition-copy > p {
           margin: .28rem auto 0;
           max-width: 29rem;
           color: rgba(237, 233, 254, .82);
-          font-size: clamp(.68rem, 2.7vw, .82rem);
+          font-size: .875rem;
           font-weight: 650;
           line-height: 1.35;
         }
@@ -25678,6 +25700,15 @@ export default function Simulator({
         }
         .seapals-reef-divider-handle[aria-disabled="true"] { pointer-events: none; }
         .seapals-condition-detail-layer { z-index: 170 !important; }
+        @media (max-height: 40rem) {
+          .seapals-condition-detail-layer .seapals-event-card { padding: .875rem; }
+          .seapals-condition-detail-layout > img { max-width: 27dvh; }
+        }
+        @media (min-width: 40rem) and (max-height: 32rem) {
+          .seapals-condition-detail-layout:has(> img) { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+          .seapals-condition-detail-layout > img { max-width: 72dvh; }
+          .seapals-condition-detail-layout #seapals-event-message { font-size: 1rem; line-height: 1.4; }
+        }
         .seapals-reduced-motion .seapals-compact-turn-banner,
         .seapals-reduced-motion .seapals-combat-result-checkpoint { animation: none !important; }
         .seapals-reduced-motion .seapals-opponent-placement-flight,
@@ -28566,16 +28597,19 @@ export default function Simulator({
               event.currentTarget.querySelector("button")?.focus();
             }}
           >
-            <span>Round {compactTurnSequence.roundNumber} condition</span>
-            <strong id="seapals-compact-condition-title">{compactTurnSequence.condition?.name ?? "No active condition"}</strong>
-            {compactTurnSequence.condition?.text ? <p id="seapals-compact-condition-text">{compactTurnSequence.condition.text}</p> : null}
-            <button
-              type="button"
-              autoFocus
-              className="seapals-compact-condition-continue"
-              data-compact-condition-continue
-              onClick={continueCompactCondition}
-            >Continue</button>
+            {compactConditionImage && <img className="seapals-compact-condition-art" src={compactConditionImage} alt="" width={525} height={375} />}
+            <div className="seapals-compact-condition-copy">
+              <span>Round {compactTurnSequence.roundNumber} condition</span>
+              <strong id="seapals-compact-condition-title">{compactTurnSequence.condition?.name ?? "No active condition"}</strong>
+              {compactTurnSequence.condition?.text ? <p id="seapals-compact-condition-text">{compactTurnSequence.condition.text}</p> : null}
+              <button
+                type="button"
+                autoFocus
+                className="seapals-compact-condition-continue"
+                data-compact-condition-continue
+                onClick={continueCompactCondition}
+              >Continue</button>
+            </div>
           </section>
         )
       ) : null}
@@ -29209,6 +29243,8 @@ export default function Simulator({
         <div
           className={`fixed inset-0 z-[90] flex items-start justify-center bg-slate-950/80 p-3 backdrop-blur-sm sm:items-center sm:p-5 ${conditionDetailEvent ? "seapals-condition-detail-layer" : ""} ${compactDialogEvent ? "overflow-hidden" : "overflow-y-auto"}`}
           id="seapals-event-dialog"
+          ref={conditionDetailEvent ? focusConditionDialog : null}
+          tabIndex={conditionDetailEvent ? -1 : undefined}
           hidden={v2NewGameSetupActive || resumeHydrationPending || Boolean(resumeCheckpoint)}
           style={v2NewGameSetupActive || resumeHydrationPending || resumeCheckpoint ? { display: "none" } : undefined}
           role="dialog"
@@ -29229,7 +29265,7 @@ export default function Simulator({
             if (!controls.length) return;
             const first = controls[0];
             const last = controls[controls.length - 1];
-            if (keyboardEvent.shiftKey && document.activeElement === first) {
+            if (keyboardEvent.shiftKey && (document.activeElement === first || document.activeElement === keyboardEvent.currentTarget)) {
               keyboardEvent.preventDefault();
               last.focus();
             } else if (!keyboardEvent.shiftKey && document.activeElement === last) {
@@ -29239,13 +29275,16 @@ export default function Simulator({
           }}
         >
           <div
-            className={`seapals-event-card my-auto w-full rounded-[1.5rem] border border-cyan-300/50 bg-slate-900 text-white shadow-2xl sm:rounded-[2rem] ${compactDrawResultEvent ? "seapals-compact-draw-event max-w-3xl" : compactDeckSearchEvent ? "seapals-compact-search-event max-w-3xl" : compactDeckOrderEvent ? "seapals-compact-order-event max-w-xl" : conditionDetailEvent ? "max-h-[calc(100dvh-1.5rem)] max-w-lg overflow-y-auto border-violet-300/55 p-5 sm:max-h-[calc(100dvh-2.5rem)] sm:p-7" : "max-h-[calc(100dvh-1.5rem)] max-w-5xl overflow-y-auto p-4 sm:max-h-[calc(100dvh-2.5rem)] sm:p-6"}`}
+            className={`seapals-event-card my-auto w-full rounded-[1.5rem] border border-cyan-300/50 bg-slate-900 text-white shadow-2xl sm:rounded-[2rem] ${compactDrawResultEvent ? "seapals-compact-draw-event max-w-3xl" : compactDeckSearchEvent ? "seapals-compact-search-event max-w-3xl" : compactDeckOrderEvent ? "seapals-compact-order-event max-w-xl" : conditionDetailEvent ? "max-h-[calc(100dvh-1.5rem)] max-w-3xl overflow-y-auto border-violet-300/55 p-5 sm:max-h-[calc(100dvh-2.5rem)] sm:p-7" : "max-h-[calc(100dvh-1.5rem)] max-w-5xl overflow-y-auto p-4 sm:max-h-[calc(100dvh-2.5rem)] sm:p-6"}`}
             data-compact-draw-result={compactDrawResultEvent ? "true" : undefined}
             data-compact-deck-search={compactDeckSearchEvent ? eventOverlay.type : undefined}
             data-compact-deck-order={compactDeckOrderEvent ? eventOverlay.type : undefined}
           >
-            <div className={compactDrawResultEvent ? "seapals-compact-draw-layout mx-auto min-w-0 max-w-3xl" : compactDeckSearchEvent ? "seapals-compact-search-layout mx-auto min-w-0 max-w-3xl" : compactDeckOrderEvent ? "seapals-compact-order-layout mx-auto min-w-0 max-w-xl" : conditionDetailEvent ? "mx-auto max-w-lg text-left" : eventOverlay.sourceCardId ? "grid gap-6 md:grid-cols-[260px_1fr]" : "mx-auto max-w-3xl text-center"}>
-              {eventOverlay.sourceCardId && !compactDialogEvent ? <div hidden={conditionDetailEvent} className={`rounded-3xl bg-white/10 p-4 ${eventOverlay.defenderCardId ? "grid grid-cols-2 gap-2 md:grid-cols-1" : ""}`}>
+            <div className={compactDrawResultEvent ? "seapals-compact-draw-layout mx-auto min-w-0 max-w-3xl" : compactDeckSearchEvent ? "seapals-compact-search-layout mx-auto min-w-0 max-w-3xl" : compactDeckOrderEvent ? "seapals-compact-order-layout mx-auto min-w-0 max-w-xl" : conditionDetailEvent ? "seapals-condition-detail-layout grid items-center gap-4 text-left sm:auto-cols-fr sm:grid-flow-col sm:gap-6" : eventOverlay.sourceCardId ? "grid gap-6 md:grid-cols-[260px_1fr]" : "mx-auto max-w-3xl text-center"}>
+              {conditionDetailEvent ? conditionDetailCard?.image && (
+                <img src={conditionDetailCard.image} alt={`${conditionDetailCard.name} Condition card`} width={525} height={375}
+                  className="h-auto w-full max-w-[38dvh] justify-self-center rounded-xl object-contain shadow-lg sm:max-w-none" />
+              ) : eventOverlay.sourceCardId && !compactDialogEvent ? <div className={`rounded-3xl bg-white/10 p-4 ${eventOverlay.defenderCardId ? "grid grid-cols-2 gap-2 md:grid-cols-1" : ""}`}>
                 {eventOverlay.sourceCardId ? <img src={cardsById[eventOverlay.sourceCardId]?.image} alt={cardsById[eventOverlay.sourceCardId]?.name} className="h-80 w-full rounded-2xl bg-white object-contain" /> : null}
                 {eventOverlay.defenderCardId ? <img src={cardsById[eventOverlay.defenderCardId]?.image} alt={cardsById[eventOverlay.defenderCardId]?.name} className="h-80 w-full rounded-2xl bg-white object-contain" /> : null}
               </div> : null}
@@ -30055,7 +30094,7 @@ export default function Simulator({
                     {eventOverlay.revealedCards?.length ? <div className="mb-5"><div className="mb-2 text-xs font-black uppercase tracking-[0.2em] text-amber-300">Revealed to You</div><div className="grid max-h-72 grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-3">{eventOverlay.revealedCards.map((cardId, index) => { const card = cardsById[cardId]; return <div key={`${cardId}-${index}`} className="rounded-xl border-2 border-amber-400 bg-amber-400/10 p-2 text-center"><img src={card?.image} alt={card?.name} className="h-40 w-full rounded-lg bg-white object-contain" /><div className="mt-1 truncate text-xs font-black text-amber-100">{card?.name}</div><div className="text-[10px] font-bold uppercase text-amber-300">Revealed by opponent</div></div>; })}</div></div> : null}
                     {eventOverlay.drawnCards?.length ? <div className="mb-5 grid max-h-64 grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-3">{eventOverlay.drawnCards.map((entry, index) => { const card = cardsById[entry.cardId]; return <div key={`${entry.cardId}-${index}`} className={`rounded-xl border p-2 text-center ${entry.discarded ? "border-rose-400 bg-rose-500/10" : "border-cyan-400 bg-cyan-500/10"}`}><img src={card?.image} alt={card?.name} className="h-32 w-full rounded-lg bg-white object-contain" /><div className="mt-1 truncate text-xs font-bold">{card?.name}</div><div className="text-[10px] uppercase text-slate-300">{getPersonalDeckDisplayLabel(entry.source)}{entry.discarded ? " • discarded" : ""}</div></div>; })}</div> : null}
                     {eventOverlay.repeatDamageCounterAbilityId ? <button type="button" onClick={() => repeatDamageCounterMove(eventOverlay.repeatDamageCounterAbilityId)} className="mr-3 rounded-full bg-violet-600 px-7 py-3 font-black text-white">Move Another Counter</button> : null}
-                    <button type="button" autoFocus={conditionDetailEvent || undefined} onClick={conditionDetailEvent ? closeConditionDetails : closeEventOverlay} className={`rounded-full px-7 py-3 font-black text-white ${conditionDetailEvent || eventOverlay.sourceCardId ? "self-start" : "self-center"} ${conditionDetailEvent ? "bg-violet-600 hover:bg-violet-500" : eventOverlay.success ? "bg-emerald-500" : "bg-cyan-600"}`}>
+                    <button type="button" onClick={conditionDetailEvent ? closeConditionDetails : closeEventOverlay} className={`rounded-full px-7 py-3 font-black text-white ${conditionDetailEvent || eventOverlay.sourceCardId ? "self-start" : "self-center"} ${conditionDetailEvent ? "bg-violet-600 hover:bg-violet-500" : eventOverlay.success ? "bg-emerald-500" : "bg-cyan-600"}`}>
                       {eventOverlay.continueLabel ?? (conditionDetailEvent ? "Close" : "Continue")}
                     </button>
                   </div>

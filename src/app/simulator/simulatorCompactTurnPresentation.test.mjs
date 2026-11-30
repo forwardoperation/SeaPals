@@ -46,6 +46,8 @@ test("turn notices stay transient while nonlesson conditions use the compact boa
   assert.match(compactOverlay, /aria-hidden="true"/);
   assert.match(compactOverlay, /<strong>\{compactTurnSequence\.turnLabel\}<\/strong>/);
   assert.match(compactOverlay, /Round \{compactTurnSequence\.roundNumber\} condition/);
+  assert.match(simulatorSource, /const compactConditionImage = getCardImage\(compactTurnSequence\?\.condition\)/);
+  assert.match(compactOverlay, /compactConditionImage && <img[^>]*src=\{compactConditionImage\}/);
   assert.match(compactOverlay, /compactTurnSequence\.condition\?\.text/);
   assert.match(compactOverlay, /role="dialog"/);
   assert.match(compactOverlay, /aria-modal="false"/);

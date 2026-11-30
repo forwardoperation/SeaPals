@@ -410,7 +410,7 @@ test("compact search supplies rail keys, focus traps, and inspector focus restor
   );
   assert.match(eventDialog, /keyboardEvent\.key !== "Tab"/);
   assert.match(eventDialog, /getCompactDialogFocusableControls\(keyboardEvent\.currentTarget\)/);
-  assert.match(eventDialog, /keyboardEvent\.shiftKey && document\.activeElement === first/);
+  assert.match(eventDialog, /keyboardEvent\.shiftKey && \(document\.activeElement === first \|\| document\.activeElement === keyboardEvent\.currentTarget\)/);
   assert.match(eventDialog, /document\.activeElement === last/);
   assert.match(eventDialog, /aria-hidden=\{inspectedCardData/);
   assert.match(eventDialog, /inert=\{inspectedCardData/);
