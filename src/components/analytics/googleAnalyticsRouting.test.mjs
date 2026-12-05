@@ -10,6 +10,7 @@ test("analytics excludes private and checkout-result routes", () => {
     "/dev/reefbound/play",
     "/auth",
     "/auth/callback",
+    "/app/account",
     "/store/success",
     "/store/success/details",
     "/store/cancel",

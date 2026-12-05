@@ -6,6 +6,7 @@ import { CARDS_PER_PACK } from "./collection.mjs";
 import { SHOP_ITEMS, WIN_CREDITS, newShopPurchaseId } from "./digitalShop.mjs";
 import { deckArtwork } from "./PlayLobby.jsx";
 import { Icon } from "./Icon.jsx";
+import PlayerAccount from "./PlayerAccount.jsx";
 import "./home-destinations.css";
 
 function DestinationLink({ route, icon, children, detail, onClick }) {
@@ -22,6 +23,8 @@ function PlayerProfile({ collection, completedLessonIds, activeDeck, matchSummar
   const owned = allCards.filter(({ id }) => collection.cards[id] > 0).length;
   const opened = Object.values(collection.packs).filter(({ cardIds }) => cardIds).length;
   return <>
+    <PlayerAccount />
+    <h2 className="player-device-title">On this device</h2>
     <div className="destination-rank">
       <span className="destination-rank-mark"><Icon name="trophy" /></span>
       <div><span className="destination-label">Local rank</span><h2>{matchSummary.rank}</h2></div>

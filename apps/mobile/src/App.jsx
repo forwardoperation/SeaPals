@@ -7,7 +7,7 @@ import { PlayLobby, DeckPicker, LessonLibrary } from "./PlayLobby.jsx";
 import HomeScreen, { HOME_MODES, HomeBalances } from "./HomeScreen.jsx";
 import { HomeDestinations } from "./HomeDestinations.jsx";
 import CustomDeckEditor from "./CustomDeckEditor.jsx";
-import { readCustomDecks, customDeckSnapshot, validateCustomDeck } from "./customDecks.mjs";
+import { readCustomDecks, saveCustomDeck, customDeckSnapshot, validateCustomDeck } from "./customDecks.mjs";
 import { getShopWallet, purchaseShopItem } from "./digitalShop.mjs";
 import { LOCAL_MATCHES_KEY, createLocalMatch, readLocalMatches, recordLocalMatchResult, summarizeLocalMatches } from "./localMatches.mjs";
 import { SIMULATOR_V2_LESSONS, SIMULATOR_V2_LESSON_PROGRESS_KEY, parseSimulatorV2LessonProgress } from "@/app/simulator/simulatorV2Lessons.mjs";
@@ -29,7 +29,7 @@ const TABS = [
   { route: "decks", label: "Decks", icon: "decks" },
   { route: "collection", label: "Card Dex", icon: "collection" },
   { route: "shop", label: "Shop", icon: "shop" },
-  { route: "menu", label: "Menu", icon: "menu" },
+  { route: "profile", label: "Profile", icon: "profile" },
 ];
 const ROUTES = new Set([...TABS.map((tab) => tab.route), ...DESTINATIONS, "lobby", "opponent", "settings", "rules", "play", "setup", "collect", "learn"]);
 function currentRoute() {
@@ -107,13 +107,20 @@ export default function App({ storage }) {
   });
   // Keep the drawn cards for every save retry. Publish them when storage confirms the write.
   const stagedCollection = useRef(collection);
-  const playableCustomDecks = useMemo(() => customDecks.filter((deck) => validateCustomDeck(deck, collection.cards, cardsById).isValid), [customDecks, collection.cards]);
-  const activeDeck = playableCustomDecks.find((deck) => deck.id === activeDeckId) ?? getPrebuiltDeckById(activeDeckId) ?? STARTER;
-  function saveDeck(deck) {
+  const deckValidations = useMemo(() => new Map(customDecks.map((deck) =>
+    [deck.id, validateCustomDeck(deck, collection.cards, cardsById)])), [customDecks, collection.cards]);
+  const playableCustomDecks = useMemo(() => customDecks.filter((deck) => deckValidations.get(deck.id).isValid), [customDecks, deckValidations]);
+  const activeDeck = customDecks.find((deck) => deck.id === activeDeckId) ?? getPrebuiltDeckById(activeDeckId) ?? STARTER;
+  const draftSelected = deckValidations.get(activeDeck.id)?.isValid === false;
+  async function saveDeck(deck) {
+    const editingRoute = currentRoute();
+    const saved = saveCustomDeck(storage, deck);
+    storage.setItem(ACTIVE_DECK_KEY, saved.id);
+    prepareMode(homeMode === "ranked" ? "ranked" : "casual");
+    await storage.flush();
     setCustomDecks(readCustomDecks(storage));
-    if (validateCustomDeck(deck, collection.cards, cardsById).isValid) selectDeck(deck);
-    else if (activeDeckId === deck.id) selectDeck(STARTER);
-    navigate("decks");
+    setActiveDeckId(storage.getItem(ACTIVE_DECK_KEY));
+    if (currentRoute() === editingRoute) navigate("lobby");
   }
   const [settings, setSettings] = useState(() => {
     try {
@@ -236,9 +243,12 @@ export default function App({ storage }) {
     stagedCollection.current = next;
     storage.setItem(COLLECTION_KEY, JSON.stringify(next));
   }
-  const choosingOpponent = route === "opponent";
+  const choosingOpponent = route === "opponent" && !draftSelected;
+  useEffect(() => {
+    if (route === "opponent" && draftSelected) window.location.replace("#lobby");
+  }, [route, draftSelected]);
   const home = route === "home";
-  const inLobby = route === "lobby" || choosingOpponent;
+  const inLobby = route === "lobby" || route === "opponent";
   const checkpoint = useMemo(() => home || inLobby ? getPlayableSimulatorCheckpoint(storage) : null, [home, inLobby, storage]);
   const lessonId = route.startsWith("lesson/") ? route.slice(7) : null;
   const playing = route === "play" || route === "setup" || Boolean(lessonId);
@@ -246,7 +256,7 @@ export default function App({ storage }) {
   const editor = route.startsWith("deck/");
   const editingDeck = editor ? customDecks.find((deck) => deck.id === route.slice(5)) : null;
   const navRoute = TABS.some((tab) => tab.route === route) ? route :
-    editor ? "decks" : route === "collect" ? "collection" : inLobby || playing ? "home" : "menu";
+    editor ? "decks" : route === "collect" ? "collection" : inLobby || playing ? "home" : "profile";
 
   return <>
     {showMenuOcean && <picture className="menu-ocean" aria-hidden="true">
@@ -256,12 +266,14 @@ export default function App({ storage }) {
     {saveError ? <div className="save-alert" role="alert">{pendingPackId ? "Your pack hasn’t saved yet. Keep the app open and retry to see your cards." : "Your latest progress hasn’t saved yet. Keep the app open."} <button onClick={() => { void storage.flush().catch(() => {}); }}>Retry saving</button></div> : null}
     {message ? <div className="app-toast" role="status">{message}</div> : null}
     {playing ? <div className="app-game-viewport"><Suspense fallback={<div className={`boot-message${showMenuOcean ? " menu-loading" : ""}`} role="status">Loading game…</div>}>
-      <Simulator key={route} initialDeckId={activeDeck.id} initialOpponentDeckId={opponentDeck.id} directMatch={route === "play"}
+      <Simulator key={route} initialDeckId={draftSelected ? STARTER.id : activeDeck.id} initialOpponentDeckId={opponentDeck.id} directMatch={route === "play"}
         initialLessonId={lessonId} onExitTutorial={openLearn} appRuntime={runtime} />
     </Suspense></div> : <div className={`mobile-app ${home ? "home-screen" : inLobby ? "lobby-screen" : "library-screen"}`}>
       <header className="app-header">
         <button className="brand-button" onClick={() => navigate("home")} aria-label="SeaRealm home"><img src="/images/brand/searealm-tcg-logo.png" alt="SeaRealm Trading Card Game" /></button>
-        {home ? <HomeBalances cards={owned.length} packs={unopened.length} credits={wallet.balance} navigate={(target) => { if (target === "collection") setOwnedOnly(true); navigate(target); }} /> : <button className="icon-button" onClick={() => navigate("settings")} aria-label="Settings"><Icon name="settings" /></button>}
+        {home ? <HomeBalances cards={owned.length} packs={unopened.length} credits={wallet.balance} navigate={(target) => { if (target === "collection") setOwnedOnly(true); navigate(target); }} />
+          : route === "profile" ? <button className="icon-button" onClick={() => navigate("menu")} aria-label="Menu"><Icon name="menu" /></button>
+          : <button className="icon-button" onClick={() => navigate("settings")} aria-label="Settings"><Icon name="settings" /></button>}
       </header>
       <main className={`app-content${route === "settings" ? " settings-content" : ""}`}>
         {home && <HomeScreen mode={homeMode} onMode={chooseMode} onStart={enterMode} activeDeck={activeDeck} matchSummary={matchSummary}
@@ -271,9 +283,9 @@ export default function App({ storage }) {
           saveError={saveError} onRetrySave={() => { void storage.flush().catch(() => {}); }}
           onSelectPack={(id) => { setSelectedPackId(id); navigate("collect"); }}/>}
         {editor && (editingDeck || route === "deck/new"
-          ? <CustomDeckEditor key={route} deck={editingDeck} collection={collection} storage={storage} onSave={saveDeck} onCancel={() => navigate("decks")} />
+          ? <CustomDeckEditor key={route} deck={editingDeck} collection={collection} onSave={saveDeck} onCancel={() => navigate("decks")} />
           : <div className="page-heading"><h1>Deck unavailable</h1><button className="secondary-button" onClick={() => navigate("decks")}>Back to decks</button></div>)}
-        {inLobby && <PlayLobby deck={activeDeck} opponentDeck={opponentDeck} choosingOpponent={choosingOpponent} matchMode={matchMode} customDecks={playableCustomDecks}
+        {inLobby && <PlayLobby deck={activeDeck} opponentDeck={opponentDeck} choosingOpponent={choosingOpponent} matchMode={matchMode} customDecks={customDecks} deckValidations={deckValidations}
           checkpoint={checkpoint} reducedMotion={settings.reducedMotion} onBrowse={choosingOpponent ? selectOpponent : selectDeck}
           onNext={() => navigate("opponent")} onBack={() => navigate("lobby")}
           onPlay={() => checkpoint ? setShowReplaceMatch(true) : startMatch()} navigate={navigate} />}

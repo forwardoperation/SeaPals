@@ -8,7 +8,8 @@ import styles from "./OceanBackground.module.css";
 import RulesChat from "@/components/rules/RulesChat";
 
 export default function SiteFrame({ children }) {
-  if (usePathname() === "/admin/manufacturing") return children;
+  const pathname = usePathname();
+  if (pathname === "/admin/manufacturing" || pathname === "/app/account") return children;
   return <>
     <OceanBackground />
     <div className="mx-auto max-w-6xl px-6 py-6 md:px-10">

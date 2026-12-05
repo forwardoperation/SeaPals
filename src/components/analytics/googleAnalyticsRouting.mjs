@@ -2,6 +2,7 @@ const EXCLUDED_ANALYTICS_PATHS = Object.freeze([
   "/adventure",
   "/dev/reefbound",
   "/auth",
+  "/app/account",
   "/store/success",
   "/store/cancel",
   "/admin",

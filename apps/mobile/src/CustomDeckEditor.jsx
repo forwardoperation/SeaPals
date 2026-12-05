@@ -5,7 +5,7 @@ import masterSetList from "@/data/gallery-set-list.json";
 import galleryImages from "@/data/gallery-images.json";
 import { ADVENTURE_DECK_RULES } from "@/app/adventure/adventureDecks.mjs";
 import { RARITY_ORDER } from "@/lib/setListData.mjs";
-import { buildEditorLibrary, deckCounts, filterEditorLibrary, saveCustomDeck, validateCustomDeck } from "./customDecks.mjs";
+import { buildEditorLibrary, deckCounts, filterEditorLibrary, validateCustomDeck } from "./customDecks.mjs";
 import "./custom-deck-editor.css";
 
 const library = buildEditorLibrary(allCards, masterSetList, galleryImages);
@@ -65,7 +65,7 @@ function FilterSelect({ label, value, onChange, children }) {
   return <label className="editor-filter"><span>{label}</span><select value={value} onChange={(event) => onChange(event.target.value)}>{children}</select></label>;
 }
 
-export default function CustomDeckEditor({ deck, collection, storage, onSave, onCancel }) {
+export default function CustomDeckEditor({ deck, collection, onSave, onCancel }) {
   const [id] = useState(() => deck?.id ?? `custom-${crypto.randomUUID()}`);
   const [name, setName] = useState(deck?.name ?? "");
   const [counts, setCounts] = useState(() => deckCounts(deck?.cards ?? []));
@@ -101,9 +101,7 @@ export default function CustomDeckEditor({ deck, collection, storage, onSave, on
     setSaving(true);
     setError("");
     try {
-      const saved = saveCustomDeck(storage, { id, name, cards: entries });
-      await storage.flush();
-      onSave(saved);
+      await onSave({ id, name, cards: entries });
     } catch (cause) {
       setError(cause?.message || "Couldn’t save this deck. Try again.");
     } finally {

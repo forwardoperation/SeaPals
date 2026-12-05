@@ -78,10 +78,12 @@ test("a saved custom deck can be picked, resumed and replayed after leaving the 
   await page.getByRole("button", { name: "Add to deck", exact: true }).click();
   await page.getByRole("textbox", { name: "Deck name" }).fill("Pelican reef");
   await page.getByRole("button", { name: "Save deck", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Use Pelican reef", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/#lobby$/);
+  await expect(page.getByRole("heading", { name: "Pelican reef" })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("button", { name: "Use Pelican reef", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Use Coral Garden", exact: true }).click();
+  const deckPicker = page.getByRole("combobox", { name: "My decks" });
+  await expect(deckPicker.getByRole("option", { name: "Pelican reef", exact: true })).toHaveCount(1);
+  await deckPicker.selectOption({ label: "Coral Garden" });
   await page.getByRole("button", { name: "Previous deck", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Pelican reef" })).toBeVisible();
   await page.reload();

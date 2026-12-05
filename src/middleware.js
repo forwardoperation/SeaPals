@@ -13,5 +13,7 @@ export const config = {
     "/adventure/:path*",
     "/auth/:path*",
     "/api/adventure/:path*",
+    "/app/account",
+    "/api/players/:path*",
   ],
 };

@@ -108,6 +108,7 @@ export function createPendingAdventureAuthToken(
       issuedAt.getTime() + maxAgeSeconds * 1000,
     ).toISOString(),
     intent,
+    ...(value?.returnTo === "/app/account" && { returnTo: "/app/account" }),
   };
   const encodedPayload = Buffer.from(
     JSON.stringify(payload),
@@ -193,6 +194,7 @@ export function parsePendingAdventureAuthToken(
     issuedAt: payload.issuedAt,
     expiresAt: payload.expiresAt,
     intent: Object.freeze(intent),
+    ...(payload.returnTo === "/app/account" && { returnTo: "/app/account" }),
   });
 }
 

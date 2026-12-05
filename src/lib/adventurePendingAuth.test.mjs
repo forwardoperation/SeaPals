@@ -74,6 +74,14 @@ test("rejects tampering, the wrong secret, and expired tokens", () => {
   );
 });
 
+test("the registered email and OAuth callback can return players to their app profile", () => {
+  const options = { secret: SECRET, now: () => new Date(ISSUED_AT) };
+  for (const [requested, expected] of [["/app/account", "/app/account"], [undefined, undefined], ["https://example.org", undefined]]) {
+    const token = createPendingAdventureAuthToken({ ...intent(), returnTo: requested }, options);
+    assert.equal(parsePendingAdventureAuthToken(token, options).returnTo, expected);
+  }
+});
+
 test("server issuance canonicalizes time and rejects invalid client intent", () => {
   const clientIntent = createAdventureAuthIntent({
     marketingOptIn: false,

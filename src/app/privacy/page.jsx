@@ -26,7 +26,7 @@ export const metadata = {
 const providerRows = [
   [
     "Supabase",
-    "Account authentication, adult account email, authorization records, synchronized Reefbound saves, surveys, private bug reports, anonymous simulator match counters, and order records.",
+    "Account authentication, adult account email, authorization records, player names, friend codes and connections, synchronized Reefbound saves, surveys, private bug reports, anonymous simulator match counters, and order records.",
     "Account access, cross-device save synchronization and recovery, database hosting, security, and administration.",
   ],
   [
@@ -117,16 +117,26 @@ export default function PrivacyPage() {
       </LegalSection>
 
       <LegalSection id="collection" title="2. Information we collect and why">
-        <h3>Adult-managed adventure accounts</h3>
+        <h3>Adult-managed accounts</h3>
         <p>
           We collect the adult account email address, an authentication
           identifier, sign-in and security information, and records showing
-          when an adult approved adventure access and whether that adult
+          when an adult approved account access and whether that adult
           separately requested marketing email. If Google sign-in is selected,
           Google and Supabase may provide and store basic account details such
           as the account email, name, profile image, and provider identifier.
           We use this information to create and secure the account, authorize
           access, prevent abuse, and answer account requests.
+        </p>
+
+        <h3>SeaRealm player profiles and friends</h3>
+        <p>
+          If you create a simulator player profile, Supabase stores your chosen
+          display name, a friend code, and the friend requests you send or
+          receive. When you send a request, the other player sees your display
+          name. Accepting connects both players’ profiles. Either player can
+          remove the connection. Your account email stays private. Simulator
+          decks, collection, and match progress are stored on the device.
         </p>
 
         <h3>Adventure progress, sync, and device storage</h3>

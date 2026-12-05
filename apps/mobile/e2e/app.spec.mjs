@@ -50,7 +50,7 @@ test("Home opens on Ranked and connects modes, balances and player destinations"
   await expect(modes.getByRole("button", { name: "Ranked" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("heading", { name: "Tidepool", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Play", exact: true })).toBeInViewport();
-  const dockNames = ["Home", "Decks", "Card Dex", "Shop", "Menu"];
+  const dockNames = ["Home", "Decks", "Card Dex", "Shop", "Profile"];
   await expect(dock.getByRole("button")).toHaveText(dockNames);
   await expect(modes.getByRole("button")).toHaveText(["Ranked", "Casual", "Learn"]);
   await expect(page.locator('img[src*="green-sea-turtle" i], img[alt*="green sea turtle" i]')).toHaveCount(0);
@@ -65,7 +65,7 @@ test("Home opens on Ranked and connects modes, balances and player destinations"
     await expect(mode).toHaveAttribute("aria-pressed", "true");
     await expect(modes.locator('[aria-pressed="true"]')).toHaveCount(1);
     await expect(page.getByRole("button", { name: action, exact: true })).toBeVisible();
-    const art = page.locator(`img[src="/images/promo/${image}-home.webp"]`);
+    const art = page.locator(`img[src="/images/promo/${image}-scene.webp"]`);
     await expect.poll(() => art.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
     await expect(page.locator(".menu-ocean img")).toBeVisible();
   }
@@ -95,9 +95,10 @@ test("Home opens on Ranked and connects modes, balances and player destinations"
     await home.click();
   }
   for (const label of ["Profile", "Menu", "Inbox", "Shop"]) {
-    if (label === "Profile" || label === "Inbox") {
-      await dock.getByRole("button", { name: "Menu", exact: true }).click();
-      await page.getByRole("link", { name: label, exact: true }).click();
+    if (label === "Menu" || label === "Inbox") {
+      await dock.getByRole("button", { name: "Profile", exact: true }).click();
+      await page.getByRole("button", { name: "Menu", exact: true }).click();
+      if (label === "Inbox") await page.getByRole("link", { name: label, exact: true }).click();
     } else await dock.getByRole("button", { name: label, exact: true }).click();
     await expect(page.getByRole("heading", { name: label, exact: true })).toBeVisible();
     await expect(dock.getByRole("button")).toHaveText(dockNames);
@@ -293,7 +294,8 @@ test("match setup and guided lessons are reachable from the lobby without websit
   await page.screenshot({ path: testInfo.outputPath("match.png") });
   const dock = page.getByRole("navigation", { name: "Main navigation" });
   await expect(dock).toBeInViewport();
-  await dock.getByRole("button", { name: "Menu", exact: true }).click();
+  await dock.getByRole("button", { name: "Profile", exact: true }).click();
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
   await page.getByRole("link", { name: "Guided lessons" }).click();
   const lesson = page.getByRole("button", { name: /first reef/i });
   await lesson.click();

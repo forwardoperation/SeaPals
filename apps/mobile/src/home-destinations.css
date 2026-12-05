@@ -6,6 +6,22 @@
   padding-bottom: 18px;
 }
 .home-destination .library-heading { margin-bottom: 22px; }
+.player-identity, .destination-profile .player-friends {
+  margin-bottom: 16px; padding: clamp(16px,3vw,24px);
+  border: 1px solid var(--line); border-radius: 14px; background: var(--destination-panel);
+}
+.player-identity-heading { display: flex; gap: 14px; align-items: center; }
+.player-avatar { display: grid; flex: 0 0 48px; height: 52px; place-items: center; background: #123e54; color: #b5e4ea; border-radius: 12px; }
+.player-identity-heading h2, .player-device-title, .player-friends h2 { margin: 0; font: 700 28px/1.15 var(--display); overflow-wrap: anywhere; }
+.player-device-title { margin: 22px 0 10px; font-size: 23px; }
+.player-identity small { color: var(--destination-secondary); font-size: 13px; overflow-wrap: anywhere; }
+.player-identity-heading .text-button { margin-left: auto; }
+.home-destination .player-identity a.primary-button { display: inline-flex; text-decoration: none; color: var(--ink); margin-top: 15px; }
+.player-name-form { display: grid; gap: 6px; margin-top: 15px; }
+.player-name-form label { font-size: 14px; font-weight: 700; }
+.player-name-form input { width: 100%; padding: 10px; border-radius: 7px; border: 1px solid #587a8a; background: #071d2c; color: #fff; }
+.player-name-form div { display: flex; gap: 12px; margin-top: 6px; }
+.player-signout { min-height: 44px; display: block; margin: 6px 0 -8px auto; color: #c0d9e4; background: transparent; border: 0; }
 .home-destination a { color: inherit; text-decoration: none; }
 .destination-label {
   display: block;

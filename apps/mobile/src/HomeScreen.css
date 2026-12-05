@@ -17,9 +17,12 @@
 .home-modes button { position: relative; min-height: 45px; padding: 0 2px; border: 0; background: transparent; font: 700 clamp(15px, 2vw, 20px)/1 var(--display); letter-spacing: .065em; text-transform: uppercase; color: #b7cbd5; }
 .home-modes button[aria-pressed=true] { color: var(--gold); background: linear-gradient(0deg,#ffc76513,transparent); }
 .home-modes button[aria-pressed=true]::after { content: ""; position: absolute; bottom: 0; left: 20%; right: 20%; height: 3px; background: var(--gold); }
-.home-stage { position: relative; display: grid; grid-template-columns: minmax(0,1.12fr) minmax(0,1fr); align-items: center; gap: clamp(12px,4vw,54px); min-height: clamp(315px,52dvh,540px); }
-.home-creature { display: block; width: 100%; height: clamp(205px,40dvh,380px); object-fit: contain; filter: drop-shadow(0 12px 10px #031b3345); }
-.home-stage-controls { display: grid; grid-template-columns: clamp(53px,6vw,75px) minmax(0,1fr); align-items: center; gap: 12px 14px; width: 100%; max-width: 415px; padding: 12px 6px; justify-self: center; }
+.home-stage { position: relative; display: grid; grid-template-columns: minmax(0,1.28fr) minmax(0,1fr); align-items: center; overflow: hidden; background: #091f30eb; border-bottom: 1px solid #83afc747; border-radius: 0 0 10px 10px; }
+.home-scene { width: 100%; aspect-ratio: 1.66; overflow: hidden; background: #091f30; }
+.home-scene img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.mode-casual .home-scene { aspect-ratio: 1.34; }
+.mode-casual .home-scene img { object-position: 50% 36%; }
+.home-stage-controls { display: grid; grid-template-columns: clamp(53px,6vw,75px) minmax(0,1fr); align-items: center; gap: 12px 14px; width: 100%; max-width: 430px; padding: 14px clamp(16px,2.5vw,32px); justify-self: center; }
 .mode-crest { --edge: polygon(50% 0,90% 19%,95% 54%,83% 75%,50% 100%,17% 75%,5% 54%,10% 19%); clip-path: var(--edge); height: 86px; display: grid; place-items: center; isolation: isolate; position: relative; background: linear-gradient(135deg,#fff1aa,#aa792a 53%,#f8c46e); color: #ffe09c; }
 .mode-crest i, .mode-crest::before { position: absolute; z-index: -1; clip-path: var(--edge); }
 .mode-crest i { inset: 4px; background: repeating-linear-gradient(-40deg,transparent 0 7px,#78d1c61a 8px 9px),linear-gradient(145deg,#2c7982,#103638 65%); }
@@ -58,9 +61,8 @@
   .home-balances svg { width: 16px; }
   .home-balances b { font-size: 14px; }
   .home-modes button { font-size: clamp(13px,3.9vw,18px); letter-spacing: .035em; }
-  .home-stage { grid-template-columns: minmax(0,1fr); grid-template-rows: 1fr auto; gap: 0; min-height: 0; padding-top: 8px; }
-  .home-creature { height: clamp(140px,30dvh,320px); padding: 6px 7px; }
-  .home-stage-controls { width: 100%; grid-template-columns: 56px 1fr; gap: 9px 11px; padding: 5px 6px 10px; }
+  .home-stage { grid-template-columns: minmax(0,1fr); }
+  .home-stage-controls { grid-template-columns: 56px 1fr; gap: 9px 11px; padding: 13px 12px 14px; }
   .mode-crest { height: 66px; }
   .home-mode-info h1 { font-size: clamp(31px,8.7vw,44px); }
   .home-mode-detail { margin-top: 5px; font-size: 12px; }

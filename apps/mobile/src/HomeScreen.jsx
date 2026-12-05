@@ -4,9 +4,9 @@ import { deckArtwork } from "./PlayLobby.jsx";
 import "./HomeScreen.css";
 
 export const HOME_MODES = [
-  { id: "ranked", label: "Ranked", art: "/images/promo/tiger-shark-home.webp", creature: "Tiger Shark", icon: "trophy" },
-  { id: "casual", label: "Casual", art: "/images/promo/reef-manta-home.webp", creature: "Reef Manta Ray", icon: "computer" },
-  { id: "learn", label: "Learn", art: "/images/promo/french-angelfish-home.webp", creature: "French Angelfish", icon: "learn" },
+  { id: "ranked", label: "Ranked", art: "/images/promo/tiger-shark-scene.webp", scene: "Tiger Shark swimming just beneath a moonlit ocean surface", icon: "trophy" },
+  { id: "casual", label: "Casual", art: "/images/promo/reef-manta-scene.webp", scene: "Reef Manta Ray breaching the water at sunset", icon: "computer" },
+  { id: "learn", label: "Learn", art: "/images/promo/french-angelfish-scene.webp", scene: "French Angelfish swimming above golden reef coral", icon: "learn" },
 ];
 
 export function HomeBalances({ cards, packs, credits, navigate }) {
@@ -35,7 +35,7 @@ export default function HomeScreen({ mode, onMode, onStart, activeDeck, matchSum
       {HOME_MODES.map((option) => <button key={option.id} aria-pressed={selected.id === option.id} onClick={() => onMode(option.id)}>{option.label}</button>)}
     </div>
     <div className={`home-stage mode-${selected.id}`}>
-      <img className="home-creature" src={selected.art} alt={selected.creature} fetchPriority="high" />
+      <div className="home-scene"><img src={selected.art} alt={selected.scene} fetchPriority="high" /></div>
       <div className="home-stage-controls">
         {selected.id === "ranked"
           ? <button className="mode-crest" onClick={() => navigate("profile")} aria-label={`${points} rank points`}><i/><Icon name="trophy"/></button>

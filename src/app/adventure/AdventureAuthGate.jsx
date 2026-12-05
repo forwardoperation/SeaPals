@@ -7,7 +7,6 @@ import { createAdventureAuthIntent } from "@/lib/adventureAccount.mjs";
 import { PUBLIC_SUPPORT_EMAIL } from "@/lib/siteIdentity.mjs";
 import styles from "./AdventureAuthGate.module.css";
 
-const ADVENTURE_AUTH_NEXT_PATH = "/adventure";
 
 function DeviceMark() {
   return <span className={styles.deviceMark} aria-hidden="true" />;
@@ -35,8 +34,9 @@ function friendlyAuthError(error, fallback) {
   return fallback;
 }
 
-function getRedirectUrl() {
-  return `${window.location.origin}/auth/callback?next=/adventure`;
+function getRedirectUrl(nextPath) {
+  // Both callback URLs are already registered with the account provider.
+  return window.location.origin + (nextPath === "/app/account" ? "/auth/callback" : "/auth/callback?next=/adventure");
 }
 
 /**
@@ -47,7 +47,9 @@ function getRedirectUrl() {
 export default function AdventureAuthGate({
   initialError = null,
   signedInEmail = null,
+  playerAccount = false,
 }) {
+  const nextPath = playerAccount ? "/app/account" : "/adventure";
   const headingId = useId();
   const descriptionId = useId();
   const saveNoteId = useId();
@@ -194,7 +196,7 @@ export default function AdventureAuthGate({
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(intent),
+        body: JSON.stringify(playerAccount ? { ...intent, returnTo: nextPath } : intent),
       });
       if (!response.ok) throw new Error("Intent cookie was not accepted.");
       return true;
@@ -216,8 +218,8 @@ export default function AdventureAuthGate({
     };
     const notice = noticeByStatus[result?.newsletterStatus];
     return notice
-      ? `${ADVENTURE_AUTH_NEXT_PATH}?account_notice=${notice}`
-      : ADVENTURE_AUTH_NEXT_PATH;
+      ? `${nextPath}?account_notice=${notice}`
+      : nextPath;
   }
 
   async function completeAccountSetup({ automatic = false } = {}) {
@@ -256,14 +258,14 @@ export default function AdventureAuthGate({
     if (authStatus !== "authenticated") return;
 
     if (!signedInEmail) {
-      window.location.replace(ADVENTURE_AUTH_NEXT_PATH);
+      window.location.replace(nextPath);
       return;
     }
     if (autoSetupAttemptedRef.current) return;
 
     autoSetupAttemptedRef.current = true;
     completeAccountSetup({ automatic: true });
-  }, [authStatus, signedInEmail]);
+  }, [authStatus, signedInEmail, nextPath]);
 
   async function handleGoogleSignIn() {
     setNotice(null);
@@ -290,7 +292,7 @@ export default function AdventureAuthGate({
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: getRedirectUrl(),
+          redirectTo: getRedirectUrl(nextPath),
         },
       });
 
@@ -341,7 +343,7 @@ export default function AdventureAuthGate({
       const { error } = await supabase.auth.signInWithOtp({
         email: submittedEmail,
         options: {
-          emailRedirectTo: getRedirectUrl(),
+          emailRedirectTo: getRedirectUrl(nextPath),
           shouldCreateUser: true,
         },
       });
@@ -398,7 +400,7 @@ export default function AdventureAuthGate({
       if (!supabase) throw new Error("Sign-out client is unavailable.");
       const { error } = await supabase.auth.signOut({ scope: "local" });
       if (error) throw error;
-      window.location.replace(ADVENTURE_AUTH_NEXT_PATH);
+      window.location.replace(nextPath);
     } catch {
       setNotice({
         kind: "error",
@@ -446,7 +448,7 @@ export default function AdventureAuthGate({
           <p>
             {authStatus === "authenticated"
               ? "Applying the required adult approval."
-              : "Getting Reefbound ready."}
+              : playerAccount ? "Opening your player profile." : "Getting Reefbound ready."}
           </p>
         </section>
       </main>
@@ -472,13 +474,13 @@ export default function AdventureAuthGate({
             src="/images/brand/searealm-tcg-logo.png"
             alt="SeaRealm TCG"
           />
-          <p className={styles.eyebrow}>A SeaRealm Story</p>
+          {!playerAccount && <p className={styles.eyebrow}>A SeaRealm Story</p>}
           <h1 id={headingId} ref={headingRef} tabIndex={-1}>
             {view === "email-sent"
               ? "Check your inbox"
               : authStatus === "authenticated"
                 ? "Finish your family account"
-                : "Enter REEFBOUND"}
+                : playerAccount ? "Player sign-in" : "Enter REEFBOUND"}
           </h1>
           <div className={styles.divider} aria-hidden="true">
             <span>◆</span>
@@ -487,22 +489,22 @@ export default function AdventureAuthGate({
             <p id={descriptionId} className={styles.intro}>
               We sent a secure sign-in link to{" "}
               <strong className={styles.sentEmail}>{sentEmail}</strong>. Open it
-              on this device to enter Reefbound.
+              on this device to {playerAccount ? "open your profile." : "enter Reefbound."}
             </p>
           ) : authStatus === "authenticated" ? (
             <p id={descriptionId} className={styles.intro}>
               Signed in as{" "}
               <strong className={styles.sentEmail}>{signedInEmail}</strong>. A
-              grown-up must approve the account before the game opens.
+              grown-up must approve the account before continuing.
             </p>
           ) : (
             <p id={descriptionId} className={styles.intro}>
-              Sign in or create a free SeaRealm account to play.
+              {playerAccount ? "Sign in or create a free SeaRealm account to add friends." : "Sign in or create a free SeaRealm account to play."}
             </p>
           )}
         </header>
 
-        {process.env.NODE_ENV === "development" ? (
+        {!playerAccount && process.env.NODE_ENV === "development" ? (
           <div className={styles.deviceNotice}>
             <span>
               <strong>Testing locally?</strong>
@@ -514,10 +516,10 @@ export default function AdventureAuthGate({
         <div id={saveNoteId} className={styles.deviceNotice}>
           <DeviceMark />
           <span>
-            <strong>Your saves follow your family account.</strong>
+            <strong>{playerAccount ? "Your player profile" : "Your saves follow your family account."}</strong>
             <small>
-              Reefbound saves on this device first, then syncs progress when
-              you are online so you can continue on another device.
+              {playerAccount ? "Your player name and friends follow your account. Your decks, collection and matches stay on this device."
+                : "Reefbound saves on this device first, then syncs progress when you are online so you can continue on another device."}
             </small>
           </span>
         </div>
@@ -527,9 +529,9 @@ export default function AdventureAuthGate({
           <p>
             Sea Realm, LLC uses Supabase to handle the adult account email and
             secure sign-in. Google receives sign-in information only if Google
-            is selected. Account approval is recorded, and Reefbound keeps local
-            saves while synchronizing the account&apos;s three slots through
-            Supabase. Saves can include player-entered names and game progress.
+            is selected. {playerAccount
+              ? "SeaRealm stores the account approval, player name, friend code and friend requests. Players find each other by exchanging codes."
+              : "Account approval is recorded, and Reefbound keeps local saves while synchronizing the account’s three slots through Supabase. Saves can include player-entered names and game progress."}
             Kit receives the adult email only when the optional updates box is
             checked. Google Analytics is not loaded on account or adventure
             pages.
@@ -670,7 +672,7 @@ export default function AdventureAuthGate({
                 >
                   {pendingMethod === "setup"
                     ? "Finishing account setup…"
-                    : "Approve and enter Reefbound"}
+                    : playerAccount ? "Approve and open profile" : "Approve and enter Reefbound"}
                 </button>
                 <button
                   className={styles.secondaryButton}
@@ -798,8 +800,8 @@ export default function AdventureAuthGate({
           </div>
         )}
 
-        <a className={styles.exitLink} href="/">
-          Return to SeaRealm
+        <a className={styles.exitLink} href={playerAccount ? "/app/index.html#profile" : "/"}>
+          {playerAccount ? "Back to profile" : "Return to SeaRealm"}
         </a>
       </section>
     </main>

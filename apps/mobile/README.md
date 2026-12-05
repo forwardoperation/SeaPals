@@ -15,11 +15,17 @@ Progress is local to the device. The digital Shop accepts credits earned by play
 
 ## Lobby and navigation
 
-Home opens on Ranked the first time and remembers your last mode. Its counters open Card Dex, Collect, and Shop. The rank crest opens Profile. Home, Decks, Card Dex, Shop, and Menu share the same bottom bar on every screen, including matches and lessons. Menu includes Inbox, Profile, Settings, and the Rulebook.
+Home opens on Ranked the first time and remembers your last mode. Its counters open Card Dex, Collect, and Shop. Home, Decks, Card Dex, Shop, and Profile share the same bottom bar on every screen. The menu button on Profile opens Inbox, Settings, and the Rulebook.
+
+### Player accounts and friends
+
+The hosted app opens sign-in at `/app/account`, within its installed web app scope, and returns to Profile after the account is verified. It reuses the site's Google and email sign-in and family approval. Players choose a display name and exchange friend codes. Requests require acceptance. The native offline build opens the online account in the browser. Decks, collection, and match progress stay on the device.
+
+Apply [the player schema](../../supabase/players-social.sql) to the site's Supabase project when releasing this feature. The account routes use the website's existing Supabase and account-approval configuration. Matches currently use the computer opponent.
 
 **Ranked** is a local ladder against the computer. A win earns 10 points and a loss costs 5, with a minimum of zero. **Casual** offers practice. Tap **Play** in either mode to open **Choose Your Deck**. Swipe or use the arrows to browse seven decks and their Offense, Defense, Economy, Consistency, and Tempo bars. Confirm your deck, choose the computer’s deck, then tap **Play Match**. **Resume match** restores the saved game with its original decks. Match setup offers a separate casual game with difficulty and victory target controls.
 
-**Learn** opens the next guided lesson. **Decks → Create custom deck** opens a card library with owned/all, type, set, and rarity filters. Sort by rarity, name, or collector number. Tap a card to add or remove a quantity. You can save unfinished decks and plan with unowned cards. A legal 60-card deck using owned quantities appears in the player carousel alongside the seven prebuilt decks. A saved match retains the deck list it started with. Existing workshop drafts are imported into Decks.
+**Learn** opens the next guided lesson. **Decks → Create custom deck** opens a card library with owned/all, type, set, and rarity filters. Sort by rarity, name, or collector number. Tap a card to add or remove a quantity. Saving opens that deck in the lobby. Swipe through all saved decks or tap **My decks** to select one by name. A draft shows its outstanding rule and an **Edit draft** action. A legal 60-card deck using owned copies can start a match. A saved match retains the deck list it started with. Existing workshop drafts are imported into Decks.
 
 ### Pokémon TCG Live flow audit
 
@@ -31,7 +37,7 @@ Home opens on Ranked the first time and remembers your last mode. Its counters o
 
 The lobby uses SeaRealm’s physical deck boxes. The Open Ocean simulator deck uses the box labeled Pelagic Zone. Phone portrait places the deck above the match controls. Tablet landscape puts the deck and controls side by side.
 
-Home and the other menus share the deck picker's static reef background. Home's three transparent illustrations are direct exports from the Sea Realm Production file. [Tiger Shark](https://www.figma.com/design/xeol2YE0jCE0N5vAD6tjzx/?node-id=4077-6514) · [Reef Manta Ray](https://www.figma.com/design/xeol2YE0jCE0N5vAD6tjzx/?node-id=3402-606102) · [French Angelfish](https://www.figma.com/design/xeol2YE0jCE0N5vAD6tjzx/?node-id=904-9333)
+Home and the other menus share the deck picker's static reef background. The mode banner uses each released card's complete illustration from the Sea Realm Production file, including the moonlit surface, sunset, and coral reef. [Tiger Shark](https://www.figma.com/design/xeol2YE0jCE0N5vAD6tjzx/?node-id=4077-17943) · [Reef Manta Ray](https://www.figma.com/design/xeol2YE0jCE0N5vAD6tjzx/?node-id=3402-606899) · [French Angelfish](https://www.figma.com/design/xeol2YE0jCE0N5vAD6tjzx/?node-id=3655-93218)
 
 ## Open on an iPhone from Safari
 
