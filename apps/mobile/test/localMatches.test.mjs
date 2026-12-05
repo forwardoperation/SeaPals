@@ -2,11 +2,26 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createLocalMatch, readLocalMatches, recordLocalMatchResult, summarizeLocalMatches } from "../src/localMatches.mjs";
 import { createBuildDeckSnapshot, resolveBuildDeckSnapshot } from "../../../src/app/simulator/standaloneDeck.mjs";
+import { getMatchRewards } from "../src/digitalShop.mjs";
 
 const decks = { playerDeckId: "starter", opponentDeckId: "other" };
 const cohort = Array.from({ length: 15 }, (_, i) => ({ id: `card-${i}`, kind: "coral", stage: 0, vp: 1 }));
 const catalog = Object.fromEntries(cohort.map((card) => [card.id, card]));
 const owned = Object.fromEntries(cohort.map(({ id }) => [id, 4]));
+
+test("result receipts identify only the credits, challenges and ladder points awarded by that match", () => {
+  const matches = ["win", "win", "win", "loss", "loss"].map((outcome, index) => ({
+    id: String(index), mode: index === 4 ? "casual" : "ranked", outcome, ...decks,
+  }));
+  assert.equal(getMatchRewards(matches, "missing"), null);
+  const third = getMatchRewards(matches, "2");
+  assert.equal(third.credits, 180);
+  assert.deepEqual(third.challenges.map(({id}) => id), ["matches", "ranked-wins"]);
+  assert.deepEqual(third.rank, { points: 30, change: 10, name: "Reef" });
+  assert.deepEqual(getMatchRewards(matches, "3"), { credits: 0, challenges: [], rank: { points: 25, change: -5, name: "Tidepool" } });
+  assert.deepEqual(getMatchRewards(matches, "4"), { credits: 0, challenges: [], rank: null });
+  assert.deepEqual(getMatchRewards(recordLocalMatchResult(matches, matches[2]), "2"), third);
+});
 
 test("reopening a match result never awards points twice; only ranked games change rank", () => {
   let matches = readLocalMatches(null);

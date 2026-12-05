@@ -19,12 +19,12 @@ function DestinationLink({ route, icon, children, detail, onClick }) {
   </Element>;
 }
 
-function PlayerProfile({ collection, completedLessonIds, activeDeck, matchSummary }) {
+function PlayerProfile({ collection, completedLessonIds, activeDeck, matchSummary, storage }) {
   const owned = allCards.filter(({ id }) => collection.cards[id] > 0).length;
   const opened = Object.values(collection.packs).filter(({ cardIds }) => cardIds).length;
   return <>
-    <PlayerAccount />
-    <h2 className="player-device-title">On this device</h2>
+    <PlayerAccount storage={storage} />
+    <h2 className="player-device-title">Your progress</h2>
     <div className="destination-rank">
       <span className="destination-rank-mark"><Icon name="trophy" /></span>
       <div><span className="destination-label">Local rank</span><h2>{matchSummary.rank}</h2></div>
@@ -171,10 +171,10 @@ function Shop({ wallet, collection, onPurchase, onSelectPack, saveError, onRetry
 
 const titles = { profile: "Profile", inbox: "Inbox", menu: "Menu", shop: "Shop" };
 
-export function HomeDestinations({ route, activeDeck, collection, completedLessonIds, matchSummary, onSelectPack, wallet, onPurchase, saveError, onRetrySave }) {
+export function HomeDestinations({ route, activeDeck, collection, completedLessonIds, matchSummary, onSelectPack, wallet, onPurchase, saveError, onRetrySave, storage }) {
   return <section className={`home-destination destination-${route}`} aria-labelledby="destination-title">
     <header className="library-heading"><h1 id="destination-title">{titles[route]}</h1></header>
-    {route === "profile" && <PlayerProfile activeDeck={activeDeck} collection={collection}
+    {route === "profile" && <PlayerProfile activeDeck={activeDeck} collection={collection} storage={storage}
       completedLessonIds={completedLessonIds} matchSummary={matchSummary} />}
     {route === "inbox" && <Inbox collection={collection} onSelectPack={onSelectPack} />}
     {route === "menu" && <Menu />}

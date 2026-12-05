@@ -67,6 +67,7 @@ function ReefDefeatEmblem({ instanceId }) {
 
 export default function DefeatPresentation({
   message,
+  summary = null,
   actions = null,
   children = null,
   reducedMotion = false,
@@ -168,6 +169,7 @@ export default function DefeatPresentation({
           <span className={styles.reasonAccent} aria-hidden="true" />
         </p>
 
+        {summary}
         {actionContent ? (
           <div className={styles.actions} data-defeat-actions>
             {actionContent}

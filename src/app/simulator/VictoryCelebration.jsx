@@ -79,6 +79,7 @@ function ReefVictoryCrest({ instanceId }) {
 }
 export default function VictoryCelebration({
   message,
+  summary = null,
   actions = null,
   children = null,
   reducedMotion = false,
@@ -182,6 +183,7 @@ export default function VictoryCelebration({
           <span className={styles.reasonAccent} aria-hidden="true" />
         </p>
 
+        {summary}
         {actionContent ? (
           <div className={styles.actions} data-victory-actions>
             {actionContent}

@@ -1,0 +1,41 @@
+.friend-match { width: min(100%, 60rem); margin-inline: auto; padding-block: 1.25rem; display: grid; gap: .85rem; }
+.friend-match h1, .friend-match h2, .friend-match h3, .friend-match p { margin: 0; }
+.friend-match > .text-button { width: fit-content; }
+.friend-match .library-heading { margin: 0 0 .35rem; }
+.friend-match-panel, .friend-reef, .friend-hand, .friend-match-turn { padding: clamp(.7rem, 2vw, 1.25rem); border: 1px solid var(--line); border-radius: 1rem; background: #092235ed; }
+.friend-match-panel { width: min(100%, 28rem); justify-self: center; display: grid; gap: .85rem; text-align: center; }
+.friend-match-panel label { display: grid; gap: .3rem; text-align: left; }
+.friend-match-panel select { width: 100%; min-height: 46px; padding: .5rem; border: 1px solid var(--line); border-radius: .5rem; color: var(--paper); background: #092134; }
+.friend-match-deck { width: 100%; height: min(36dvh, 17rem); object-fit: contain; }
+.friend-match-panel .primary-button, .friend-match-panel .secondary-button, .friend-actions button { justify-content: center; }
+.friend-match-turn, .friend-reef header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.friend-match small { color: #c0d9e1; }
+.friend-match-turn h2 { font: 700 clamp(1.5rem, 4vw, 2.3rem)/1 var(--display); }
+.friend-last-roll { display: grid; gap: .2rem; border-inline-start: 3px solid var(--accent); padding: .55rem .8rem; background: #102b39; }
+.friend-last-roll span, .friend-last-roll p { color: #b9d4df; }
+.friend-reef, .friend-hand { min-width: 0; }
+.friend-reef h3, .friend-hand h3 { font-size: 1rem; }
+.friend-card-row { display: flex; align-items: flex-start; gap: .4rem; min-height: 3.5rem; overflow-x: auto; padding: .5rem .2rem; }
+.friend-card { position: relative; flex: 0 0 clamp(3.2rem, 11vw, 6rem); padding: 0; color: var(--paper); background: transparent; border: 0; }
+.friend-card img { display: block; width: 100%; aspect-ratio: 63/88; object-fit: contain; border-radius: .3rem; }
+.friend-card small { display: block; margin-top: .18rem; font-size: .72rem; }
+.friend-hand .friend-card { flex-basis: clamp(4.5rem, 18vw, 7rem); }
+.friend-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.friend-log { padding: .65rem .8rem; background: #0d2533; border-radius: .5rem; }
+.friend-log summary { cursor: pointer; }
+.friend-log ol { display: grid; gap: .3rem; padding-left: 1.25rem; }
+.friend-error { color: #ffd3c5; }
+.friend-error button { min-height: 44px; padding-inline: .75rem; text-decoration: underline; }
+.friend-card-preview[open] { display: grid; justify-items: center; gap: .7rem; width: min(93vw, 28rem); max-height: 92dvh; overflow: auto; }
+.friend-card-preview > img { max-width: 100%; max-height: 60dvh; width: auto; object-fit: contain; border-radius: .65rem; }
+.friend-card-preview > div { display: grid; width: 100%; gap: .5rem; }
+.friend-card-preview h2 { margin: 0; font-size: 1.1rem; }
+.friend-card-preview button { min-height: 44px; }
+@media (orientation: landscape) and (max-height: 550px) {
+  .friend-card-preview[open] { width: min(90vw, 43rem); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
+  .friend-card-preview > img { max-height: 76dvh; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduced-motion="true"]) .friend-card-preview[open] { animation: friend-card-reveal 180ms ease-out; }
+  @keyframes friend-card-reveal { from { opacity: 0; transform: translateY(.5rem) scale(.96); } }
+}

@@ -47,11 +47,20 @@ test("a ranked win updates Home once after resuming the match", async ({ page })
     await page.reload();
     await page.getByRole("button", { name: "Resume match", exact: true }).click();
     await expect(page.getByRole("button", { name: "Play Again", exact: true })).toBeVisible();
+    const rewards = page.getByRole("region", { name: "Match rewards" });
+    await expect(rewards).toContainText("Credits earned+20");
+    await expect(rewards).toContainText("Rank points+10");
     await expect.poll(() => readSave(page, resultsKey)).toEqual([{
       id: board.localMatch.id, mode: "ranked", outcome: "win",
       playerDeckId: board.selectedDeckId, opponentDeckId: board.selectedOpponentDeckId,
     }]);
   }
+  await page.getByRole("button", { name: "Edit deck", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Deck name" })).toHaveValue("Coral Garden · Custom");
+  await expect(page.getByText("60 / 60 cards", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Save deck", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Coral Garden · Custom" })).toBeVisible();
+  expect((await readSave(page, "searealm.custom-decks.v1"))[0].id).toMatch(/^custom-/);
   await page.goto("/#home");
   await expect(page.getByRole("button", { name: "10 rank points", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "20 credits", exact: true })).toBeVisible();
@@ -139,6 +148,23 @@ test("a saved custom deck can be picked, resumed and replayed after leaving the 
   expect(rematch.localMatch.id).not.toBe(state.localMatch.id);
   expect(rematch.localMatch.mode).toBe("ranked");
   expect([...rematch.palsDeck, ...rematch.foundationDeck, ...rematch.hand].sort()).toEqual(expected);
+  await page.goto("/#home");
+  await expect(page.getByRole("button", { name: "Resume match", exact: true })).toBeVisible();
+  await page.evaluate(({ key, won }) => {
+    const device = JSON.parse(localStorage.getItem("searealm.mobile.v1"));
+    device.values[key] = JSON.stringify(won);
+    localStorage.setItem("searealm.mobile.v1", JSON.stringify(device));
+  }, { key: checkpointKey, won: finishStarterReef(await readSave(page, checkpointKey)) });
+  await page.reload();
+  await page.getByRole("button", { name: "Resume match", exact: true }).click();
+  await page.getByRole("button", { name: "Edit deck", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Deck name" })).toHaveValue("Pelican reef");
+  await expect(page.getByText("60 / 60 cards", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Save deck", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Pelican reef" })).toBeVisible();
+  const library = await readSave(page, "searealm.custom-decks.v1");
+  expect(library).toHaveLength(1);
+  expect(library[0]).toMatchObject({ id: snapshot.id, name: snapshot.name, cards: snapshot.cards });
 });
 
 test("the app dock leaves match setup, board zones and lesson actions reachable on short phones", async ({ page }) => {

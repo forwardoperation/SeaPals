@@ -24,7 +24,11 @@ function OnlineProfile({ account, profile, onChange, onRefresh }) {
       const result = await response.json();
       if ([401, 403, 409].includes(response.status)) { onRefresh(); return; }
       if (!response.ok) throw new Error(result.error || "Couldn’t save your changes.");
-      if (signOut) { onChange(null); return; }
+      if (signOut) {
+        window.dispatchEvent(new Event("searealm-account-changed"));
+        onChange(null);
+        return;
+      }
       onChange(result);
       setEditing(false);
     } catch (cause) {
@@ -56,9 +60,11 @@ function OnlineProfile({ account, profile, onChange, onRefresh }) {
   </>;
 }
 
-export default function PlayerAccount() {
+export default function PlayerAccount({ storage }) {
   const hosted = window.location.pathname.startsWith("/app/");
   const [state, setState] = useState({ status: hosted ? "loading" : "guest" });
+  const [sync, setSync] = useState(() => storage?.getSyncStatus?.());
+  useEffect(() => storage?.subscribeSync?.(() => setSync(storage.getSyncStatus())), [storage]);
   const active = useRef(null);
   const update = useCallback(result => {
     active.current?.abort();
@@ -88,7 +94,13 @@ export default function PlayerAccount() {
     document.addEventListener("visibilitychange", visible);
     return () => { active.current?.abort(); window.removeEventListener("pageshow", visible); document.removeEventListener("visibilitychange", visible); };
   }, [refresh]);
-  if (state.status === "online") return <OnlineProfile key={state.account.id} account={state.account} profile={state.profile} onChange={update} onRefresh={refresh} />;
+  if (state.status === "online") return <>
+    <OnlineProfile key={state.account.id} account={state.account} profile={state.profile} onChange={update} onRefresh={refresh} />
+    {sync && sync.state !== "guest" && <div className="player-sync-status">
+      <span role="status">{sync.message}</span>
+      {["offline", "error"].includes(sync.state) && <button className="text-button" onClick={() => void storage.syncNow()}>Retry sync</button>}
+    </div>}
+  </>;
   if (state.status === "loading") return <p className="player-identity" role="status">Opening profile…</p>;
   if (state.status === "offline") return <div className="player-identity"><p role="status">Your online profile couldn’t load.</p>
     <button className="secondary-button" onClick={refresh}>Try again</button></div>;

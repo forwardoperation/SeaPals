@@ -33,6 +33,7 @@ import { AttackIntentLayer, AttackTargetLayer, BoardCombatDice } from "./BoardCo
 import CardCoinBoardPresentation from "./CardCoinBoardPresentation";
 import CoralUpgradeCelebration from "./CoralUpgradeCelebration";
 import DefeatPresentation from "./DefeatPresentation";
+import MatchRewards from "./MatchRewards";
 import OpeningCoinBoardPresentation, { OpeningCoinVisual } from "./OpeningCoinBoardPresentation";
 import VictoryCelebration from "./VictoryCelebration";
 import { evaluateCardActionAvailability } from "./cardActionAvailability.mjs";
@@ -84,7 +85,7 @@ import {
 import { DAMAGE_COUNTER_HP, addResourceWithinCap, applyDamage, calculateAttachedCardRpBonus, calculateAttachedCreatureDefenseBonus, calculateAttachedHostHealthBonus, calculateRpBankCap, calculateVictoryPoints, conditionPreventsCardPlay, createSeededRandom, determineVictoryResult, drawWithHandLimit, getDrawCountFromActions, getRequiredDrawShortfall, getResourceGainFromActions, halfCostRoundedUp, healMostDamagedCoral, isEcosystemConditionMet, moveFoundationDamageCounter, parseLegacyAttackText, parseLegacyUtilityText, preserveDamageOnUpgrade, reconcileContinuousHealth, redistributeOrphans, resolveBlueCrabRecycle, resolveOpposedRoll, rollDie } from "./gameRules.mjs";
 import { createHabitatInstance, evaluateHabitatComposition, getHabitatRequirementError, resolveEndOfTurnHabitatMaintenance } from "./habitatRules.mjs";
 import { createHandLimitChoice, resolveHandLimitChoice, selectAutomatedHandLimitDiscards } from "./handLimitRules.mjs";
-import { addCardsToHandWithLimit, canHostSpecialPlacement, createCreatureInstance, getOceanicApexSacrificeChoices, getPersonalDeckType, getRequiredOceanicPredatorCount, getSpecialPlacementHostTags, moveSlottedCreatureBetweenFoundations, placeCardInSpecialHost, removeCreatureInstances, resolveDestructionRecoveryWaves, resolvePlenteousDestruction } from "./zoneRules.mjs";
+import { addCardsToHandWithLimit, canHostSpecialPlacement, cardMatchesSearchCriteria, createCreatureInstance, getOceanicApexSacrificeChoices, getPersonalDeckType, getRequiredOceanicPredatorCount, getSpecialPlacementHostTags, moveSlottedCreatureBetweenFoundations, placeCardInSpecialHost, removeCreatureInstances, resolveDestructionRecoveryWaves, resolvePlenteousDestruction } from "./zoneRules.mjs";
 import { attackCanTargetCard, attackerHasDisadvantageFromMassive, beginFlashingAlarmTurn, canTargetInAttackSequence, createAttackSequence, createRegenerateDecision, endFlashingAlarmTurn, getCloakDefenseBonus, getDarknessShroudDefenseBonus, getKingOfCamouflageDefenseBonus, getFlashingAlarmAttackBonus, getNightVisionAttackBonus, getRemainingAttackTargets, hasDefenseAdvantage, hasExplicitToxicImmunity, getToxicProtectionName, ignoresEffectWhileAttacking, isToxicWhenConsumed, recordAttackResolution, resolveRegenerateDecision, resolveToxicConsumption, shouldSelfDiscardAfterConsume, triggerFlashingAlarm } from "./combatRules.mjs";
 import { consumeSchoolDensityConditionDiscount, drawConditionCard, getEffectiveSchoolDensityRequirement } from "./conditionRules.mjs";
 import { createSchoolDensityBucketState, getEcosystemSchoolDensityCommitted } from "./schoolDensityRules.mjs";
@@ -2874,18 +2875,6 @@ function formatAttackTargetFamilies(attack) {
   if (targetLabels.length === 1) return targetLabels[0];
   if (targetLabels.length === 2) return `${targetLabels[0]} or ${targetLabels[1]}`;
   return `${targetLabels.slice(0, -1).join(", ")}, or ${targetLabels.at(-1)}`;
-}
-
-function cardMatchesSearchCriteria(card, effect) {
-  if (!card) return false;
-  if (effect.targetCardId && effect.targetCardId !== card.id) return false;
-  if (effect.targetZone && effect.targetZone !== card.zone) return false;
-  if (effect.targetKind && effect.targetKind !== card.kind) return false;
-  if (effect.targetCategories?.length && !effect.targetCategories.includes(card.category)) return false;
-  if (effect.targetTags?.length && !effect.targetTags.every((tag) => card.tags?.includes(tag))) return false;
-  if (effect.excludeTags?.some((tag) => card.tags?.includes(tag))) return false;
-  if (effect.targetNameIncludes && !card.name?.toLowerCase().includes(effect.targetNameIncludes.toLowerCase())) return false;
-  return true;
 }
 
 function cardHasAttackAdvantage(card, targetCard, habitats = [], attack = null) {
@@ -22728,6 +22717,13 @@ export default function Simulator({
     }, lockDelay);
   }
 
+  const matchRewards = gameResult && localMatch && !isStoryMode ? appRuntime?.getMatchRewards?.(localMatch.id) : null;
+  const editMatchDeck = gameResult && !isStoryMode && appRuntime?.onEditMatchDeck && (selectedPlayerDeck || localMatch?.playerDeckSnapshot?.id === selectedDeckId) ? (
+    <button type="button" onClick={() => appRuntime.onEditMatchDeck(selectedDeckId, localMatch?.playerDeckSnapshot)}
+      className="min-h-11 rounded-full border-2 border-current px-5 py-2 font-bold">
+      Edit deck
+    </button>
+  ) : null;
   return (
     <main data-app-match-setup={appRuntime && v2NewGameSetupActive ? "" : undefined}
       className={`seapals-game-shell fixed inset-0 z-30 overflow-hidden bg-[#061522] p-2 text-slate-100 sm:p-3${previewExperience ? " seapals-simulator-preview" : ""}${embeddedLesson ? " seapals-embedded-lesson" : ""}${embeddedCompactConditionPanelTeaching ? " seapals-condition-teaching" : ""}${compactRpSourcePresentationActive ? " seapals-rp-source-focus" : ""}${tutorialHelpFloating ? " seapals-tutorial-help-floating" : ""}${tutorialHelpInline ? " seapals-tutorial-help-inline" : ""}${accessibilityReducedMotion ? " seapals-reduced-motion" : ""}${accessibilityHighContrast ? " seapals-high-contrast" : ""}`}>
@@ -27186,6 +27182,7 @@ export default function Simulator({
           {gameResult && !tutorialLessonWon && !/^Victory\b/i.test(gameResult) && !/^Defeat\b/i.test(gameResult) ? (
             <div className="mb-4 rounded-2xl border-2 border-amber-400 bg-amber-100 px-6 py-4 text-center text-lg font-black text-amber-950" role="alert">
               <div>{gameResult}</div>
+              {matchRewards && <MatchRewards rewards={matchRewards} />}
               {isStoryMode ? (
                 <div className="mt-3 flex flex-wrap justify-center gap-3">
                   {tutorialContract ? (
@@ -27196,6 +27193,12 @@ export default function Simulator({
                   <button type="button" onClick={() => returnToStoryTown("duel-complete")} className="rounded-full bg-amber-950 px-6 py-2.5 text-sm font-black text-amber-50 shadow-lg transition hover:bg-slate-900">
                     Return to {storyReturnLabel}
                   </button>
+                </div>
+              ) : appRuntime?.onHome ? (
+                <div className="mt-3 flex flex-wrap justify-center gap-3">
+                  <button type="button" onClick={appRuntime.onHome}>Back to lobby</button>
+                  {editMatchDeck}
+                  <button type="button" onClick={() => restartGame(selectedDeckId, selectedOpponentDeckId, victoryTarget, opponentDifficulty, "rematch")}>Play Again</button>
                 </div>
               ) : selectedPlayerDeck ? (
                 <div className="mt-3 flex flex-wrap justify-center gap-3">
@@ -29093,6 +29096,7 @@ export default function Simulator({
 
       {gameResult && (!tutorialLessonWon || (embeddedLesson && embeddedLessonReadyToComplete)) && /^Victory\b/i.test(gameResult) ? (
         <VictoryCelebration
+          summary={matchRewards && <MatchRewards rewards={matchRewards} />}
           message={embeddedLesson
             ? `Victory: ${embeddedLesson.celebration ?? embeddedLesson.completion} ${playerVp}/${victoryTarget} VP goal reached.`
             : gameResult}
@@ -29110,6 +29114,7 @@ export default function Simulator({
             </>
           ) : (
             <>
+              {editMatchDeck}
               {appRuntime?.onHome ? (
                 <button type="button" onClick={appRuntime.onHome} className="min-h-11 rounded-full border-2 border-amber-100/85 px-6 py-2.5 font-bold text-amber-50">
                   Back to lobby
@@ -29137,6 +29142,7 @@ export default function Simulator({
 
       {gameResult && !tutorialLessonWon && /^Defeat\b/i.test(gameResult) ? (
         <DefeatPresentation
+          summary={matchRewards && <MatchRewards rewards={matchRewards} />}
           message={gameResult}
           reducedMotion={accessibilityReducedMotion}
           actions={isStoryMode ? (
@@ -29152,6 +29158,7 @@ export default function Simulator({
             </>
           ) : (
             <>
+              {editMatchDeck}
               {appRuntime?.onHome ? (
                 <button type="button" onClick={appRuntime.onHome} className="min-h-11 rounded-full border-2 border-cyan-100/75 px-6 py-2.5 font-bold text-cyan-50">
                   Back to lobby

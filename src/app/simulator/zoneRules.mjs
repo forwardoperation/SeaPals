@@ -15,6 +15,18 @@ export function getPersonalDeckType(card) {
     : "pals";
 }
 
+export function cardMatchesSearchCriteria(card, effect) {
+  if (!card) return false;
+  if (effect.targetCardId && effect.targetCardId !== card.id) return false;
+  if (effect.targetZone && effect.targetZone !== card.zone) return false;
+  if (effect.targetKind && effect.targetKind !== card.kind) return false;
+  if (effect.targetCategories?.length && !effect.targetCategories.includes(card.category)) return false;
+  if (effect.targetTags?.length && !effect.targetTags.every((tag) => card.tags?.includes(tag))) return false;
+  if (effect.excludeTags?.some((tag) => card.tags?.includes(tag))) return false;
+  if (effect.targetNameIncludes && !card.name?.toLowerCase().includes(effect.targetNameIncludes.toLowerCase())) return false;
+  return true;
+}
+
 /**
  * Creates a creature entry whose identity is independent from its array position.
  * Location metadata (coralId, slotId, zone, and so on) may be supplied in extras.

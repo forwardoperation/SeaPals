@@ -1,4 +1,5 @@
 import { grantPack } from "./collection.mjs";
+import { summarizeLocalMatches } from "./localMatches.mjs";
 
 export const WIN_CREDITS = 20;
 export const SHOP_ITEMS = [
@@ -20,6 +21,24 @@ export function getShopWallet(collection, matchSummary, completedLessonIds) {
   const earned = matchSummary.wins * WIN_CREDITS + challengeCredits;
   const spent = Object.values(collection.receipts ?? {}).reduce((sum, receipt) => sum + receipt.price, 0);
   return { balance: earned - spent, earned, spent, challenges };
+}
+
+// Compare the ledger immediately before and after this particular match.
+// Reopening an older result still shows its original rewards.
+export function getMatchRewards(matches, id) {
+  const index = matches.findIndex((match) => match.id === id);
+  if (index < 0) return null;
+  const before = summarizeLocalMatches(matches.slice(0, index));
+  const after = summarizeLocalMatches(matches.slice(0, index + 1));
+  const previous = getShopWallet({}, before, []);
+  const current = getShopWallet({}, after, []);
+  const challenges = current.challenges.filter((challenge, i) =>
+    challenge.current === challenge.target && previous.challenges[i].current < challenge.target);
+  return {
+    credits: current.earned - previous.earned,
+    challenges,
+    rank: matches[index].mode === "ranked" ? { points: after.points, change: after.points - before.points, name: after.rank } : null,
+  };
 }
 
 export function newShopPurchaseId() {

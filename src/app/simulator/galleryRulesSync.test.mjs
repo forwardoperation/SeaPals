@@ -13,7 +13,7 @@ import {
 } from "./combatRules.mjs";
 import { getCombatDieOutcomes } from "./opponentCombatRules.mjs";
 import { getOpponentActionUseKey, markOpponentActionUsed, wasOpponentActionUsedThisTurn } from "./opponentActionRules.mjs";
-import { resolveDestructionRecoveryWaves, resolvePlenteousDestruction } from "./zoneRules.mjs";
+import { cardMatchesSearchCriteria, resolveDestructionRecoveryWaves, resolvePlenteousDestruction } from "./zoneRules.mjs";
 import { getHabitatRequirementError } from "./habitatRules.mjs";
 import { createCardKnowledge } from "../../lib/rulesKnowledgeBank.mjs";
 
@@ -182,7 +182,7 @@ test("Frigate Tuna Snap is a paid action and Deep bonuses match the new wording"
 });
 
 test("searches and Support types follow gallery restrictions", () => {
-  const matches = runtime("cardMatchesSearchCriteria");
+  const matches = cardMatchesSearchCriteria;
   const rov = cardsById["rov-lights"];
   assert.equal(rov.effects[0].amount, 2);
   assert.equal(matches(cardsById["viperfish"], rov.effects[0]), true);

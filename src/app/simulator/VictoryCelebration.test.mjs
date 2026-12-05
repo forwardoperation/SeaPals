@@ -69,8 +69,8 @@ test("the simulator celebrates both match wins and completed embedded VP lessons
   assert.match(simulatorSource, /embeddedLesson \? "Replay Lesson" : "Retry Practice Duel"/);
   assert.match(simulatorSource, /embeddedLesson \? tutorialRuntime\?\.continueLabel \?\? "Continue to Lessons" : `Return to \$\{storyReturnLabel\}`/);
   assert.match(simulatorSource, /data-victory-primary-action onClick=\{embeddedLesson && tutorialRuntime\?\.onContinue \? tutorialRuntime\.onContinue : \(\) => returnToStoryTown\("duel-complete"\)\}/);
-  assert.match(experienceSource, /continueCourse = nextLesson\s*\? \(\) => \(appRuntime\?\.onSelectLesson \?\? selectLesson\)\(nextLesson\.id\)\s*: finishCourse/);
-  assert.match(experienceSource, /continueLabel = nextLesson \? "Next lesson" : entryLesson \? "Back to lessons" : "Return to simulator"/);
+  assert.match(experienceSource, /continueCourse = earnedPack\s*\? \(\) => appRuntime\.onOpenLessonPack\(lesson\.id\)\s*: nextLesson\s*\? \(\) => \(appRuntime\?\.onSelectLesson \?\? selectLesson\)\(nextLesson\.id\)\s*: finishCourse/);
+  assert.match(experienceSource, /continueLabel = earnedPack \? "Open earned pack" : nextLesson \? "Next lesson" : entryLesson \? "Back to lessons" : "Return to simulator"/);
   assert.match(simulatorSource, /data-victory-primary-action[\s\S]*?Play Again/);
   assert.doesNotMatch(
     simulatorSource,
@@ -149,7 +149,7 @@ test("embedded lesson progress is saved at the real VP victory", () => {
     simulatorSource,
     /if \(!embeddedLessonReadyToComplete \|\| embeddedLessonCompletedRef\.current\) return;[\s\S]*?notifyTutorialCallback\("onComplete"\)/,
   );
-  const completionCallback = experienceSource.match(/const completeLesson = useCallback\(\(\) => \{[\s\S]*?\n  \}, \[lessonId, appRuntime\]\);/)?.[0] ?? "";
+  const completionCallback = experienceSource.slice(experienceSource.indexOf("const completeLesson ="), experienceSource.indexOf("const beginLesson ="));
   assert.match(completionCallback, /recordSimulatorV2LessonCompletion/);
   assert.doesNotMatch(completionCallback, /setPanel\("complete"\)/, "saving progress must leave the victory celebration visible");
   assert.match(lessonPanelSource, /data-v2-lesson-vp-target=\{activeLesson\?\.victoryTarget \|\| undefined\}/);

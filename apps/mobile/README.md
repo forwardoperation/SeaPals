@@ -11,7 +11,7 @@ First standalone preview, built with Capacitor and Vite around the existing SeaR
 - A collection browser, card inspection, pack reveal, reduced-motion preference, and reading-speed setting.
 - An iPhone/iPad Xcode project, app icon, launch artwork, and required-reason privacy declaration for Preferences.
 
-Progress is local to the device. The digital Shop accepts credits earned by playing. Every match win awards 20 credits. One-time challenges award 30 for completing a guided lesson, 60 for finishing three matches, and 100 for winning three Ranked matches. The Shop applies rewards to existing progress. Discovery packs cost 40 credits and individual cards cost 20–60. Purchased packs appear in Collect, and purchased cards are available in the deck editor.
+Signed-in players on the hosted app can use their collection and custom decks across devices. Guests can play and save on their device. The digital Shop accepts credits earned by playing. Every match win awards 20 credits. One-time challenges award 30 for completing a guided lesson, 60 for finishing three matches, and 100 for winning three Ranked matches. The Shop applies rewards to existing progress. Discovery packs cost 40 credits and individual cards cost 20–60. Purchased packs appear in Collect, and purchased cards are available in the deck editor.
 
 ## Lobby and navigation
 
@@ -19,9 +19,11 @@ Home opens on Ranked the first time and remembers your last mode. Its counters o
 
 ### Player accounts and friends
 
-The hosted app opens sign-in at `/app/account`, within its installed web app scope, and returns to Profile after the account is verified. It reuses the site's Google and email sign-in and family approval. Players choose a display name and exchange friend codes. Requests require acceptance. The native offline build opens the online account in the browser. Decks, collection, and match progress stay on the device.
+The hosted app opens sign-in at `/app/account`, within its installed web app scope, and returns to Profile after the account is verified. It reuses the site's Google and email sign-in and family approval. Players choose a display name and exchange friend codes. Requests require acceptance. The native offline build opens hosted account play in the browser. The browser and the bundled offline game each keep their own save.
 
-Apply [the player schema](../../supabase/players-social.sql) to the site's Supabase project when releasing this feature. The account routes use the website's existing Supabase and account-approval configuration. Matches currently use the computer opponent.
+For release, apply the [player schema](../../supabase/players-social.sql) first, followed by [account progress](../../supabase/player-game-progress.sql) and [friend matches](../../supabase/players-matches.sql). The account routes use the website’s existing Supabase and account-approval configuration. Profile shows the sync status and offers a retry if a save is interrupted.
+
+On **Profile**, select **Challenge** beside an accepted friend. The recipient opens the invitation on Home or Profile. After accepting, each player picks a starter or a synced, legal custom deck. The server deals private hands and saves each move. For an attack, the player chooses a target and taps **Roll**. The server rolls the defense and applies the outcome even if the other player has closed the app. Either player can reopen the match from Profile to see the last attack and the updated board. Private matches currently use a preview of the rules. Some printed abilities are still being added.
 
 **Ranked** is a local ladder against the computer. A win earns 10 points and a loss costs 5, with a minimum of zero. **Casual** offers practice. Tap **Play** in either mode to open **Choose Your Deck**. Swipe or use the arrows to browse seven decks and their Offense, Defense, Economy, Consistency, and Tempo bars. Confirm your deck, choose the computer’s deck, then tap **Play Match**. **Resume match** restores the saved game with its original decks. Match setup offers a separate casual game with difficulty and victory target controls.
 
@@ -41,7 +43,7 @@ Home and the other menus share the deck picker's static reef background. The mod
 
 ## Open on an iPhone from Safari
 
-Open [SeaRealm](https://searealm.com/app/) in Safari. Tap **Share**, then **Add to Home Screen**, enable **Open as Web App** if shown, and tap **Add**. The Home Screen version loads the game and artwork over the internet and saves progress on the device. The native iOS build bundles the artwork for offline play.
+Open [SeaRealm](https://searealm.com/app/) in Safari. Tap **Share**, then **Add to Home Screen**, enable **Open as Web App** if shown, and tap **Add**. The Home Screen version loads the game and artwork over the internet, saves progress on the device, and syncs eligible progress when signed in. The native iOS build bundles the artwork for offline play.
 
 ## Development
 
@@ -96,11 +98,13 @@ References: [GitHub Mac runners](https://docs.github.com/en/actions/reference/ru
 
 `src/native.mjs` hydrates a synchronous game-storage adapter before mounting React. On iOS it persists serialized writes through Capacitor Preferences (UserDefaults); the browser preview uses its own namespaced localStorage entry. Writes are serialized, coalesced when unchanged, and retained for retry on failure. The game continually saves at its existing stable checkpoints. A force-quit during an animation can resume from the previous stable checkpoint. Lessons save their completion; an interrupted lesson restarts.
 
-This preview's collection belongs to this device. Removing the app removes the save. Cloud sync, player accounts, collection-based custom deck building, and purchases are not included. All existing practice decks remain available regardless of collected cards.
+The first approved account on a browser adopts its existing guest save. Each account then gets a separate cache. The hosted app syncs custom decks, card and pack ownership, credit purchases, completed lessons, and match results. The solo match currently on the board, the selected deck and accessibility settings stay on that device. The app keeps offline edits for the next connection.
+
+Two devices opening the same pack keep the first synced draw. Each receipt and finished match counts once. Concurrent changes to the same custom deck keep both versions, with a **(device copy)** suffix on the second. If two offline devices spend the same credits, the first synced purchase is kept and Profile explains the adjustment.
 
 A pack reveals its cards after the device confirms the save. If saving fails, keep the app open and tap **Retry saving** to keep the original draw. If you close the app before it can write the draw, the pack is still available from the last successful save.
 
-Free rewards are local game progress, **not verified purchase entitlements**. Before paid packs or physical-product redemptions, add server-validated eligibility, transaction verification, atomic/idempotent pack opening, ownership records, and account recovery. Do not import editable local inventory as paid ownership. Review the exact Apple purchase/redemption model before printing physical redemption codes.
+Synced rewards come from device-originated solo game progress. Paid packs or physical-product redemptions would need separately verified transactions and eligibility records.
 
 The app's Xcode privacy manifest declares no app data collection and the UserDefaults required-reason API. Revisit that declaration, App Store disclosures, age/consent flows, and parental purchase controls whenever adding network services or SDKs. Pokémon's own controls differ across Pocket, Live, and child account types; the intended product principle is direct access to play with account/purchase controls where needed, not a blanket claim of identical compliance.
 

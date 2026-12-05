@@ -41,15 +41,21 @@ test.beforeEach(async ({ context }) => {
   });
 });
 
-test("Home opens on Ranked and connects modes, balances and player destinations", async ({ page }, testInfo) => {
+test("Home features the first reef lesson, then remembers the player’s mode", async ({ page }, testInfo) => {
   await page.goto("/");
   const modes = page.getByRole("group", { name: "Game mode" });
   const library = page.getByRole("navigation", { name: "Cards and decks" });
   const dock = page.getByRole("navigation", { name: "Main navigation" });
   const home = page.getByRole("button", { name: "SeaRealm home", exact: true });
-  await expect(modes.getByRole("button", { name: "Ranked" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("heading", { name: "Tidepool", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeInViewport();
+  await expect(modes.getByRole("button", { name: "Learn" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { name: "Build Your First Reef", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start lesson", exact: true })).toBeInViewport();
+  await page.getByRole("button", { name: "Jump into a match" }).click();
+  await expect(page).toHaveURL(/#lobby$/);
+  await home.click();
+  await page.reload();
+  await expect(modes.getByRole("button", { name: "Casual" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Jump into a match" })).toHaveCount(0);
   const dockNames = ["Home", "Decks", "Card Dex", "Shop", "Profile"];
   await expect(dock.getByRole("button")).toHaveText(dockNames);
   await expect(modes.getByRole("button")).toHaveText(["Ranked", "Casual", "Learn"]);
@@ -163,6 +169,40 @@ test("menus share the original static reef artwork and leave the match board cle
   await expect(gameMenu).toBeVisible();
 });
 
+test("the first lesson completion opens its own pack and leaves the welcome pack available", async ({ page }) => {
+  // Isolate the app's handoff at the same completion boundary used by the
+  // simulator victory screen. The simulator suite exercises its win criteria.
+  await page.route(/\/assets\/SimulatorV2Experience-[^/]+\.js$/, route => route.fulfill({
+    contentType: "application/javascript",
+    body: `export default function Lesson({ initialLessonId, appRuntime }) {
+      window.finishLesson = () => appRuntime.onLessonComplete(initialLessonId);
+      window.canOpenLessonPack = () => appRuntime.hasLessonPack(initialLessonId);
+      window.openLessonPack = () => appRuntime.onOpenLessonPack(initialLessonId);
+      return null;
+    }`,
+  }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start lesson", exact: true }).click();
+  await expect(page).toHaveURL(/#lesson\/first-reef$/);
+  await page.waitForFunction(() => typeof window.finishLesson === "function");
+  await page.evaluate(() => { window.finishLesson(); window.finishLesson(); });
+  await expect.poll(() => page.evaluate(() => window.canOpenLessonPack())).toBe(true);
+  await page.evaluate(() => window.openLessonPack());
+  const reveal = page.getByRole("dialog", { name: "Your discovery pack" });
+  await expect(reveal).toBeVisible();
+  await expect(reveal.getByRole("button", { name: /^Inspect / })).toHaveCount(3);
+  const first = reveal.getByRole("button", { name: /^Inspect / }).first();
+  const name = (await first.getAttribute("aria-label")).slice("Inspect ".length);
+  await first.click();
+  await expect(page.getByRole("dialog", { name, exact: true }).getByRole("img", { name })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Open a pack · 1" })).toBeVisible();
+  const packs = await page.evaluate(() => JSON.parse(JSON.parse(localStorage.getItem("searealm.mobile.v1")).values["searealm.collection.v1"]).packs);
+  expect(Object.keys(packs).sort()).toEqual(["lesson:first-reef", "welcome"]);
+  expect(packs["lesson:first-reef"].cardIds).toHaveLength(3);
+  expect(packs.welcome.cardIds).toBeFalsy();
+});
+
 test("deck picker, pack opening, card inspection and settings survive a reload", async ({ page }, testInfo) => {
   const errors = [];
   const networkRequests = [];
@@ -189,6 +229,14 @@ test("deck picker, pack opening, card inspection and settings survive a reload",
   await page.getByRole("button", { name: "Open a pack" }).click();
   await expect(page.getByRole("dialog", { name: "Your discovery pack" })).toBeVisible();
   await expect(page.locator(".pack-reveal-cards img")).toHaveCount(3);
+  const reveal = page.getByRole("dialog", { name: "Your discovery pack" });
+  const firstCard = reveal.getByRole("button", { name: /^Inspect / }).first();
+  const name = (await firstCard.getAttribute("aria-label")).slice("Inspect ".length);
+  await firstCard.click();
+  const cardPreview = page.getByRole("dialog", { name, exact: true });
+  await expect(cardPreview.getByRole("img", { name })).toBeVisible();
+  await cardPreview.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(reveal).toBeVisible();
   const pack = await page.evaluate(() => JSON.parse(JSON.parse(localStorage.getItem("searealm.mobile.v1")).values["searealm.collection.v1"]));
   expect(pack.packs.welcome.cardIds).toHaveLength(3);
   await page.screenshot({ path: testInfo.outputPath("pack.png") });

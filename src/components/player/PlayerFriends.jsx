@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { FriendMatchInvites, friendMatchLink } from "./FriendMatchInvites";
 import "./player-friends.css";
 
 const GROUPS = [
@@ -78,6 +79,24 @@ export default function PlayerFriends({ accountId, friendCode }) {
     }
   }
 
+  async function challenge(friendship) {
+    if (writing.current) return;
+    writing.current = true;
+    setBusy(true);
+    try {
+      const response = await fetch("/api/players/matches", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "X-SeaRealm-Player": accountId },
+        body: JSON.stringify({ action: "invite", friendship }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Couldn’t send the challenge.");
+      window.location.assign(friendMatchLink(result.id));
+    } catch (cause) {
+      setError(cause instanceof TypeError || cause instanceof SyntaxError ? "Couldn’t connect. Try your challenge again." : cause.message);
+    } finally { writing.current = false; setBusy(false); }
+  }
+
   const normalizedCode = code.replace(/[\s-]/g, "").toUpperCase();
   return <section className="player-friends" aria-labelledby="player-friends-heading">
     <div className="player-friends-heading"><h2 id="player-friends-heading">Friends</h2>
@@ -86,6 +105,7 @@ export default function PlayerFriends({ accountId, friendCode }) {
     <div className="player-friends-entry"><input id="your-friend-code" ref={ownCode} readOnly value={friendCode.match(/.{1,4}/g)?.join("-") ?? friendCode}
       onFocus={(event) => event.target.select()} /><button type="button" onClick={copyCode}>Copy</button></div>
     {copyMessage && <small role="status">{copyMessage}</small>}
+    <FriendMatchInvites accountId={accountId} />
     <form onSubmit={(event) => { event.preventDefault(); if (/^[A-F0-9]{12}$/.test(normalizedCode)) void request({ action: "request", code: normalizedCode }); }}>
       <label htmlFor="add-player-code">Add a friend</label>
       <div className="player-friends-entry"><input id="add-player-code" maxLength={16} autoComplete="off" spellCheck={false} autoCapitalize="characters"
@@ -104,6 +124,8 @@ export default function PlayerFriends({ accountId, friendCode }) {
             {status === "received" && <><button type="button" disabled={busy} onClick={() => void request({ action: "accept", id })}>Accept</button>
               <button type="button" disabled={busy} onClick={() => void request({ action: "decline", id })}>Decline</button></>}
             {status === "sent" && <button type="button" disabled={busy} onClick={() => void request({ action: "cancel", id })}>Cancel request</button>}
+            {status === "friend" && confirmRemove !== id && <button type="button" disabled={busy}
+              onClick={() => void challenge(id)}>Challenge</button>}
             {status === "friend" && (confirmRemove === id
               ? <><button type="button" disabled={busy} onClick={() => void request({ action: "remove", id })}>Remove friend</button>
                 <button type="button" disabled={busy} onClick={() => setConfirmRemove(null)}>Keep</button></>

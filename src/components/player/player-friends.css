@@ -17,3 +17,7 @@
 .player-friend-group li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .45rem 0; border-top: 1px solid #365363; }
 .player-friend-group li span { overflow-wrap: anywhere; }
 .player-friend-group li div { display: flex; gap: .35rem; flex-wrap: wrap; justify-content: flex-end; }
+.player-friend-matches { display: grid; gap: .45rem; }
+.player-friend-matches a { display: flex; align-items: center; justify-content: space-between; min-height: 48px; gap: 1rem; padding: .6rem .85rem; border: 1px solid #4c7986; border-radius: .65rem; color: #fff; background: #112c3b; text-decoration: none; }
+.player-friend-matches a small, .player-friend-matches a strong { display: block; }
+.player-friend-matches a small { color: #a8d8df; font-size: .77rem; }

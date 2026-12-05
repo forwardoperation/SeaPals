@@ -169,6 +169,16 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .app-game-viewport { position: fixed; inset: 0 0 calc(var(--dock) + 1px + env(safe-area-inset-bottom)); contain: layout paint; overflow: hidden; }
 #root .app-game-viewport .seapals-game-shell { height: 100%; max-height: 100%; }
 .app-game-viewport .boot-message { min-height: 100%; }
+.app-game-viewport :is([data-victory-celebration], [data-defeat-presentation]) { height: 100%; min-height: 0; }
+.app-game-viewport :is([data-victory-celebration], [data-defeat-presentation]) [role="dialog"] { max-height: none; }
+.match-rewards { width: min(100%, 26rem); margin: 12px auto 0; border: 1px solid #c8dfeb52; border-radius: .8rem; background: #071e2ee8; color: #f9fbfd; text-align: left; }
+.match-rewards dl { display: flex; gap: 1.25rem; justify-content: space-around; padding: .65rem .85rem; margin: 0; }
+.match-rewards dt { color: #bed4df; font-size: .75rem; }
+.match-rewards dd { margin: 0; font-size: 1.15rem; font-weight: 750; }
+.match-rewards dd small { font-size: .78rem; color: #cee0e8; }
+.match-rewards ul { margin: 0; border-top: 1px solid #c8dfeb36; padding: .55rem .85rem; list-style: none; }
+.match-rewards li { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; font-size: .78rem; }
+.match-rewards li strong { color: #ffdc8d; white-space: nowrap; }
 .app-tabs button[aria-current] { color: #ffda8c; background: linear-gradient(#f9bc4d0f, transparent); }
 .app-tabs button[aria-current]::before { content: ""; position: absolute; top: 0; width: 32px; height: 3px; background: var(--accent); border-radius: 0 0 3px 3px; }
 .tab-symbol { position: relative; }
@@ -237,6 +247,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .app-modal p { color: #b4cecd; font-size: 13px; line-height: 1.7; }
 .pack-reveal-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 30px 0; }
 .pack-reveal-cards img { width: 100%; border-radius: 10px; filter: drop-shadow(0 12px 12px #00151b70); }
+.pack-reveal-cards button { min-width: 0; padding: 0; background: transparent; border: 0; border-radius: 10px; color: inherit; }
 .pack-reveal-cards strong { display: block; font-size: 12px; margin-top: 13px; }
 .card-modal { width: min(470px, calc(100vw - 28px)); }
 .card-modal > img { width: 100%; max-height: 60dvh; object-fit: contain; margin-bottom: 20px; }

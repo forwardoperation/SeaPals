@@ -40,13 +40,19 @@ export default function SimulatorV2Experience({ initialDeckId, initialOpponentDe
 
   const completeLesson = useCallback(() => {
     if (!lessonId) return;
-    setCompletedLessonIds((current) => {
-      const next = recordSimulatorV2LessonCompletion({ version: 4, completedLessonIds: current }, lessonId);
-      try { (appRuntime?.storage ?? window.localStorage).setItem(SIMULATOR_V2_LESSON_PROGRESS_KEY, JSON.stringify(next)); } catch { /* Optional persistence. */ }
-      return next.completedLessonIds;
-    });
+    let progress = { version: 4, completedLessonIds };
+    try {
+      const storage = appRuntime?.storage ?? window.localStorage;
+      const saved = storage.getItem(SIMULATOR_V2_LESSON_PROGRESS_KEY);
+      if (saved) progress = parseSimulatorV2LessonProgress(saved);
+      progress = recordSimulatorV2LessonCompletion(progress, lessonId);
+      storage.setItem(SIMULATOR_V2_LESSON_PROGRESS_KEY, JSON.stringify(progress));
+    } catch {
+      progress = recordSimulatorV2LessonCompletion(progress, lessonId);
+    }
+    setCompletedLessonIds(progress.completedLessonIds);
     appRuntime?.onLessonComplete?.(lessonId);
-  }, [lessonId, appRuntime]);
+  }, [lessonId, appRuntime, completedLessonIds]);
 
   const beginLesson = useCallback(() => {
     setAttempt((current) => current + 1);
@@ -61,10 +67,13 @@ export default function SimulatorV2Experience({ initialDeckId, initialOpponentDe
   const returnToLessons = entryLesson && onExitTutorial ? onExitTutorial : () => setPanel("chooser");
   const finishCourse = entryLesson && onExitTutorial ? onExitTutorial : returnToSimulator;
   const nextLesson = lesson ? SIMULATOR_V2_LESSONS[SIMULATOR_V2_LESSONS.findIndex((entry) => entry.id === lesson.id) + 1] : null;
-  const continueCourse = nextLesson
+  const earnedPack = lesson && appRuntime?.hasLessonPack?.(lesson.id);
+  const continueCourse = earnedPack
+    ? () => appRuntime.onOpenLessonPack(lesson.id)
+    : nextLesson
     ? () => (appRuntime?.onSelectLesson ?? selectLesson)(nextLesson.id)
     : finishCourse;
-  const continueLabel = nextLesson ? "Next lesson" : entryLesson ? "Back to lessons" : "Return to simulator";
+  const continueLabel = earnedPack ? "Open earned pack" : nextLesson ? "Next lesson" : entryLesson ? "Back to lessons" : "Return to simulator";
   const runtime = lesson ? {
     ...createSimulatorV2LessonRuntime(lesson.id, { completedLessonIds }),
     lessonStarted: panel === null,

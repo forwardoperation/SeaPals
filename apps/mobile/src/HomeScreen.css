@@ -39,6 +39,8 @@
 .home-play svg:first-child { width: .78em; }
 .home-play svg:first-child:has(path:only-child) { fill: currentColor; }
 .home-play svg:last-child { position: absolute; right: 14px; width: 17px; }
+.home-skip { grid-column: 1 / -1; display: flex; justify-content: center; align-items: center; gap: .45rem; min-height: 44px; border: 0; background: transparent; color: #e1f3f8; font-weight: 700; }
+.home-skip svg { width: 16px; }
 .home-continue { display: flex; align-items: center; gap: 8px; min-height: 44px; width: 100%; border: 0; border-bottom: 1px solid #8ec0d233; color: #d3f5e9; background: transparent; font-weight: 700; }
 .home-continue svg { width: 17px; }
 .home-continue svg:last-child { margin-left: auto; }

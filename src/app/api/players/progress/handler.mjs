@@ -1,0 +1,65 @@
+import { isTrustedSameOriginMutation } from "../../../../lib/sameOriginMutation.mjs";
+import { normalizeProgress } from "../../../../../apps/mobile/src/accountProgress.mjs";
+
+const MAX_BYTES = 2 * 1024 * 1024;
+function json(body, status = 200) {
+  return Response.json(body, { status, headers: { "Cache-Control": "private, no-store", Vary: "Cookie" } });
+}
+
+async function readSave(request) {
+  if (Number(request.headers.get("content-length")) > MAX_BYTES) throw new RangeError();
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0, text = "";
+  try {
+    for (;;) {
+      const part = await reader.read();
+      if (part.done) break;
+      size += part.value.byteLength;
+      if (size > MAX_BYTES) { await reader.cancel(); throw new RangeError(); }
+      text += decoder.decode(part.value, { stream: true });
+    }
+    return JSON.parse(text + decoder.decode());
+  } finally { reader.releaseLock(); }
+}
+
+export function createProgressHandler({ authorize, createAdmin }) {
+  return async function handle(request) {
+    const write = request.method === "POST";
+    if (write && !isTrustedSameOriginMutation(request)) return json({ error: "Open SeaRealm to sync your progress." }, 403);
+    let accountId;
+    try {
+      ({ id: accountId } = await authorize());
+      if (write && request.headers.get("X-SeaRealm-Player") !== accountId) {
+        return json({ error: "The active account changed.", accountId }, 409);
+      }
+      const admin = createAdmin();
+      if (write) {
+        let progress, revision;
+        try {
+          const body = await readSave(request);
+          revision = body.revision;
+          if (!Number.isSafeInteger(revision) || revision < 0) throw new Error();
+          progress = normalizeProgress(body.progress);
+        } catch (error) {
+          if (error instanceof RangeError) return json({ error: "Progress is too large to sync." }, 413);
+          return json({ error: "This progress could not be read." }, 400);
+        }
+        const next = { revision: revision + 1, progress, updated_at: new Date().toISOString() };
+        const table = admin.from("player_game_progress");
+        const query = revision === 0
+          ? table.insert({ ...next, user_id: accountId })
+          : table.update(next).eq("user_id", accountId).eq("revision", revision);
+        const { data, error } = await query.select("revision,progress").maybeSingle();
+        if (error && !(revision === 0 && error.code === "23505")) throw error;
+        if (data) return json({ accountId, ...data });
+      }
+      const { data, error } = await admin.from("player_game_progress").select("revision,progress").eq("user_id", accountId).maybeSingle();
+      if (error) throw error;
+      return json({ accountId, revision: data?.revision ?? 0, progress: data?.progress ?? null }, write ? 409 : 200);
+    } catch (error) {
+      if (!accountId && [401, 403].includes(error?.status)) return json({ error: error.message }, error.status);
+      return json({ error: "Account saves are temporarily unavailable.", accountId }, 503);
+    }
+  };
+}

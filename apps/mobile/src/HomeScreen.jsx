@@ -22,13 +22,14 @@ export function HomeBalances({ cards, packs, credits, navigate }) {
 }
 
 export default function HomeScreen({ mode, onMode, onStart, activeDeck, matchSummary, completedLessonIds, unopened, owned, checkpoint, navigate }) {
-  const selected = HOME_MODES.find((option) => option.id === mode) ?? HOME_MODES[0];
+  const welcome = mode === "welcome" && !completedLessonIds.length && !matchSummary.played && !checkpoint;
+  const selected = HOME_MODES.find((option) => option.id === (welcome ? "learn" : mode)) ?? HOME_MODES[0];
   const nextLesson = SIMULATOR_V2_LESSONS.find((lesson) => !completedLessonIds.includes(lesson.id));
   const { points, rank, nextRank, nextRankPoints, rankFloor } = matchSummary;
   const copy = {
     ranked: { label: "Local CPU ladder", title: rank, action: "Play", detail: nextRank ? `${nextRank} at ${nextRankPoints} RP` : "Highest rank", progress: nextRank ? (points - rankFloor) / (nextRankPoints - rankFloor) : 1 },
     casual: { label: "Practice vs. computer", title: "Casual match", action: "Play", detail: activeDeck.name },
-    learn: { label: nextLesson ? "Next lesson" : "Lesson library", title: nextLesson?.title ?? "Guided lessons", action: nextLesson ? "Start lesson" : "Review lessons", detail: `${completedLessonIds.length} of ${SIMULATOR_V2_LESSONS.length} lessons complete`, progress: completedLessonIds.length / SIMULATOR_V2_LESSONS.length },
+    learn: { label: welcome ? "First lesson" : nextLesson ? "Next lesson" : "Lesson library", title: nextLesson?.title ?? "Guided lessons", action: nextLesson ? "Start lesson" : "Review lessons", detail: welcome ? "Earn your first lesson pack." : `${completedLessonIds.length} of ${SIMULATOR_V2_LESSONS.length} lessons complete`, progress: welcome ? undefined : completedLessonIds.length / SIMULATOR_V2_LESSONS.length },
   }[selected.id];
   return <section className="game-home" aria-label="SeaRealm home">
     <div className="home-modes" role="group" aria-label="Game mode">
@@ -47,6 +48,7 @@ export default function HomeScreen({ mode, onMode, onStart, activeDeck, matchSum
           <p className="home-mode-detail">{selected.id === "ranked" && <b>{points} RP <span>·</span> </b>}{copy.detail}</p>
         </div>
         <button className="home-play" onClick={() => onStart(selected.id, nextLesson?.id)}><Icon name="play" />{copy.action}<Icon name="chevron"/></button>
+        {welcome && <button className="home-skip" onClick={() => onStart("casual")}>Jump into a match<Icon name="arrow" /></button>}
       </div>
     </div>
     {checkpoint && <button className="home-continue" onClick={() => navigate("play")}><Icon name="play"/>Resume match<Icon name="chevron"/></button>}

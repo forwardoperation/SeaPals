@@ -6,15 +6,17 @@ import { Icon } from "./Icon.jsx";
 import { PlayLobby, DeckPicker, LessonLibrary } from "./PlayLobby.jsx";
 import HomeScreen, { HOME_MODES, HomeBalances } from "./HomeScreen.jsx";
 import { HomeDestinations } from "./HomeDestinations.jsx";
+import { FriendMatchInvites } from "@/components/player/FriendMatchInvites";
 import CustomDeckEditor from "./CustomDeckEditor.jsx";
 import { readCustomDecks, saveCustomDeck, customDeckSnapshot, validateCustomDeck } from "./customDecks.mjs";
-import { getShopWallet, purchaseShopItem } from "./digitalShop.mjs";
+import { getMatchRewards, getShopWallet, purchaseShopItem } from "./digitalShop.mjs";
 import { LOCAL_MATCHES_KEY, createLocalMatch, readLocalMatches, recordLocalMatchResult, summarizeLocalMatches } from "./localMatches.mjs";
 import { SIMULATOR_V2_LESSONS, SIMULATOR_V2_LESSON_PROGRESS_KEY, parseSimulatorV2LessonProgress } from "@/app/simulator/simulatorV2Lessons.mjs";
 import { CORE_RULES } from "@/lib/rulesAssistant.mjs";
 import { COLLECTION_KEY, CARDS_PER_PACK, readCollection, grantPack, openPack, deviceRandom } from "./collection.mjs";
 
 const Simulator = lazy(() => import("@/app/simulator/SimulatorV2Experience.jsx"));
+const FriendMatch = lazy(() => import("./FriendMatch.jsx"));
 const STARTER = prebuiltDecks.find((deck) => deck.id === "coral-garden");
 const PACK_POOL = [...new Set(prebuiltDecks.flatMap((deck) => deck.cards.map(({ cardId }) => cardId)))].filter((id) => cardsById[id]);
 const LESSONS = new Map(SIMULATOR_V2_LESSONS.map((lesson) => [lesson.id, lesson]));
@@ -34,6 +36,8 @@ const TABS = [
 const ROUTES = new Set([...TABS.map((tab) => tab.route), ...DESTINATIONS, "lobby", "opponent", "settings", "rules", "play", "setup", "collect", "learn"]);
 function currentRoute() {
   const route = window.location.hash.slice(1);
+  if (/^friend-match\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(route)) return route;
+  if (route.startsWith("deck/copy/") && getPrebuiltDeckById(route.slice(10))) return route;
   if (route === "build") return "decks";
   if (route === "deck/new" || /^deck\/custom-[\w-]+$/.test(route)) return route;
   if (route.startsWith("lesson/")) return LESSONS.has(route.slice(7)) ? route : "learn";
@@ -67,7 +71,15 @@ export default function App({ storage }) {
   const [customDecks, setCustomDecks] = useState(() => readCustomDecks(storage, prebuiltDecks));
   const [activeDeckId, setActiveDeckId] = useState(() => storage.getItem(ACTIVE_DECK_KEY) ?? STARTER.id);
   const [opponentDeck, setOpponentDeck] = useState(() => getPrebuiltDeckById(storage.getItem(OPPONENT_DECK_KEY)) ?? getPrebuiltDeckById(DEFAULT_PREBUILT_DECK_ID));
-  const [homeMode, setHomeMode] = useState(() => HOME_MODES.find(({id}) => id === storage.getItem(HOME_MODE_KEY))?.id ?? "ranked");
+  const [homeMode, setHomeMode] = useState(() => {
+    const saved = storage.getItem(HOME_MODE_KEY);
+    if (saved === "welcome" || HOME_MODES.some(({ id }) => id === saved)) return saved;
+    return currentRoute() === "home" && !storage.getItem(COLLECTION_KEY) && !storage.getItem(LOCAL_MATCHES_KEY)
+      && !storage.getItem(SIMULATOR_V2_LESSON_PROGRESS_KEY) && !getPlayableSimulatorCheckpoint(storage) ? "welcome" : "ranked";
+  });
+  useEffect(() => {
+    if (homeMode === "welcome") storage.setItem(HOME_MODE_KEY, "welcome");
+  }, [homeMode, storage]);
   const [matchMode, setMatchMode] = useState(() => storage.getItem(MATCH_MODE_KEY) === "ranked" ? "ranked" : "casual");
   const [matches, setMatches] = useState(() => readLocalMatches(storage.getItem(LOCAL_MATCHES_KEY)));
   const matchSummary = useMemo(() => summarizeLocalMatches(matches), [matches]);
@@ -82,6 +94,7 @@ export default function App({ storage }) {
     setMatchMode(mode);
   }
   function enterMode(mode, lessonId) {
+    if (homeMode === "welcome") chooseMode(mode);
     if (mode === "learn") return navigate(lessonId ? `lesson/${lessonId}` : "learn");
     prepareMode(mode);
     navigate("lobby");
@@ -107,6 +120,13 @@ export default function App({ storage }) {
   });
   // Keep the drawn cards for every save retry. Publish them when storage confirms the write.
   const stagedCollection = useRef(collection);
+  useEffect(() => storage.subscribeAccountProgress?.(() => {
+    const next = readCollection(storage.getItem(COLLECTION_KEY), STARTER.cards);
+    stagedCollection.current = next;
+    setCollection(next);
+    setCustomDecks(readCustomDecks(storage));
+    setMatches(readLocalMatches(storage.getItem(LOCAL_MATCHES_KEY)));
+  }), [storage]);
   const deckValidations = useMemo(() => new Map(customDecks.map((deck) =>
     [deck.id, validateCustomDeck(deck, collection.cards, cardsById)])), [customDecks, collection.cards]);
   const playableCustomDecks = useMemo(() => customDecks.filter((deck) => deckValidations.get(deck.id).isValid), [customDecks, deckValidations]);
@@ -136,6 +156,7 @@ export default function App({ storage }) {
   const [ownedOnly, setOwnedOnly] = useState(false);
   const [pendingPackId, setPendingPackId] = useState(null);
   const [selectedPackId, setSelectedPackId] = useState(null);
+  const earnedPackToOpen = useRef(null);
 
   useEffect(() => {
     const update = () => {
@@ -182,7 +203,6 @@ export default function App({ storage }) {
     if (next === stagedCollection.current) return;
     stagedCollection.current = next;
     storage.setItem(COLLECTION_KEY, JSON.stringify(next));
-    setMessage("Lesson complete! Open your discovery pack in Collect.");
   }, [storage]);
   const onLocalMatchResult = useCallback((result) => {
     const previous = readLocalMatches(storage.getItem(LOCAL_MATCHES_KEY));
@@ -206,7 +226,24 @@ export default function App({ storage }) {
       return createLocalMatch(context, matchMode, snapshot);
     },
     onLocalMatchResult,
+    getMatchRewards: (id) => getMatchRewards(matches, id),
+    onEditMatchDeck: (id, snapshot) => {
+      if (getPrebuiltDeckById(id)) return navigate(`deck/copy/${id}`);
+      if (!readCustomDecks(storage).some((deck) => deck.id === id) && snapshot?.id === id) {
+        saveCustomDeck(storage, snapshot);
+        setCustomDecks(readCustomDecks(storage));
+      }
+      navigate(`deck/${id}`);
+    },
     onLessonComplete,
+    hasLessonPack: (id) => LESSONS.has(id) && !stagedCollection.current.packs[`lesson:${id}`]?.cardIds,
+    onOpenLessonPack: (id) => {
+      const key = `lesson:${id}`;
+      onLessonComplete(id);
+      setSelectedPackId(key);
+      earnedPackToOpen.current = key;
+      navigate("collect");
+    },
     onSelectLesson: (id) => navigate(`lesson/${id}`),
     onCustomSetupVisibilityChange: setCustomSetupVisible,
     onMatchStart: () => {
@@ -214,7 +251,7 @@ export default function App({ storage }) {
       if (currentRoute() === "setup") window.history.replaceState(window.history.state, "", "#play");
     },
     accessibilitySettings: settings,
-  }), [storage, onLessonComplete, settings, matchMode, onLocalMatchResult, playableCustomDecks, collection.cards]);
+  }), [storage, onLessonComplete, settings, matchMode, matches, onLocalMatchResult, playableCustomDecks, collection]);
 
   function revealPack(id) {
     if (pendingPackId) return;
@@ -228,6 +265,12 @@ export default function App({ storage }) {
       setMessage("Your pack couldn’t open. Please try again.");
     }
   }
+  useEffect(() => {
+    if (route !== "collect" || !earnedPackToOpen.current) return;
+    const id = earnedPackToOpen.current;
+    earnedPackToOpen.current = null;
+    revealPack(id);
+  }, [route]);
 
   const unopened = Object.entries(collection.packs).filter(([, pack]) => !pack.cardIds);
   const nextPack = unopened.find(([id]) => id === selectedPackId) ?? unopened[0];
@@ -254,7 +297,9 @@ export default function App({ storage }) {
   const playing = route === "play" || route === "setup" || Boolean(lessonId);
   const showMenuOcean = !playing || customSetupVisible;
   const editor = route.startsWith("deck/");
-  const editingDeck = editor ? customDecks.find((deck) => deck.id === route.slice(5)) : null;
+  const template = route.startsWith("deck/copy/") ? getPrebuiltDeckById(route.slice(10)) : null;
+  const editingDeck = template ? { name: `${template.name} · Custom`, cards: template.cards }
+    : editor ? customDecks.find((deck) => deck.id === route.slice(5)) : null;
   const navRoute = TABS.some((tab) => tab.route === route) ? route :
     editor ? "decks" : route === "collect" ? "collection" : inLobby || playing ? "home" : "profile";
 
@@ -276,11 +321,15 @@ export default function App({ storage }) {
           : <button className="icon-button" onClick={() => navigate("settings")} aria-label="Settings"><Icon name="settings" /></button>}
       </header>
       <main className={`app-content${route === "settings" ? " settings-content" : ""}`}>
+        {home && window.location.pathname.startsWith("/app/") && <FriendMatchInvites incomingOnly />}
+        {route.startsWith("friend-match/") && <Suspense fallback={<p role="status">Opening friend match…</p>}>
+          <FriendMatch key={route} matchId={route.slice("friend-match/".length)} decks={[...prebuiltDecks, ...playableCustomDecks]} runtime={runtime} />
+        </Suspense>}
         {home && <HomeScreen mode={homeMode} onMode={chooseMode} onStart={enterMode} activeDeck={activeDeck} matchSummary={matchSummary}
           completedLessonIds={progress.completedLessonIds} unopened={unopened.length} owned={owned.length} checkpoint={checkpoint}
           navigate={(target) => { if (target === "collection") setOwnedOnly(false); navigate(target); }}/>}
         {DESTINATIONS.includes(route) && <HomeDestinations route={route} activeDeck={activeDeck} collection={collection} completedLessonIds={progress.completedLessonIds} matchSummary={matchSummary} wallet={wallet} onPurchase={buyItem}
-          saveError={saveError} onRetrySave={() => { void storage.flush().catch(() => {}); }}
+          storage={storage} saveError={saveError} onRetrySave={() => { void storage.flush().catch(() => {}); }}
           onSelectPack={(id) => { setSelectedPackId(id); navigate("collect"); }}/>}
         {editor && (editingDeck || route === "deck/new"
           ? <CustomDeckEditor key={route} deck={editingDeck} collection={collection} onSave={saveDeck} onCancel={() => navigate("decks")} />
@@ -316,7 +365,7 @@ export default function App({ storage }) {
           <section className="settings-panel"><label className="setting-row"><span><strong>Reduce motion</strong><small>Quieter celebrations and less movement.</small></span><input type="checkbox" checked={settings.reducedMotion} onChange={(event) => setSettings({ ...settings, reducedMotion: event.target.checked })} /></label>
             <label className="setting-row"><span><strong>Reading speed</strong><small>How quickly lesson dialogue appears.</small></span><select value={settings.textSpeed} onChange={(event) => setSettings({ ...settings, textSpeed: event.target.value })}><option value="normal">Normal</option><option value="fast">Fast</option><option value="instant">Instant</option></select></label>
           </section>
-          <section className="settings-panel"><h2>Playing on this device</h2><p>{import.meta.env.BASE_URL === "/" ? "This version plays offline." : "Connect to the internet to load the game and its artwork."} Your decks, matches, credits, and collection are saved on this device.</p><p>Win matches and complete challenges to earn credits. Spend them on digital cards and packs in the Shop.</p><button className="secondary-button" onClick={() => navigate("rules")}>Read the rules</button><p className="version-label">SeaRealm · Preview 0.1.0</p></section>
+          <section className="settings-panel"><h2>Player progress</h2><p>{import.meta.env.BASE_URL === "/" ? "Solo play saves on this device. Open your online profile in Safari for account play." : "Sign in through Profile to sync decks, cards, credits, and match results across devices. Guest progress saves on this device."}</p><p>Win matches and complete challenges to earn credits. Spend them on digital cards and packs in the Shop.</p><button className="secondary-button" onClick={() => navigate("rules")}>Read the rules</button><p className="version-label">SeaRealm · Preview 0.1.0</p></section>
         </> : null}
         {route === "rules" ? <>
           <div className="page-heading"><h1>Rulebook</h1><button className="primary-button" onClick={() => navigate("learn")}>Try a guided lesson<Icon name="arrow" /></button></div>
@@ -338,7 +387,7 @@ export default function App({ storage }) {
         <button className="primary-button" onClick={startMatch}>Replace and play</button>
       </div>
     </Modal>}
-    {revealed ? <Modal title="Your discovery pack" className="pack-modal" onClose={() => setRevealed(null)}><h2>{revealed.label}</h2><p>Added to your collection</p><div className="pack-reveal-cards">{revealed.cardIds.map((id) => <div key={id}><CardArt id={id} /><strong>{cardsById[id]?.name}</strong></div>)}</div><button className="primary-button" onClick={() => setRevealed(null)}>Keep exploring<Icon name="arrow" /></button></Modal> : null}
+    {revealed ? <Modal title="Your discovery pack" className="pack-modal" onClose={() => setRevealed(null)}><h2>{revealed.label}</h2><p>Added to your collection</p><div className="pack-reveal-cards">{revealed.cardIds.map((id) => <button key={id} type="button" aria-label={`Inspect ${cardsById[id]?.name}`} onClick={() => setInspected(id)}><CardArt id={id} /><strong>{cardsById[id]?.name}</strong></button>)}</div><button className="primary-button" onClick={() => setRevealed(null)}>Keep exploring<Icon name="arrow" /></button></Modal> : null}
     {inspected ? <Modal title={cardsById[inspected]?.name ?? "Card details"} className="card-modal" onClose={() => setInspected(null)}><CardArt id={inspected} /><h2>{cardsById[inspected]?.name}</h2><p>{cardsById[inspected]?.flavorText}</p><p>{collection.cards[inspected] ?? 0} in your collection</p></Modal> : null}
   </>;
 }

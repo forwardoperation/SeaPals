@@ -52,14 +52,10 @@ test("lesson completion writes the current version 4 progress schema", () => {
     "const beginLesson = useCallback(() => {",
   );
 
-  assert.match(
-    completion,
-    /recordSimulatorV2LessonCompletion\(\{ version: 4, completedLessonIds: current \}, lessonId\)/,
-  );
-  assert.match(
-    completion,
-    /\(appRuntime\?\.storage \?\? window\.localStorage\)\.setItem\(SIMULATOR_V2_LESSON_PROGRESS_KEY, JSON\.stringify\(next\)\)/,
-  );
+  assert.match(completion, /let progress = \{ version: 4, completedLessonIds \}/);
+  assert.match(completion, /const storage = appRuntime\?\.storage \?\? window\.localStorage/);
+  assert.match(completion, /progress = recordSimulatorV2LessonCompletion\(progress, lessonId\)/);
+  assert.match(completion, /storage\.setItem\(SIMULATOR_V2_LESSON_PROGRESS_KEY, JSON\.stringify\(progress\)\)/);
 });
 
 test("the board teacher stays unmounted until Start Lesson is pressed", () => {
