@@ -73,6 +73,7 @@ export const SIMULATOR_RESUME_STATE_KEYS = Object.freeze([
   "cardsBlockedFromPlayThisTurn",
   "gameplayRandomState",
   "simulatorAnalytics",
+  "localMatch",
   "log",
   "turnLog",
   "gameResult",

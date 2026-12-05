@@ -129,6 +129,7 @@ import {
 } from "./lionfishInvaderRules.mjs";
 import { createStoryDuelResult } from "./storyModeContract.mjs";
 import { expandResolvedStoryDeckCards, resolveStoryPlayerDeckSnapshot } from "./storyDeckRuntime.mjs";
+import { resolveBuildDeckSnapshot } from "./standaloneDeck.mjs";
 import {
   SIMULATOR_TUTORIAL_ACTION_TYPES,
   SIMULATOR_TUTORIAL_LIFECYCLE_TYPES,
@@ -4709,6 +4710,7 @@ export default function Simulator({
   const resumeDecisionResolvedRef = useRef(!simulatorResumeEnabled);
   const resumeSaveSuppressedRef = useRef(false);
   const matchEntryHandledRef = useRef(false);
+  const [localMatch, setLocalMatch] = useState(null);
   const [setupReplacesMatch, setSetupReplacesMatch] = useState(false);
   const scriptedFoundationLessonCardId = tutorialUsesScriptedScenario
     ? getScriptedTutorialFoundationDrawCardId(storyPlayerDeckId)
@@ -5231,7 +5233,7 @@ export default function Simulator({
     if (directMatch) {
       const newMatchRequested = appRuntime?.consumeNewMatchRequest?.() === true;
       if (checkpoint && !newMatchRequested) restoreSimulatorResumeCheckpoint(checkpoint);
-      else restartGame(initialPlayerDeckId, initialOpponentDeckId, initialVictoryTarget, initialOpponentDifficulty);
+      else restartGame(initialPlayerDeckId, initialOpponentDeckId, initialVictoryTarget, initialOpponentDifficulty, newMatchRequested ? "launch" : "custom");
     } else if (appRuntime) {
       // Visiting custom setup leaves the existing match untouched until Start.
       setSetupReplacesMatch(Boolean(checkpoint));
@@ -8853,6 +8855,14 @@ export default function Simulator({
       return result.message;
     });
   }, [gamePhase, playerVp, opponentVp, victoryTarget, opponentThinking, eventOverlay?.type, eventOverlay?.opponentSequence, pendingEvents, playingCardId, attackContext, searchContext, pendingCreatureAction, faceoffRolling, effectRollRolling, consumedAttackFlight, combatResultCheckpoint, boardStatPresentationActive, embeddedLessonVictoryGateOpen]);
+
+  useEffect(() => {
+    if (!gameResult || !localMatch || isStoryMode) return;
+    const outcome = /^Victory\b/i.test(gameResult) ? "win" : /^Defeat\b/i.test(gameResult) ? "loss" : "draw";
+    appRuntime?.onLocalMatchResult?.({
+      id: localMatch.id, mode: localMatch.mode, outcome, playerDeckId: selectedDeckId, opponentDeckId: selectedOpponentDeckId,
+    });
+  }, [gameResult, isStoryMode, localMatch, selectedDeckId, selectedOpponentDeckId, appRuntime?.onLocalMatchResult]);
 
   useEffect(() => {
     if (!isStoryMode || embeddedLesson || storyResultRecordedRef.current || !gameResult) return;
@@ -21384,6 +21394,7 @@ export default function Simulator({
       cardsBlockedFromPlayThisTurn,
       gameplayRandomState,
       simulatorAnalytics: simulatorAnalyticsRef.current,
+      localMatch: localMatch ?? undefined,
       log,
       turnLog,
       gameResult,
@@ -21405,6 +21416,21 @@ export default function Simulator({
   function restoreSimulatorResumeCheckpoint(checkpoint = resumeCheckpoint) {
     const saved = checkpoint?.state;
     if (!saved) return;
+    if (appRuntime?.startLocalMatch && !isStoryMode) {
+      const session = saved.localMatch;
+      let restoredSession = null;
+      if (typeof session?.id === "string" && session.id && ["ranked", "casual", "build"].includes(session.mode)) {
+        try {
+          const playerDeckSnapshot = session.mode === "build"
+            ? resolveBuildDeckSnapshot(session.playerDeckSnapshot, saved.selectedDeckId, cardsById) : null;
+          restoredSession = { id: session.id, mode: session.mode, playerDeckSnapshot };
+        } catch { /* The board itself can still be resumed as a casual match. */ }
+      }
+      // Older checkpoints predate local ranked play and count as casual.
+      setLocalMatch(restoredSession ?? appRuntime.startLocalMatch({
+        kind: "custom", playerDeckId: saved.selectedDeckId, opponentDeckId: saved.selectedOpponentDeckId,
+      }));
+    }
     simulatorAnalyticsRef.current = isSimulatorAnalyticsMatch(saved.simulatorAnalytics) ? saved.simulatorAnalytics : null;
     simulatorAnalyticsLegacyResumeRef.current = !simulatorAnalyticsRef.current;
     simulatorAnalyticsEventsRef.current = new WeakSet();
@@ -21563,7 +21589,13 @@ export default function Simulator({
     resolveResumeDecision();
   }
 
-  function restartGame(deckId = selectedDeckId, opponentDeckId = selectedOpponentDeckId, nextVictoryTarget = pendingVictoryTarget, nextOpponentDifficulty = pendingOpponentDifficulty) {
+  function restartGame(deckId = selectedDeckId, opponentDeckId = selectedOpponentDeckId, nextVictoryTarget = pendingVictoryTarget, nextOpponentDifficulty = pendingOpponentDifficulty, kind = "custom") {
+    let playerDeckSnapshot = isStoryMode ? storyPlayerDeckSnapshot : null;
+    if (appRuntime?.startLocalMatch && !isStoryMode) {
+      const session = appRuntime.startLocalMatch({ kind, previous: localMatch, playerDeckId: deckId, opponentDeckId });
+      if (session.mode === "build") playerDeckSnapshot = resolveBuildDeckSnapshot(session.playerDeckSnapshot, deckId, cardsById);
+      setLocalMatch({ id: session.id, mode: session.mode, playerDeckSnapshot });
+    }
     if (simulatorResumeEnabled) clearSimulatorResumeCheckpoint(simulatorStorage);
     turnAdvanceRequestedRef.current = false;
     resolveResumeDecision();
@@ -21598,12 +21630,10 @@ export default function Simulator({
       {
         scriptedTutorial: tutorialUsesScriptedScenario,
         preparedLesson: embeddedLesson,
-        playerDeckSnapshot: isStoryMode ? storyPlayerDeckSnapshot : null,
+        playerDeckSnapshot,
       },
     );
-    const deckName = isStoryMode && storyPlayerDeckSnapshot
-      ? storyPlayerDeckSnapshot.name
-      : prebuiltDecks.find((deck) => deck.id === deckId)?.name ?? deckId;
+    const deckName = playerDeckSnapshot?.name ?? prebuiltDecks.find((deck) => deck.id === deckId)?.name ?? deckId;
     const opponentDeckName = getPlayableDeckById(opponentDeckId)?.name ?? opponentDeckId;
     const normalizedDifficulty = normalizeOpponentDifficulty(nextOpponentDifficulty);
     beginSimulatorAnalytics(deckId, opponentDeckId, normalizedDifficulty, nextVictoryTarget, nextGame.opponent);
@@ -21719,7 +21749,7 @@ export default function Simulator({
     setFloatingCardDrag(null);
     const unavailablePlayerCards = getUnavailableDeckEntries(
       deckId,
-      isStoryMode ? storyPlayerDeckSnapshot : null,
+      playerDeckSnapshot,
     );
     const unavailableOpponentCards = getUnavailableDeckEntries(opponentDeckId);
     const unavailableWarnings = [
@@ -29071,7 +29101,7 @@ export default function Simulator({
               <button
                 type="button"
                 data-victory-primary-action
-                onClick={() => restartGame(selectedDeckId, selectedOpponentDeckId, victoryTarget, opponentDifficulty)}
+                onClick={() => restartGame(selectedDeckId, selectedOpponentDeckId, victoryTarget, opponentDifficulty, "rematch")}
                 className="rounded-full bg-gradient-to-r from-amber-300 to-emerald-300 px-7 py-2.5 text-sm font-black text-slate-950 shadow-lg transition hover:brightness-105"
               >
                 Play Again
@@ -29113,7 +29143,7 @@ export default function Simulator({
               <button
                 type="button"
                 data-defeat-primary-action
-                onClick={() => restartGame(selectedDeckId, selectedOpponentDeckId, victoryTarget, opponentDifficulty)}
+                onClick={() => restartGame(selectedDeckId, selectedOpponentDeckId, victoryTarget, opponentDifficulty, "rematch")}
                 className="rounded-full bg-gradient-to-r from-cyan-200 to-rose-300 px-7 py-2.5 text-sm font-black text-slate-950 shadow-lg transition hover:brightness-105"
               >
                 Play Again

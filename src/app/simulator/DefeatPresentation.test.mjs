@@ -81,7 +81,7 @@ test("defeat offers the same useful post-match paths as victory", () => {
   assert.match(defeatBlock, /Shop \{selectedPlayerDeck\.name\}/);
   assert.match(defeatBlock, /data-defeat-primary-action/);
   assert.match(defeatBlock, /Play Again/);
-  assert.match(defeatBlock, /restartGame\(selectedDeckId, selectedOpponentDeckId, victoryTarget, opponentDifficulty\)/);
+  assert.match(defeatBlock, /restartGame\(selectedDeckId, selectedOpponentDeckId, victoryTarget, opponentDifficulty, "rematch"\)/);
 });
 
 test("unknown result types retain a compact fallback alert", () => {

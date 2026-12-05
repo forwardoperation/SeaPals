@@ -199,6 +199,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .primary-button, .secondary-button { display: inline-flex; justify-content: center; align-items: center; gap: 14px; min-height: 48px; border-radius: 8px; padding: 10px 20px; font-size: 14px; font-weight: 700; background: #ffcf71; color: #17232c; }
 .secondary-button { background: #193b50; color: #f0f6f5; border: 1px solid var(--line); }
 .pack-shelf { display: flex; justify-content: space-between; gap: 24px; align-items: center; padding: 25px 30px; border-radius: 18px; background: linear-gradient(120deg, #264743, #143846); border: 1px solid #d3e5b22a; }
+.collect-pack-art { width: clamp(65px, 12vw, 120px); max-height: 155px; object-fit: contain; }
+.pack-shelf > div { flex: 1; min-width: 120px; }
+.dex-filter { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: #081e2d; }
+.dex-filter button { min-height: 40px; padding-inline: 16px; background: transparent; border: 0; border-radius: 5px; font-size: 14px; color: var(--muted); }
+.dex-filter button[aria-pressed="true"] { background: #254758; color: #fff; }
 .pack-shelf h2, .settings-panel h2 { font-size: 20px; color: #faf3d6; font-weight: 700; margin: 0 0 8px; }
 .pack-shelf p { max-width: 430px; font-size: 12px; color: #c7dcd2; margin: 0; line-height: 1.7; }
 .text-button { background: none; border: 0; padding: 12px 0; min-height: 44px; color: #c7e8bb; font-size: 12px; text-decoration: underline; text-underline-offset: 4px; }

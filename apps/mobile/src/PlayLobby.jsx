@@ -51,7 +51,7 @@ function DeckProfile({ cards, reducedMotion }) {
   </dl>;
 }
 
-export function PlayLobby({ deck, opponentDeck, choosingOpponent, checkpoint, reducedMotion, onBrowse, onNext, onBack, onPlay, navigate }) {
+export function PlayLobby({ deck, opponentDeck, choosingOpponent, matchMode, checkpoint, reducedMotion, onBrowse, onNext, onBack, onPlay, navigate }) {
   const active = choosingOpponent ? opponentDeck : deck;
   const index = prebuiltDecks.findIndex((entry) => entry.id === active.id);
   const adjacent = (offset) => prebuiltDecks[(index + offset + prebuiltDecks.length) % prebuiltDecks.length];
@@ -136,14 +136,14 @@ export function PlayLobby({ deck, opponentDeck, choosingOpponent, checkpoint, re
       <div className="match-controls">
         <div className="opponent-row">
           <Icon name={choosingOpponent ? "decks" : "computer"} />
-          {choosingOpponent ? <span>Your deck <strong>{deck.name}</strong></span> : <span>Vs. computer</span>}
+          {choosingOpponent ? <span>Your deck <strong>{deck.name}{matchMode === "build" ? " · Custom" : ""}</strong></span> : <span>{matchMode === "ranked" ? "Ranked · " : ""}Vs. computer</span>}
         </div>
         <button className="match-play" onClick={choosingOpponent ? onPlay : () => changeStep(false)}>
           {choosingOpponent ? <><Icon name="play" />Play match</> : <>Choose opponent<Icon name="arrow" /></>}
         </button>
         <div className={`lobby-tools${choosingOpponent ? " with-back" : ""}`}>
           {choosingOpponent && <button className="match-back" onClick={() => changeStep(true)}><Icon name="chevron" />Back</button>}
-          <button className="match-setup" onClick={() => navigate("setup")}><Icon name="tune" />Match setup</button>
+          {matchMode !== "build" && <button className="match-setup" onClick={() => navigate("setup")}><Icon name="tune" />Match setup</button>}
         </div>
       </div>
       {savedDeck && <button className="lobby-resume" onClick={() => navigate("play")} aria-label="Resume match" aria-describedby="resume-deck">

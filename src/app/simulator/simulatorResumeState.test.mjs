@@ -169,7 +169,7 @@ function createDurableGame(overrides = {}) {
 }
 
 test("a versioned checkpoint round-trips every durable board identity and strips transient values", () => {
-  const durableGame = createDurableGame();
+  const durableGame = createDurableGame({ localMatch: { id: "ranked-match", mode: "ranked", playerDeckSnapshot: null } });
   durableGame.playerCorals[0].slots[0].hostedCardIds = [null, "blue-crab"];
   durableGame.playerOrphanCreatureInstances[0].hostedCardIds = [null, "mantis-shrimp"];
   const checkpoint = createSimulatorResumeCheckpoint({
@@ -188,6 +188,7 @@ test("a versioned checkpoint round-trips every durable board identity and strips
   assert.equal(checkpoint.state.playerOrphanCreatureInstances[0].invasiveOwner, "opponent");
   assert.equal(checkpoint.state.opponent.reefCreatureInstances[0].instanceId, "opponent-reef-1");
   assert.deepEqual(checkpoint.state.gameplayRandomState, { seed: 0x1234ABCD, cursor: 7 });
+  assert.deepEqual(checkpoint.state.localMatch, durableGame.localMatch);
   assert.equal("eventOverlay" in checkpoint.state, false);
   assert.equal("pendingEvents" in checkpoint.state, false);
   assert.equal("attackContext" in checkpoint.state, false);
@@ -537,7 +538,7 @@ test("Simulator gates normal V2 hydration, restores durable state, and derives o
   const directEntry = sourceSection(hydration, "if (directMatch)", "} else if (appRuntime)");
   assert.match(directEntry, /const newMatchRequested = appRuntime\?\.consumeNewMatchRequest\?\.\(\) === true/);
   assert.match(directEntry, /if \(checkpoint && !newMatchRequested\) restoreSimulatorResumeCheckpoint\(checkpoint\)/);
-  assert.match(directEntry, /else restartGame\(initialPlayerDeckId, initialOpponentDeckId, initialVictoryTarget, initialOpponentDifficulty\)/);
+  assert.match(directEntry, /else restartGame\(initialPlayerDeckId, initialOpponentDeckId, initialVictoryTarget, initialOpponentDifficulty, newMatchRequested \? "launch" : "custom"\)/);
   assert.match(hydration, /else if \(appRuntime\)[\s\S]*?setSetupReplacesMatch\(Boolean\(checkpoint\)\)/);
   assert.match(hydration, /resumeDecisionResolvedRef\.current = !checkpoint/);
   assert.match(hydration, /setResumeCheckpointReady\(true\)/);
