@@ -52,6 +52,11 @@
 .largePortrait { width: 3.3rem; height: 3.3rem; flex-basis: 3.3rem; }
 .kicker { display: block; margin-bottom: 0.22rem; color: #d6534d; font-size: 0.66rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
 .modalHeader h2 { margin: 0; color: var(--ink); font-size: 1.5rem; font-weight: 850; line-height: 1.18; letter-spacing: -0.025em; }
+.modal.standalonePanel {
+  z-index: 100;
+  max-height: calc(100% - 1.2rem - env(safe-area-inset-top));
+  box-shadow: 0 .75rem 2rem #08213555, 0 0 0 100vmax #051c32a1;
+}
 .modalHeader h2:focus { outline: none; }
 .closeButton { display: grid; width: 2.75rem; height: 2.75rem; min-width: 2.75rem; min-height: 2.75rem; flex: 0 0 2.75rem; place-items: center; align-self: start; padding: 0; border: 1px solid transparent; border-radius: 0.5rem; color: #536277; background: transparent; font-size: 1.55rem; font-weight: 500; line-height: 1; }
 .closeButton:hover { border-color: #9da8b8; color: var(--ink); background: #e8edf5; }

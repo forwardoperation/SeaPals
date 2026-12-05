@@ -6,6 +6,7 @@ export function createCollection(starterCards = []) {
     version: 1,
     cards: Object.fromEntries(starterCards.map(({ cardId, quantity }) => [cardId, quantity])),
     packs: {},
+    receipts: {},
   };
 }
 
@@ -20,6 +21,14 @@ export function readCollection(raw, starterCards) {
         || (pack.cardIds !== null && (!Array.isArray(pack.cardIds) || pack.cardIds.length !== CARDS_PER_PACK
           || pack.cardIds.some((id) => typeof id !== "string"))))) {
     throw new Error("Your collection could not be read. Your saved data has been kept.");
+  }
+  // Collections saved before the digital shop have no purchases.
+  if (value.receipts === undefined) return { ...value, receipts: {} };
+  if (!value.receipts || typeof value.receipts !== "object" || Array.isArray(value.receipts)
+      || Object.entries(value.receipts).some(([id, receipt]) => !/^[a-f0-9]{32}$/.test(id)
+        || typeof receipt?.itemId !== "string" || !receipt.itemId
+        || !Number.isSafeInteger(receipt.price) || receipt.price <= 0)) {
+    throw new Error("Your shop purchases could not be read. Your saved data has been kept.");
   }
   return value;
 }

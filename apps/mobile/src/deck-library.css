@@ -1,0 +1,6 @@
+.deck-library-heading { justify-content: space-between; flex-wrap: wrap; }
+.deck-library-item { display: flex; flex-direction: column; min-width: 0; }
+.deck-library-item > .deck-option { flex: 1; width: 100%; }
+.deck-library-item .deck-caption strong { overflow-wrap: anywhere; }
+.deck-library-edit { align-self: start; min-height: 44px; padding: 5px 10px; border: 0; background: transparent; color: #d8eff0; font-size: 13px; font-weight: 650; }
+.deck-pagination > span { color: #d2e9ed; font-size: 12px; }

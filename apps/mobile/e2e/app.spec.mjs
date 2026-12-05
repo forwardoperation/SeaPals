@@ -45,26 +45,29 @@ test("Home opens on Ranked and connects modes, balances and player destinations"
   await page.goto("/");
   const modes = page.getByRole("group", { name: "Game mode" });
   const library = page.getByRole("navigation", { name: "Cards and decks" });
-  const playerMenu = page.getByRole("navigation", { name: "Player menu" });
+  const dock = page.getByRole("navigation", { name: "Main navigation" });
   const home = page.getByRole("button", { name: "SeaRealm home", exact: true });
   await expect(modes.getByRole("button", { name: "Ranked" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("heading", { name: "Tidepool", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Play", exact: true })).toBeInViewport();
-  await expect(page.getByRole("navigation", { name: "Main navigation" })).toHaveCount(0);
+  const dockNames = ["Home", "Decks", "Card Dex", "Shop", "Menu"];
+  await expect(dock.getByRole("button")).toHaveText(dockNames);
+  await expect(modes.getByRole("button")).toHaveText(["Ranked", "Casual", "Learn"]);
   await expect(page.locator('img[src*="green-sea-turtle" i], img[alt*="green sea turtle" i]')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
   for (const [label, image, action] of [
-    ["Ranked", "ranked", "Play"], ["Casual", "casual", "Play"],
-    ["Learn", "learn", "Start lesson"], ["Build & Battle", "build", "Build a deck"],
+    ["Ranked", "tiger-shark", "Play"], ["Casual", "reef-manta", "Play"],
+    ["Learn", "french-angelfish", "Start lesson"],
   ]) {
     const mode = modes.getByRole("button", { name: label, exact: true });
     await mode.click();
     await expect(mode).toHaveAttribute("aria-pressed", "true");
     await expect(modes.locator('[aria-pressed="true"]')).toHaveCount(1);
     await expect(page.getByRole("button", { name: action, exact: true })).toBeVisible();
-    const art = page.locator(`img[src="/images/promo/home-${image}.webp"]`);
+    const art = page.locator(`img[src="/images/promo/${image}-home.webp"]`);
     await expect.poll(() => art.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+    await expect(page.locator(".menu-ocean img")).toBeVisible();
   }
   await modes.getByRole("button", { name: "Ranked" }).click();
   await page.screenshot({ path: testInfo.outputPath("home.png"), fullPage: true });
@@ -92,8 +95,12 @@ test("Home opens on Ranked and connects modes, balances and player destinations"
     await home.click();
   }
   for (const label of ["Profile", "Menu", "Inbox", "Shop"]) {
-    await playerMenu.getByRole("button", { name: label, exact: true }).click();
+    if (label === "Profile" || label === "Inbox") {
+      await dock.getByRole("button", { name: "Menu", exact: true }).click();
+      await page.getByRole("link", { name: label, exact: true }).click();
+    } else await dock.getByRole("button", { name: label, exact: true }).click();
     await expect(page.getByRole("heading", { name: label, exact: true })).toBeVisible();
+    await expect(dock.getByRole("button")).toHaveText(dockNames);
     await home.click();
   }
   await page.getByRole("button", { name: "Play", exact: true }).click();
@@ -284,8 +291,10 @@ test("match setup and guided lessons are reachable from the lobby without websit
   await page.getByRole("button", { name: "Start Match", exact: true }).click();
   await expect(page.locator(".seapals-game-shell")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("match.png") });
-  await page.goto("/#lobby");
-  await page.getByRole("navigation").getByRole("button", { name: /learn/i }).click();
+  const dock = page.getByRole("navigation", { name: "Main navigation" });
+  await expect(dock).toBeInViewport();
+  await dock.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("link", { name: "Guided lessons" }).click();
   const lesson = page.getByRole("button", { name: /first reef/i });
   await lesson.click();
   await page.getByRole("button", { name: "Return to the lesson list" }).click();
@@ -508,6 +517,7 @@ test("completed lesson checkpoints recover exactly one earned pack", async ({ pa
   await expect(page.getByRole("button", { name: "Open a pack · 2", exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button", { name: "Open a pack · 2", exact: true })).toBeVisible();
-  const rewards = await page.evaluate(() => Object.keys(JSON.parse(JSON.parse(localStorage.getItem("searealm.mobile.v1")).values["searealm.collection.v1"]).packs));
-  expect(rewards.sort()).toEqual(["lesson:first-reef", "welcome"]);
+  await expect.poll(() => page.evaluate(() =>
+    Object.keys(JSON.parse(JSON.parse(localStorage.getItem("searealm.mobile.v1")).values["searealm.collection.v1"]).packs).sort()
+  )).toEqual(["lesson:first-reef", "welcome"]);
 });

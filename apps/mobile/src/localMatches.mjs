@@ -11,21 +11,20 @@ const OUTCOMES = ["win", "loss", "draw"];
 
 export function createLocalMatch({ kind, previous, playerDeckId }, requestedMode = "casual", requestedSnapshot = null) {
   let mode = "casual";
-  let playerDeckSnapshot = null;
+  let playerDeckSnapshot = requestedSnapshot;
   if (kind === "launch") {
     mode = requestedMode;
-    playerDeckSnapshot = requestedSnapshot;
   } else if (kind === "rematch" && previous) {
     mode = previous.mode;
     playerDeckSnapshot = previous.playerDeckSnapshot;
   }
   if (!MODES.includes(mode)) throw new Error("Unknown match mode.");
-  if (mode === "build" && playerDeckSnapshot?.id !== playerDeckId) {
-    throw new Error("Select a valid deck for Build & Battle.");
+  if ((playerDeckSnapshot || mode === "build" || playerDeckId.startsWith("custom-")) && playerDeckSnapshot?.id !== playerDeckId) {
+    throw new Error("Select a valid deck for this match.");
   }
   const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
   const id = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-  return { id, mode, playerDeckSnapshot: mode === "build" ? playerDeckSnapshot : null };
+  return { id, mode, playerDeckSnapshot: playerDeckSnapshot ?? null };
 }
 
 function isResult(value) {

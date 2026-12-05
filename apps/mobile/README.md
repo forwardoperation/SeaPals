@@ -4,22 +4,22 @@ First standalone preview, built with Capacitor and Vite around the existing SeaR
 
 ## Included
 
-- A Home screen with a local Ranked ladder, Casual play, five guided lessons, and a Build & Battle workshop.
+- A Home screen with a local Ranked ladder, Casual play, and five guided lessons.
 - All 206 canonical card images bundled for offline play.
 - Local match checkpoints, lesson progress, settings, and a card collection.
 - The Coral Garden starter collection, one welcome pack, and one discovery pack per newly completed lesson. Each pack contains three distinct cards and guarantees an unowned card when possible. Replaying a lesson cannot award another copy of its reward.
 - A collection browser, card inspection, pack reveal, reduced-motion preference, and reading-speed setting.
 - An iPhone/iPad Xcode project, app icon, launch artwork, and required-reason privacy declaration for Preferences.
 
-Home opens directly. Progress is local to the device. The Shop displays physical SeaRealm products. In the Safari edition, product details link to the SeaRealm web store. The native edition bundles its catalog for offline browsing.
+Progress is local to the device. The digital Shop accepts credits earned by playing. Every match win awards 20 credits. One-time challenges award 30 for completing a guided lesson, 60 for finishing three matches, and 100 for winning three Ranked matches. The Shop applies rewards to existing progress. Discovery packs cost 40 credits and individual cards cost 20–60. Purchased packs appear in Collect, and purchased cards are available in the deck editor.
 
 ## Lobby and navigation
 
-Home opens on Ranked the first time and remembers your last mode. The top counters open Card Dex, Collect, and Profile. Inbox shows earned packs and their opening history. Menu includes Settings and the Rulebook.
+Home opens on Ranked the first time and remembers your last mode. Its counters open Card Dex, Collect, and Shop. The rank crest opens Profile. Home, Decks, Card Dex, Shop, and Menu share the same bottom bar on every screen, including matches and lessons. Menu includes Inbox, Profile, Settings, and the Rulebook.
 
 **Ranked** is a local ladder against the computer. A win earns 10 points and a loss costs 5, with a minimum of zero. **Casual** offers practice. Tap **Play** in either mode to open **Choose Your Deck**. Swipe or use the arrows to browse seven decks and their Offense, Defense, Economy, Consistency, and Tempo bars. Confirm your deck, choose the computer’s deck, then tap **Play Match**. **Resume match** restores the saved game with its original decks. Match setup offers a separate casual game with difficulty and victory target controls.
 
-**Learn** opens the next guided lesson. **Build & Battle** opens a workshop for your active deck. Swap cards from your collection or the workshop loans, then test the revised 60-card deck against a chosen opponent. Drafts are saved separately for each base deck.
+**Learn** opens the next guided lesson. **Decks → Create custom deck** opens a card library with owned/all, type, set, and rarity filters. Sort by rarity, name, or collector number. Tap a card to add or remove a quantity. You can save unfinished decks and plan with unowned cards. A legal 60-card deck using owned quantities appears in the player carousel alongside the seven prebuilt decks. A saved match retains the deck list it started with. Existing workshop drafts are imported into Decks.
 
 ### Pokémon TCG Live flow audit
 
@@ -31,7 +31,7 @@ Home opens on Ranked the first time and remembers your last mode. The top counte
 
 The lobby uses SeaRealm’s physical deck boxes. The Open Ocean simulator deck uses the box labeled Pelagic Zone. Phone portrait places the deck above the match controls. Tablet landscape puts the deck and controls side by side.
 
-The deck picker, Settings and Custom Match share the original static reef artwork. The app bundles both the phone and tablet images for offline play.
+Home and the other menus share the deck picker's static reef background. Home's three transparent illustrations are direct exports from the Sea Realm Production file. [Tiger Shark](https://www.figma.com/design/xeol2YE0jCE0N5vAD6tjzx/?node-id=4077-6514) · [Reef Manta Ray](https://www.figma.com/design/xeol2YE0jCE0N5vAD6tjzx/?node-id=3402-606102) · [French Angelfish](https://www.figma.com/design/xeol2YE0jCE0N5vAD6tjzx/?node-id=904-9333)
 
 ## Open on an iPhone from Safari
 

@@ -4682,10 +4682,12 @@ export default function Simulator({
   const storyDifficulty = normalizeOpponentDifficulty(storyMode?.difficulty ?? OpponentDifficulty.MEDIUM);
   const storyOpponentName = String(storyMode?.opponentName ?? "Rival").trim() || "Rival";
   const storyReturnLabel = String(storyMode?.returnLabel ?? "Town").trim() || "Town";
-  const normalInitialDeckId = resolveSimulatorDeckId(initialDeckId);
+  const initialCustomDeck = appRuntime?.customDecks?.find((deck) => deck.id === initialDeckId);
+  const normalInitialDeckId = initialCustomDeck?.id ?? resolveSimulatorDeckId(initialDeckId);
   const initialPlayerDeckId = isStoryMode ? storyPlayerDeckId : normalInitialDeckId;
   const initialOpponentDeckId = isStoryMode ? storyOpponentDeckId : resolveSimulatorDeckId(requestedOpponentDeckId);
   const initialPlayerDeckName =
+    (isStoryMode ? storyPlayerDeckSnapshot?.name : initialCustomDeck?.name) ??
     getPlayableDeckById(initialPlayerDeckId)?.name ??
     initialPlayerDeckId;
   const initialVictoryTarget = isStoryMode ? storyVictoryTarget : 30;
@@ -4771,7 +4773,7 @@ export default function Simulator({
     {
       scriptedTutorial: tutorialUsesScriptedScenario,
       preparedLesson: embeddedLesson,
-      playerDeckSnapshot: isStoryMode ? storyPlayerDeckSnapshot : null,
+      playerDeckSnapshot: isStoryMode ? storyPlayerDeckSnapshot : initialCustomDeck,
     },
   ));
   const [gameplayRandomState, setGameplayRandomState] = useState(() => (
@@ -21421,7 +21423,7 @@ export default function Simulator({
       let restoredSession = null;
       if (typeof session?.id === "string" && session.id && ["ranked", "casual", "build"].includes(session.mode)) {
         try {
-          const playerDeckSnapshot = session.mode === "build"
+          const playerDeckSnapshot = session.playerDeckSnapshot || session.mode === "build"
             ? resolveBuildDeckSnapshot(session.playerDeckSnapshot, saved.selectedDeckId, cardsById) : null;
           restoredSession = { id: session.id, mode: session.mode, playerDeckSnapshot };
         } catch { /* The board itself can still be resumed as a casual match. */ }
@@ -21593,7 +21595,7 @@ export default function Simulator({
     let playerDeckSnapshot = isStoryMode ? storyPlayerDeckSnapshot : null;
     if (appRuntime?.startLocalMatch && !isStoryMode) {
       const session = appRuntime.startLocalMatch({ kind, previous: localMatch, playerDeckId: deckId, opponentDeckId });
-      if (session.mode === "build") playerDeckSnapshot = resolveBuildDeckSnapshot(session.playerDeckSnapshot, deckId, cardsById);
+      if (session.playerDeckSnapshot) playerDeckSnapshot = resolveBuildDeckSnapshot(session.playerDeckSnapshot, deckId, cardsById);
       setLocalMatch({ id: session.id, mode: session.mode, playerDeckSnapshot });
     }
     if (simulatorResumeEnabled) clearSimulatorResumeCheckpoint(simulatorStorage);
@@ -29192,7 +29194,7 @@ export default function Simulator({
             <div className="mt-5 rounded-2xl border border-emerald-300/30 bg-emerald-300/10 px-4 py-3">
               <strong className="block text-base text-emerald-100">{resumeCheckpointPhaseLabel}</strong>
               <span className="mt-1 block text-sm text-cyan-50/75">
-                {getPlayableDeckById(resumeCheckpoint.state.selectedDeckId)?.name ?? "Your deck"} vs. {getPlayableDeckById(resumeCheckpoint.state.selectedOpponentDeckId)?.name ?? "opponent deck"} · {resumeCheckpoint.state.rp} RP
+                {resumeCheckpoint.state.localMatch?.playerDeckSnapshot?.name ?? getPlayableDeckById(resumeCheckpoint.state.selectedDeckId)?.name ?? "Your deck"} vs. {getPlayableDeckById(resumeCheckpoint.state.selectedOpponentDeckId)?.name ?? "opponent deck"} · {resumeCheckpoint.state.rp} RP
               </span>
             </div>
             <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
@@ -29255,6 +29257,7 @@ export default function Simulator({
           initialVictoryTarget={pendingVictoryTarget}
           onHome={appRuntime?.onHome ?? null}
           decks={prebuiltDecks}
+          customDecks={appRuntime?.customDecks}
           initialPlayerDeckId={selectedDeckId}
           initialOpponentDeckId={selectedOpponentDeckId}
           initialDifficulty={pendingOpponentDifficulty}

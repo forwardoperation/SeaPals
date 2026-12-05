@@ -1,10 +1,11 @@
 export function Icon({ name, ...props }) {
   const drawings = {
+    credits: <><circle cx="12" cy="12" r="9"/><path d="m7 13 3-5 3 5 2-3 2 3M7 16h10"/></>,
     home: <><path d="m3 10 9-7 9 7v10H3Z"/><path d="M9 20v-7h6v7"/></>,
     trophy: <><path d="M7 4h10v5a5 5 0 0 1-10 0ZM7 6H3v2c0 3 2 4 5 4m9-6h4v2c0 3-2 4-5 4M12 14v5m-5 2h10m-8-2h6"/></>,
     pack: <><path d="m6 3 2 1 2-1 2 1 2-1 2 1 2-1v18l-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M7 7h10M7 17h10m-4-8-3 4h3l-2 3"/></>,
     profile: <><circle cx="12" cy="7.5" r="3.5"/><path d="M4 20v-2c0-3.5 4-5.5 8-5.5s8 2 8 5.5v2Z"/></>,
-    menu: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
+    menu: <path d="M4 6h16M4 12h16M4 18h16"/>,
     inbox: <><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></>,
     shop: <><path d="M4 11v10h16V11M3 6l2-3h14l2 3v4c-1 2-3.5 2-4.5 0-1 2-3.5 2-4.5 0-1 2-3.5 2-4.5 0-1 2-3.5 2-4.5 0ZM9 21v-6h6v6"/></>,
     compass: <><circle cx="12" cy="12" r="9"/><path d="m16 8-2 6-6 2 2-6Z"/></>,

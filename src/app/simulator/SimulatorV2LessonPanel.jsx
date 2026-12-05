@@ -307,7 +307,7 @@ export function composeLessonDialogueMessage({ explanation = "", instruction = "
   return [teaching, ...actionSentences].join(" ");
 }
 
-function LessonModal({ mode, title, description, children, onExit, className }) {
+function LessonModal({ mode, title, description, children, onExit, className, standalone }) {
   const dialogRef = useRef(null);
   const headingRef = useRef(null);
   const titleId = useId();
@@ -316,7 +316,8 @@ function LessonModal({ mode, title, description, children, onExit, className }) 
   useEffect(() => {
     const dialog = dialogRef.current;
     const previousFocus = document.activeElement;
-    if (!dialog.open) dialog.showModal();
+    if (standalone) dialog.show();
+    else dialog.showModal();
     headingRef.current?.focus({ preventScroll: true });
     return () => {
       if (dialog.open) dialog.close();
@@ -324,16 +325,19 @@ function LessonModal({ mode, title, description, children, onExit, className }) 
         previousFocus.focus({ preventScroll: true });
       }
     };
-  }, [mode]);
+  }, [mode, standalone]);
 
   return (
     <dialog
       ref={dialogRef}
-      className={`${styles.modal} ${className}`}
+      className={`${styles.modal} ${standalone ? styles.standalonePanel : ""} ${className}`}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       data-v2-lesson-panel={mode}
-      onKeyDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (standalone && event.key === "Escape") { event.preventDefault(); onExit?.(); }
+      }}
       onCancel={(event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -382,6 +386,7 @@ export default function SimulatorV2LessonPanel({
   messageKey = "",
   textSpeed = "normal",
   reducedMotion = false,
+  standalone = false,
   visualAid = null,
 }) {
   const [collapsed, setCollapsed] = useState(initialCollapsed);
@@ -411,6 +416,7 @@ export default function SimulatorV2LessonPanel({
     return (
       <LessonModal
         mode={mode}
+        standalone={standalone}
         title="Learn by playing"
         onExit={onExit}
         className={`${styles.chooserModal} ${className}`.trim()}
@@ -448,6 +454,7 @@ export default function SimulatorV2LessonPanel({
     return (
       <LessonModal
         mode={mode}
+        standalone={standalone}
         title={activeLesson?.title || "Your next lesson"}
         onExit={onExit}
         className={className}
@@ -485,6 +492,7 @@ export default function SimulatorV2LessonPanel({
     return (
       <LessonModal
         mode={mode}
+        standalone={standalone}
         title={allDone ? "You’re ready to play." : activeLesson?.celebration || "Lesson complete!"}
         description={allDone ? "You’ve practiced the basics on the real board. Your next reef is up to you." : activeLesson?.title}
         onExit={onExit}

@@ -48,7 +48,7 @@ test("the simulator page preselects only a validated player deck and story mode 
   assert.match(pageSource, /getValidSimulatorDeck\(params\?\.deck\)\?\.id \?\? null/);
   assert.match(pageSource, /key=\{`\$\{initialDeckId \?\? "default"\}:\$\{initialTutorial \? "tutorial" : "match"\}`\}/);
   assert.match(pageSource, /initialDeckId=\{initialDeckId\}/);
-  assert.match(simulatorSource, /normalInitialDeckId = resolveSimulatorDeckId\(initialDeckId\)/);
+  assert.match(simulatorSource, /normalInitialDeckId = initialCustomDeck\?\.id \?\? resolveSimulatorDeckId\(initialDeckId\)/);
   assert.match(
     simulatorSource,
     /initialPlayerDeckId = isStoryMode \? storyPlayerDeckId : normalInitialDeckId/,

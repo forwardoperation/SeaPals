@@ -100,6 +100,7 @@ export default function SimulatorV2Experience({ initialDeckId, initialOpponentDe
       </div>
       {panel ? (
         <SimulatorV2LessonPanel
+          standalone={Boolean(appRuntime)}
           textSpeed={appRuntime?.accessibilitySettings?.textSpeed ?? "normal"}
           reducedMotion={appRuntime?.accessibilitySettings?.reducedMotion === true}
           mode={panel}

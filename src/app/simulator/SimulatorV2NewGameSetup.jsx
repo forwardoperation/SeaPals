@@ -14,6 +14,7 @@ function getDifficultyIndex(options, difficultyId) {
 
 export default function SimulatorV2NewGameSetup({
   decks,
+  customDecks = [],
   initialPlayerDeckId,
   initialOpponentDeckId,
   initialDifficulty,
@@ -32,10 +33,12 @@ export default function SimulatorV2NewGameSetup({
   const restoreFocusRef = useRef(false);
   const onCancelRef = useRef(onCancel);
   onCancelRef.current = onCancel ?? onHome;
-  const [playerDeckId, setPlayerDeckId] = useState(initialPlayerDeckId);
+  const playerDecks = [...decks, ...customDecks];
+  const [playerDeckId, setPlayerDeckId] = useState(() => playerDecks.some((deck) => deck.id === initialPlayerDeckId)
+    ? initialPlayerDeckId : decks[0]?.id);
   const [opponentDeckId, setOpponentDeckId] = useState(initialOpponentDeckId);
   const [victoryTarget, setVictoryTarget] = useState(initialVictoryTarget);
-  const playerDeck = decks.find((deck) => deck.id === playerDeckId);
+  const playerDeck = playerDecks.find((deck) => deck.id === playerDeckId);
   const opponentDeck = decks.find((deck) => deck.id === opponentDeckId);
   const simulationWarnings = [...new Set([
     ...getDeckSimulationWarnings(playerDeck, cardsById),
@@ -164,7 +167,7 @@ export default function SimulatorV2NewGameSetup({
                     aria-labelledby="seapals-player-deck-label"
                     aria-describedby={standalone ? undefined : "seapals-player-deck-description"}
                   >
-                    {decks.map((deck) => (
+                    {playerDecks.map((deck) => (
                       <option key={deck.id} value={deck.id}>{deck.name}</option>
                     ))}
                   </select>

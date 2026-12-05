@@ -51,3 +51,19 @@ test("build snapshots verify ownership and legality at launch and immutable comp
   assert.throws(() => createBuildDeckSnapshot({ id: "starter", name: "Test", cards }, owned, catalog), /60 cards/);
   assert.throws(() => createBuildDeckSnapshot({ id: "starter", name: "Test", cards: owned }, cards, catalog), /only 3 are owned/);
 });
+
+test("ranked and casual custom decks keep their identity and frozen manifest on rematch", () => {
+  const custom = { playerDeckId: "custom-reef", opponentDeckId: "blue-water" };
+  const snapshot = createBuildDeckSnapshot({ id: custom.playerDeckId, name: "My reef", cards: owned }, owned, catalog);
+  for (const mode of ["ranked", "casual"]) {
+    const match = createLocalMatch({ kind: "launch", ...custom }, mode, snapshot);
+    const rematch = createLocalMatch({ kind: "rematch", ...custom, previous: match }, "casual");
+    assert.equal(match.playerDeckSnapshot, snapshot);
+    assert.equal(rematch.playerDeckSnapshot, snapshot);
+    assert.equal(rematch.mode, mode);
+    assert.notEqual(rematch.id, match.id);
+  }
+  assert.equal(createLocalMatch({ kind: "custom", ...custom }, "ranked", snapshot).mode, "casual");
+  assert.throws(() => createLocalMatch({ kind: "launch", ...custom }, "ranked"), /valid deck/);
+  assert.throws(() => createLocalMatch({ kind: "launch", ...decks }, "casual", snapshot), /valid deck/);
+});

@@ -451,7 +451,7 @@ export function parseSimulatorResumeCheckpoint(rawCheckpoint, { isKnownCardId = 
     if (!Number.isFinite(parsed.savedAt) || parsed.savedAt <= 0) return null;
     const state = pickRestorableState(parsed.state);
     if (!isSimulatorResumeStateEligible(state)) return null;
-    if (isKnownDeckId && (!isKnownDeckId(state.selectedDeckId) || !isKnownDeckId(state.selectedOpponentDeckId))) return null;
+    if (isKnownDeckId && (!isKnownDeckId(state.selectedDeckId, state.localMatch) || !isKnownDeckId(state.selectedOpponentDeckId))) return null;
     if (
       typeof isKnownCardId === "function"
       && getReferencedCardIds(state).some((cardId) => !isKnownCardId(cardId))

@@ -1,10 +1,24 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { prebuiltDecks, getPlayableDeckById } from "@/data/decks/prebuiltDecks";
+import { cardsById, getCardImage } from "@/data/cards";
+import galleryImages from "@/data/gallery-images.json";
+import cardBack from "../../../scripts/assets/homepage-tabletop/card-back.webp";
 import { getDeckAnalytics } from "@/lib/decks/deckAnalytics";
 import { SIMULATOR_V2_LESSONS } from "@/app/simulator/simulatorV2Lessons.mjs";
 import { Icon } from "./Icon.jsx";
+import "./deck-library.css";
 
-const deckBox = (deck) => `${import.meta.env.BASE_URL}deck-boxes/${deck.id}.webp`;
+const publishedArt = new Set(galleryImages.cards
+  .filter((image) => image.sourceStatus === "figma-export" && !image.hidden && !image.prerelease)
+  .map((image) => image.src));
+
+export function deckArtwork(deck) {
+  if (!deck.custom) return `${import.meta.env.BASE_URL}deck-boxes/${deck.id}.webp`;
+  const illustrated = deck.cards.map(({ cardId }) => cardsById[cardId])
+    .filter((card) => card && publishedArt.has(getCardImage(card)?.split("?")[0]));
+  const cover = illustrated.find((card) => card.kind === "creature") ?? illustrated[0];
+  return cover ? getCardImage(cover) : cardBack;
+}
 const deckSize = (deck) => deck.cards.reduce((total, card) => total + card.quantity, 0);
 const PROFILE_DURATION_MS = 360;
 
@@ -51,15 +65,16 @@ function DeckProfile({ cards, reducedMotion }) {
   </dl>;
 }
 
-export function PlayLobby({ deck, opponentDeck, choosingOpponent, matchMode, checkpoint, reducedMotion, onBrowse, onNext, onBack, onPlay, navigate }) {
+export function PlayLobby({ deck, opponentDeck, customDecks = [], choosingOpponent, matchMode, checkpoint, reducedMotion, onBrowse, onNext, onBack, onPlay, navigate }) {
   const active = choosingOpponent ? opponentDeck : deck;
-  const index = prebuiltDecks.findIndex((entry) => entry.id === active.id);
-  const adjacent = (offset) => prebuiltDecks[(index + offset + prebuiltDecks.length) % prebuiltDecks.length];
+  const choices = choosingOpponent ? prebuiltDecks : [...prebuiltDecks, ...customDecks];
+  const index = choices.findIndex((entry) => entry.id === active.id);
+  const adjacent = (offset) => choices[(index + offset + choices.length) % choices.length];
   const previous = adjacent(-1);
   const next = adjacent(1);
   const step = choosingOpponent ? "Choose opponent’s deck" : "Choose your deck";
   const saved = checkpoint?.state;
-  const savedDeck = saved && getPlayableDeckById(saved.selectedDeckId);
+  const savedDeck = saved && (saved.localMatch?.playerDeckSnapshot ?? getPlayableDeckById(saved.selectedDeckId));
   const stage = useRef(null);
   const gesture = useRef(null);
   const previousStep = useRef(choosingOpponent);
@@ -68,7 +83,7 @@ export function PlayLobby({ deck, opponentDeck, choosingOpponent, matchMode, che
   useEffect(() => {
     for (const neighbor of [previous, next]) {
       const image = new Image();
-      image.src = deckBox(neighbor);
+      image.src = deckArtwork(neighbor);
     }
   }, [previous, next]);
 
@@ -116,34 +131,36 @@ export function PlayLobby({ deck, opponentDeck, choosingOpponent, matchMode, che
         }}>
         <span className="deck-plinth" aria-hidden="true"><i /></span>
         <div key={`${step}-${active.id}`} className={`deck-art${motion?.backwards ? " deck-art-backwards" : ""}`}>
-          {motion && motion.leaving.id !== active.id && <img className="lobby-box box-leaving" src={deckBox(motion.leaving)} alt="" draggable="false" />}
-          <img className={`lobby-box${motion ? " box-entering" : ""}`} src={deckBox(active)} alt="" draggable="false" onAnimationEnd={() => setMotion(null)} />
+          {motion && motion.leaving.id !== active.id && <img className="lobby-box box-leaving" src={deckArtwork(motion.leaving)} alt="" draggable="false" />}
+          <img className={`lobby-box${motion ? " box-entering" : ""}`} src={deckArtwork(active)} alt="" draggable="false" onAnimationEnd={() => setMotion(null)} />
         </div>
         <button className="deck-arrow deck-prev" aria-label="Previous deck" onClick={() => browse(-1)}><Icon name="chevron" /></button>
         <button className="deck-arrow deck-next" aria-label="Next deck" onClick={() => browse(1)}><Icon name="chevron" /></button>
       </div>
-      <div className="deck-pagination" aria-hidden="true">{prebuiltDecks.map((entry) => <i key={entry.id} className={entry.id === active.id ? "current" : ""} />)}</div>
+      <div className="deck-pagination" aria-hidden="true">{choices.length <= 14
+        ? choices.map((entry) => <i key={entry.id} className={entry.id === active.id ? "current" : ""} />)
+        : <span>{index + 1} / {choices.length}</span>}</div>
     </div>
     <div className="lobby-controls">
       <div aria-live="polite" aria-atomic="true">
         <div className="deck-label"><Icon name={choosingOpponent ? "computer" : "decks"} />{step}</div>
         <div key={`${step}-${active.id}`} className={motion ? "deck-details-entering" : undefined}>
           <h1 id="lobby-deck">{active.name}</h1>
-          <span className="sr-only">Deck {index + 1} of {prebuiltDecks.length}</span>
+          <span className="sr-only">Deck {index + 1} of {choices.length}</span>
         </div>
       </div>
       <DeckProfile cards={active.cards} reducedMotion={reducedMotion} />
       <div className="match-controls">
         <div className="opponent-row">
           <Icon name={choosingOpponent ? "decks" : "computer"} />
-          {choosingOpponent ? <span>Your deck <strong>{deck.name}{matchMode === "build" ? " · Custom" : ""}</strong></span> : <span>{matchMode === "ranked" ? "Ranked · " : ""}Vs. computer</span>}
+          {choosingOpponent ? <span>Your deck <strong>{deck.name}</strong></span> : <span>{matchMode === "ranked" ? "Ranked · " : ""}Vs. computer</span>}
         </div>
         <button className="match-play" onClick={choosingOpponent ? onPlay : () => changeStep(false)}>
           {choosingOpponent ? <><Icon name="play" />Play match</> : <>Choose opponent<Icon name="arrow" /></>}
         </button>
         <div className={`lobby-tools${choosingOpponent ? " with-back" : ""}`}>
           {choosingOpponent && <button className="match-back" onClick={() => changeStep(true)}><Icon name="chevron" />Back</button>}
-          {matchMode !== "build" && <button className="match-setup" onClick={() => navigate("setup")}><Icon name="tune" />Match setup</button>}
+          <button className="match-setup" onClick={() => navigate("setup")}><Icon name="tune" />Match setup</button>
         </div>
       </div>
       {savedDeck && <button className="lobby-resume" onClick={() => navigate("play")} aria-label="Resume match" aria-describedby="resume-deck">
@@ -153,16 +170,21 @@ export function PlayLobby({ deck, opponentDeck, choosingOpponent, matchMode, che
   </section>;
 }
 
-export function DeckPicker({ activeDeck, onSelect }) {
+export function DeckPicker({ activeDeck, onSelect, customDecks = [], playableCustomDecks = [], onCreate, onEdit }) {
+  const playableIds = new Set(playableCustomDecks.map(({ id }) => id));
   return <section className="library-view" aria-labelledby="decks-title">
-    <header className="library-heading"><h1 id="decks-title">Decks</h1><span>{prebuiltDecks.length} decks</span></header>
-    <div className="deck-grid">{prebuiltDecks.map((deck) => {
+    <header className="library-heading deck-library-heading"><h1 id="decks-title">Decks</h1><button className="primary-button" onClick={onCreate}>Create custom deck</button></header>
+    <div className="deck-grid">{[...customDecks, ...prebuiltDecks].map((deck) => {
       const active = deck.id === activeDeck.id;
-      return <button className="deck-option" key={deck.id} aria-label={`Use ${deck.name}`} aria-pressed={active} onClick={() => onSelect(deck)}>
-        <span className="deck-thumbnail"><img src={deckBox(deck)} alt="" draggable="false" /></span>
-        <span className="deck-caption"><strong>{deck.name}</strong><small>{deck.id === "open-ocean-hunt" ? "Pelagic Zone · " : ""}{deckSize(deck)} cards</small></span>
-        {active && <span className="deck-selected"><Icon name="check" />Active</span>}
-      </button>;
+      const draft = deck.custom && !playableIds.has(deck.id);
+      return <div className="deck-library-item" key={deck.id}>
+        <button className="deck-option" aria-label={`${draft ? "Edit draft" : "Use"} ${deck.name}`} aria-pressed={draft ? undefined : active} onClick={() => draft ? onEdit(deck) : onSelect(deck)}>
+          <span className="deck-thumbnail"><img src={deckArtwork(deck)} alt="" draggable="false" /></span>
+          <span className="deck-caption"><strong>{deck.name}</strong><small>{draft ? "Draft · " : deck.custom ? "Custom · " : deck.id === "open-ocean-hunt" ? "Pelagic Zone · " : ""}{deckSize(deck)} cards</small></span>
+          {active && <span className="deck-selected"><Icon name="check" />Active</span>}
+        </button>
+        {deck.custom && !draft && <button className="deck-library-edit" onClick={() => onEdit(deck)} aria-label={`Edit ${deck.name}`}>Edit deck</button>}
+      </div>;
     })}</div>
   </section>;
 }

@@ -38,6 +38,13 @@ for (const card of allCards) {
 for (const name of ["ocean-dive-floor", "ocean-dive-floor-mobile"]) {
   assert.ok(manifestPaths.has(`/images/backgrounds/${name}.webp`), `Missing menu background: ${name}`);
 }
+for (const creature of ["tiger-shark", "reef-manta", "french-angelfish"]) {
+  const asset = `images/promo/${creature}-home.webp`;
+  assert.ok(manifestPaths.has(`/${asset}`), `Missing Home illustration: ${creature}`);
+  const alpha = await sharp(path.join(dist, asset)).extractChannel("alpha").raw().toBuffer();
+  // An opaque canvas export would hide the shared reef behind the creature.
+  assert.ok(alpha.filter((opacity) => opacity === 0).length > alpha.length / 5, `Expected isolated Figma artwork: ${creature}`);
+}
 for (const filename of await readdir(path.join(dist, "assets"))) {
   if (!filename.endsWith(".js")) continue;
   const code = await readFile(path.join(dist, "assets", filename), "utf8");
