@@ -12052,7 +12052,7 @@ export default function Simulator({
     setMobileSelectedHandIndex(null);
     setPlayError("");
     if (restoreFocus && returnTarget?.isConnected) {
-      window.requestAnimationFrame(() => returnTarget.focus());
+      window.requestAnimationFrame(() => returnTarget.focus({ preventScroll: true }));
     }
   }
 
@@ -22744,10 +22744,9 @@ export default function Simulator({
           70% { opacity: 1; transform: translateY(-.2rem) scale(1.008); }
           100% { opacity: 1; transform: translateY(0) scale(1); }
         }
-        @keyframes seapalsHandCardPopoverIn {
-          0% { opacity: 0; transform: translateY(2rem) scale(.88) rotate(-1deg); }
-          72% { opacity: 1; transform: translateY(-.2rem) scale(1.015) rotate(.25deg); }
-          100% { opacity: 1; transform: translateY(0) scale(1) rotate(0); }
+        @keyframes seapalsPreviewFade {
+          from { opacity: 0; }
+          to { opacity: 1; }
         }
         @keyframes seapalsMobileDrawTrayIn {
           from { opacity: 0; transform: translateX(1.35rem) scaleX(.92); }
@@ -24160,12 +24159,14 @@ export default function Simulator({
           z-index: 100;
           inset: 0;
           display: grid;
+          grid-template: minmax(0, 1fr) / minmax(0, 1fr);
           place-items: center;
+          container-type: size;
           padding: max(.75rem, env(safe-area-inset-top)) max(.75rem, env(safe-area-inset-right)) max(.75rem, env(safe-area-inset-bottom)) max(.75rem, env(safe-area-inset-left));
           pointer-events: none;
         }
         .seapals-hand-card-popover-backdrop {
-          position: fixed;
+          position: absolute;
           z-index: 0;
           inset: 0;
           border: 0;
@@ -24176,72 +24177,79 @@ export default function Simulator({
         .seapals-hand-card-popover {
           position: relative;
           z-index: 1;
-          display: flex;
-          width: min(92vw, 30rem);
-          max-height: calc(100dvh - max(1.5rem, env(safe-area-inset-top)) - max(1.5rem, env(safe-area-inset-bottom)));
-          flex-direction: column;
-          align-items: center;
-          gap: .55rem;
-          overflow-y: auto;
-          padding: .35rem;
-          color: #f8fafc;
-          pointer-events: auto;
-          overscroll-behavior: contain;
-          scrollbar-width: none;
-          animation: seapalsHandCardPopoverIn 360ms cubic-bezier(.18, .86, .24, 1);
-        }
-        .seapals-hand-card-popover::-webkit-scrollbar { display: none; }
-        .seapals-hand-card-popover-art {
           display: grid;
-          width: 100%;
-          min-height: 0;
-          place-items: center;
+          justify-items: center;
+          width: min(100%, 24rem);
+          gap: .8rem;
+          color: #f8fafc;
+          pointer-events: none;
+        }
+        .seapals-hand-card-popover-art {
+          position: relative;
+          z-index: 1;
+          width: min(100%, 47cqh);
+          pointer-events: auto;
         }
         .seapals-hand-card-popover-art img {
-          width: auto;
-          max-width: 100%;
-          height: min(61dvh, 40rem);
-          max-height: 100%;
-          border-radius: 1rem;
+          display: block;
+          width: 100%;
+          aspect-ratio: 63 / 88;
+          border-radius: 4% / 3%;
           object-fit: contain;
-          filter: drop-shadow(0 22px 34px rgba(0, 0, 0, .65)) drop-shadow(0 0 18px rgba(34, 211, 238, .2));
+          box-shadow: 0 12px 34px rgba(0, 0, 0, .55);
+        }
+        .seapals-hand-card-popover-details {
+          position: relative;
+          z-index: 2;
+          display: grid;
+          width: 100%;
+          max-height: calc(33cqh - .8rem);
+          gap: .65rem;
+          padding: .85rem;
+          border: 1px solid rgba(138, 207, 219, .3);
+          border-radius: 1rem;
+          background: #0b2534;
+          box-shadow: 0 10px 32px rgba(0, 0, 0, .35);
+          overflow-y: auto;
+          overscroll-behavior: contain;
+          pointer-events: auto;
+        }
+        @media (prefers-reduced-motion: no-preference) {
+          .seapals-game-shell:not(.seapals-reduced-motion) :is(.seapals-hand-card-popover-backdrop, .seapals-hand-card-popover-details) {
+            animation: seapalsPreviewFade 180ms ease-out both;
+          }
+          .seapals-game-shell:not(.seapals-reduced-motion) [data-hand-card-popover][data-closing] :is(.seapals-hand-card-popover-backdrop, .seapals-hand-card-popover-details) {
+            animation: none;
+            opacity: 0;
+            transition: opacity 180ms ease-in;
+          }
         }
         .seapals-hand-card-popover-guidance {
-          width: min(100%, 32rem);
-          margin-top: -1.2rem;
+          width: 100%;
         }
         .seapals-hand-card-popover-meta {
           display: flex;
           max-width: 100%;
           flex-wrap: wrap;
           align-items: center;
-          justify-content: center;
           gap: .35rem;
-          padding: .45rem .6rem;
-          border: 1px solid rgba(103, 232, 249, .22);
-          border-radius: 999px;
-          background: rgba(2, 15, 27, .88);
-          box-shadow: 0 10px 28px rgba(0, 0, 0, .35);
-          backdrop-filter: blur(10px);
         }
         .seapals-hand-card-popover-meta strong {
-          overflow: hidden;
-          max-width: 13rem;
-          font-size: .76rem;
-          text-overflow: ellipsis;
-          white-space: nowrap;
+          width: 100%;
+          font-size: 1rem;
+          line-height: 1.2;
         }
         .seapals-hand-card-popover-meta span {
           border-radius: 999px;
           background: rgba(34, 211, 238, .12);
           padding: .24rem .42rem;
           color: #cffafe;
-          font-size: .58rem;
+          font-size: .72rem;
           font-weight: 900;
           line-height: 1;
         }
         .seapals-hand-card-popover-error {
-          width: min(100%, 27rem);
+          width: 100%;
           border: 1px solid rgba(253, 164, 175, .4);
           border-radius: .8rem;
           background: rgba(136, 19, 55, .82);
@@ -24252,18 +24260,22 @@ export default function Simulator({
           line-height: 1.35;
           text-align: center;
         }
+        .seapals-hand-card-popover-actions {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) 2.9rem;
+          gap: .6rem;
+        }
         .seapals-hand-card-popover-play {
-          width: min(100%, 27rem);
+          width: 100%;
           min-height: 2.9rem;
-          border: 1px solid rgba(167, 243, 208, .72);
-          border-radius: .9rem;
-          color: #042f2e;
-          background: linear-gradient(120deg, #22d3ee, #34d399);
+          border: 1px solid #ffe2a0;
+          border-radius: .65rem;
+          color: #172632;
+          background: #ffd276;
           font-size: .8rem;
           font-weight: 950;
           letter-spacing: .08em;
           text-transform: uppercase;
-          box-shadow: 0 12px 28px rgba(16, 185, 129, .28);
         }
         .seapals-hand-card-popover-play:disabled {
           border-color: rgba(148, 163, 184, .35);
@@ -24273,18 +24285,27 @@ export default function Simulator({
         }
         .seapals-hand-card-popover-close {
           display: grid;
-          width: 3rem;
-          height: 3rem;
-          flex: 0 0 3rem;
+          width: 2.9rem;
+          height: 2.9rem;
           place-items: center;
-          border: 3px solid rgba(255, 255, 255, .94);
-          border-radius: 999px;
+          border: 1px solid rgba(138, 207, 219, .4);
+          border-radius: .65rem;
           color: #fff;
-          background: rgba(2, 6, 23, .82);
+          background: #143748;
           font-size: 2rem;
           font-weight: 400;
           line-height: 1;
-          box-shadow: 0 10px 28px rgba(0, 0, 0, .48);
+        }
+        @container (min-aspect-ratio: 5 / 4) {
+          .seapals-hand-card-popover {
+            width: min(100%, 58rem);
+            grid-template-columns: min(68cqh, 44%) minmax(0, 23rem);
+            justify-content: center;
+            align-items: center;
+            gap: clamp(.8rem, 3vw, 2rem);
+          }
+          .seapals-hand-card-popover-art { width: 100%; }
+          .seapals-hand-card-popover-details { max-height: 94cqh; }
         }
         .seapals-hand-card-popover :is(button, [tabindex]):focus-visible {
           outline: 3px solid #fde68a;
@@ -26830,7 +26851,6 @@ export default function Simulator({
           .seapals-mobile-hand-list > li:nth-child(even) .seapals-mobile-hand-card.is-selected {
             transform: translateY(0) rotate(0deg) scale(1.01);
           }
-          .seapals-hand-card-popover-art img { height: min(52dvh, 29rem); }
           .seapals-mobile-hand-kicker { font-size: .48rem; }
           .seapals-mobile-hand-title { font-size: .68rem; }
           .seapals-mobile-hand-status { font-size: .52rem; }
@@ -28363,6 +28383,8 @@ export default function Simulator({
             {previewExperience ? (
               <MobileHandCardPopover
                 card={handPopoverCard}
+                sourceElement={handPopoverReturnFocusRef.current}
+                reducedMotion={accessibilityReducedMotion}
                 classLabel={getCardClassLabel(handPopoverCard)}
                 cost={getPlayerCardPlayCost(handPopoverCard)}
                 playError={handPopoverPlayError}

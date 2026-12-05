@@ -226,16 +226,19 @@ test("closing a V2 hand-card popout clears every selected and lifted card state"
   assert.match(closeHandler, /setMobileSelectedHandIndex\(null\)/);
   assert.match(closeHandler, /setPlayError\(""\)/);
   assert.ok(
-    (handPopoverSource.match(/onClick=\{onClose\}/g) ?? []).length >= 2,
-    "both the dimmed backdrop and close button should delegate to the shared parent reset path",
+    (handPopoverSource.match(/onClick=\{dismissPreview\}/g) ?? []).length >= 2,
+    "both the backdrop and close button should return the preview to the hand",
   );
+  assert.match(handPopoverSource, /animation\.onfinish = \(\) => onClose\(\)/);
   assert.match(simulatorSource, /<MobileHandCardPopover[\s\S]*?onClose=\{closeHandCardPopover\}[\s\S]*?onPlay=\{playHandPopoverCard\}/);
   assert.match(playHandler, /closeHandCardPopover\(\{ restoreFocus: false \}\);[\s\S]*?playCardFromHand\(cardId\)/);
 });
 
 test("the V2 hand-card popout dims the board, animates independently, and exposes Play Card", () => {
-  assert.match(simulatorSource, /@keyframes seapalsHandCardPopoverIn[\s\S]*?opacity:\s*0;[\s\S]*?scale\(\.[0-9]+\)[\s\S]*?opacity:\s*1;[\s\S]*?scale\(1\)/);
-  assert.match(simulatorSource, /\.seapals-hand-card-popover\s*\{[\s\S]*?animation:\s*seapalsHandCardPopoverIn/);
+  assert.match(simulatorSource, /sourceElement=\{handPopoverReturnFocusRef\.current\}/);
+  assert.match(handPopoverSource, /sourceElement\.getBoundingClientRect\(\)[\s\S]*?artwork\.getBoundingClientRect\(\)/);
+  assert.match(handPopoverSource, /artwork\.animate\([\s\S]*?transform: from[\s\S]*?transform: "none"/);
+  assert.match(handPopoverSource, /!reducedMotion && !window\.matchMedia\("\(prefers-reduced-motion: reduce\)"\)\.matches/);
   assert.match(
     simulatorSource,
     /\.seapals-reduced-motion :is\([^)]*\.seapals-hand-card-popover[^)]*\)\s*\{[\s\S]*?animation:\s*none !important;/,
@@ -252,11 +255,11 @@ test("the V2 hand-card popout dims the board, animates independently, and expose
   assert.match(handPopoverSource, /tabIndex=\{-1\}[\s\S]*?className="seapals-hand-card-popover-backdrop"/);
   assert.match(handPopoverSource, /function keepFocusInDialog\(event\)[\s\S]*?event\.key !== "Tab"[\s\S]*?querySelectorAll\("button:not\(:disabled\)[\s\S]*?last\.focus\(\)[\s\S]*?first\.focus\(\)/);
   assert.match(handPopoverSource, /ref=\{dialogRef\}[\s\S]*?onKeyDown=\{keepFocusInDialog\}/);
-  assert.match(handPopoverSource, /aria-label="Close hand card popout"[\s\S]*?<span aria-hidden="true">×<\/span>/);
+  assert.match(handPopoverSource, /aria-label="Close preview"[\s\S]*?<span aria-hidden="true">×<\/span>/);
   assert.match(handPopoverSource, /src=\{card\.image\}[\s\S]*?alt=\{card\.name\}/);
   assert.match(
     handPopoverSource,
-    /disabled=\{Boolean\((?:playError|handPopoverPlayError)\)\}[\s\S]*?data-tutorial-target="play-card"[\s\S]*?>\s*Play card\s*<\/button>/i,
+    /disabled=\{Boolean\(playError\) \|\| closing\}[\s\S]*?data-tutorial-target="play-card"[\s\S]*?>\s*Play card\s*<\/button>/i,
   );
   assert.doesNotMatch(handPopoverSource, /seapals-card-drawer|modal === "hand"/);
 });

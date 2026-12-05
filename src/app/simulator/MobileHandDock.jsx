@@ -301,11 +301,6 @@ export default function MobileHandDock({
                     ].filter(Boolean).join(" ") || undefined}
                     data-mobile-hand-card-index={entry.index}
                     data-drag-preferred={entry.dragPreferred ? "true" : undefined}
-                    onPointerDown={(event) => handleCardPointerDown(entry, event)}
-                    onPointerMove={(event) => handleCardPointerMove(entry, event)}
-                    onPointerUp={(event) => handleCardPointerUp(entry, event)}
-                    onPointerCancel={(event) => handleCardPointerCancel(entry, event)}
-                    onLostPointerCapture={(event) => handleCardLostPointerCapture(entry, event)}
                   >
                     <button
                       type="button"
@@ -317,6 +312,11 @@ export default function MobileHandDock({
                       data-card-id={entry.cardId}
                       data-setup-playable={entry.setupPlayable ? "true" : undefined}
                       data-tutorial-hand-card-id={entry.cardId}
+                      onPointerDown={(event) => handleCardPointerDown(entry, event)}
+                      onPointerMove={(event) => handleCardPointerMove(entry, event)}
+                      onPointerUp={(event) => handleCardPointerUp(entry, event)}
+                      onPointerCancel={(event) => handleCardPointerCancel(entry, event)}
+                      onLostPointerCapture={(event) => handleCardLostPointerCapture(entry, event)}
                       onClick={(event) => handleCardClick(entry, event)}
                       className={`seapals-mobile-hand-card${selected ? " is-selected" : ""}${dragging ? " is-dragging" : ""}${entry.playError ? " is-unavailable" : " is-ready"}${entry.setupPlayable ? " seapals-setup-playable-card" : ""}${entry.tutorialClass ?? ""}`}
                     >
