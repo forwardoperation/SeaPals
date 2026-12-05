@@ -18,7 +18,7 @@ import {
   shouldSelfDiscardAfterConsume, triggerFlashingAlarm,
 } from "../app/simulator/combatRules.mjs";
 import { getNeurotoxicDefenseFlips } from "../app/simulator/reefAbilityRules.mjs";
-import { queueCardEffects, effectChoices, resolveCardEffect, canPlayFriendSupport } from "./friendMatchEffects.mjs";
+import { queueCardEffects, effectChoices, resolveCardEffect, canPlayFriendSupport, privateDeckPeek } from "./friendMatchEffects.mjs";
 
 const personalDecks = ["foundation", "pals"];
 const foundation = card => getPersonalDeckType(card) === "foundation";
@@ -481,6 +481,7 @@ export function projectFriendGame(game, seat, catalog) {
   return {
     round:game.round, phase:game.phase, turn:overflow < 0 ? game.turn : overflow, winner:game.winner,
     target:game.target, conditionId:game.conditionId, log:[...game.log], lastRoll:game.lastRoll ?? null,
+    deckPeek:privateDeckPeek(game,seat),
     players:game.players.map((player,i) => {
       const hiddenSetup = seat !== i && game.phase === "Setup";
       return { rp:hiddenSetup ? 3 : player.rp, vp:hiddenSetup ? 0 : score(player,catalog),

@@ -9,6 +9,21 @@ const jiti = createJiti(import.meta.url, { fsCache: false });
 const { cardsById } = jiti("../data/cards/index.js");
 const deck = id => prebuiltDecks.find(candidate => candidate.id === id);
 const view = (game, seat) => projectFriendGame(game, seat, cardsById);
+test("a paid top-deck effect reveals the committed pile only to the player resolving it", () => {
+  let game = createFriendGame([deck("coral-garden"), deck("blue-water")], cardsById, seeded(9));
+  Object.assign(game, { turn: 0, round: 1, phase: "Build" });
+  game.players[0].pals = ["recovery", "blue-tang", "sea-urchin", "fishing", "anemone", "dr-evans"];
+  queueCardEffects(game, cardsById["explorer-jordan"]);
+  assert.equal(view(game, 0).deckPeek, null);
+  game = applyFriendAction(game, 0, { type: "effect", pile: "pals" }, cardsById);
+  assert.deepEqual(view(game, 0).deckPeek, { pile: "pals", cardIds: game.players[0].pals.slice(0, 5) });
+  assert.equal(view(game, 1).deckPeek, null);
+  assert.deepEqual(view(game, 1).actions, []);
+  game = applyFriendAction(game, 0, { type: "effect", cardId: "blue-tang" }, cardsById);
+  assert.equal(view(game, 0).deckPeek, null);
+  assert.equal(view(game, 1).deckPeek, null);
+  assert.ok(view(game, 1).log.at(-1).includes("Blue Tang"));
+});
 function seeded(seed) {
   return () => {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;

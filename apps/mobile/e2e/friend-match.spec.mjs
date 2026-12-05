@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { accounts, cardsById, friendFixture, names } from "../../../src/app/api/players/matches/tests/fixture.mjs";
+import { queueCardEffects } from "../../../src/lib/friendMatchEffects.mjs";
 
 test("friends can use a custom deck, resolve an attack while the defender is away, and return to its result", async ({ browser, page, baseURL }) => {
   test.setTimeout(90000);
@@ -57,6 +58,27 @@ test("friends can use a custom deck, resolve an attack while the defender is awa
     await expect(hand.getByRole("button")).toHaveCount(8);
     await page.reload();
     await expect(hand.getByRole("button")).toHaveCount(8);
+
+    const { rows: [peekRow] } = await fixture.db.query("select game from player_matches where id=$1", [id]);
+    const survey = peekRow.game;
+    Object.assign(survey, { turn: 0, round: 2, phase: "Build" });
+    survey.players[0].hand = ["explorer-jordan"];
+    survey.players[0].pals = ["recovery", "blue-tang", "fishing", "anemone", "sea-urchin"];
+    queueCardEffects(survey, cardsById["explorer-jordan"]);
+    await fixture.db.query("update player_matches set game=$1,revision=revision+1 where id=$2", [JSON.stringify(survey), id]);
+    await page.getByRole("button", { name: "Look at Pals" }).click();
+    const peek = page.getByRole("region", { name: "Your deck preview" });
+    await expect(peek.getByRole("button")).toHaveCount(5);
+    await peek.getByRole("button", { name: "Recovery", exact: true }).click();
+    await page.getByRole("dialog", { name: "Recovery preview" }).getByRole("button", { name: "Close" }).click();
+    await guest.bringToFront();
+    await guest.reload();
+    await expect(guest.getByRole("region", { name: "Your hand" })).toBeVisible();
+    await expect(guest.getByRole("region", { name: "Your deck preview" })).toHaveCount(0);
+    await expect(guest.getByRole("button", { name: "Reveal Blue Tang" })).toHaveCount(0);
+    await page.bringToFront();
+    await page.getByRole("button", { name: "Reveal Blue Tang" }).click();
+    await expect(peek).toHaveCount(0);
 
     // Advance this disposable match to a reproducible combat position. The
     // missing defender has no active page or poll when the attacker rolls.

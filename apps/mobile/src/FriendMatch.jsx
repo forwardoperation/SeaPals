@@ -69,7 +69,7 @@ function Board({ match, busy, move }) {
   const inspect = (cardId, mine, sourceId = null) => setSelected({ id: cardId, mine, sourceId, revision: match.revision });
   const selectable = selected?.mine && selected.revision === match.revision
     ? actions.filter(item => item.cardId === selected.id && (item.sourceId ?? null) === selected.sourceId) : [];
-  const general = actions.filter(item => item.sourceId ? !sources.has(item.sourceId) : !hand.includes(item.cardId));
+  const general = actions.filter(item => item.action.type === "effect" || (item.sourceId ? !sources.has(item.sourceId) : !hand.includes(item.cardId)));
   return <>
     <header className="friend-match-turn">
       <div><small>{game.phase === "Setup" ? "Match setup" : `Round ${game.round} · ${game.phase}`}</small>
@@ -93,6 +93,11 @@ function Board({ match, busy, move }) {
       <h3>Your hand</h3><div className="friend-card-row">{game.players[seat].hand.map((cardId, i) =>
         <CardFace key={`${i}-${cardId}`} cardId={cardId} onSelect={() => inspect(cardId, true)} />)}</div>
     </section>
+    {game.deckPeek && <section aria-label="Your deck preview">
+      <h3>Top of {game.deckPeek.pile === "foundation" ? "Foundation" : "Pals"}</h3>
+      <div className="friend-card-row">{game.deckPeek.cardIds.map((id, index) =>
+        <CardFace key={`${index}-${id}`} cardId={id} detail={`#${index + 1}`} onSelect={() => inspect(id, false)} />)}</div>
+    </section>}
     <div className="friend-actions">{general.map(item =>
       <button key={JSON.stringify(item.action)} className="primary-button" disabled={busy} onClick={() => move(item.action)}>{item.label}</button>)}</div>
     {Boolean(game.log?.length) && <details className="friend-log"><summary>Match log</summary><ol>

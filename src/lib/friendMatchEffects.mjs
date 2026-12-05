@@ -200,6 +200,16 @@ export function effectChoices(game, seat, catalog, helpers = {}) {
   return options.map(option => ({ ...option, cardId: entry.cardId, sourceId: entry.sourceId ?? undefined }));
 }
 
+export function privateDeckPeek(game, seat) {
+  const entry = game.pending[0];
+  if (game.winner != null || seat !== game.turn || !piles.includes(entry?.pile)
+    || !["peekAndReorderDeck", "reorderTopDeck", "chooseFromTopDeck"].includes(entry.effect.type)) return null;
+  const remaining = game.players[seat][entry.pile].slice(0, entry.effect.amount);
+  const placed = entry.order ?? [];
+  for (const id of placed) remaining.splice(remaining.indexOf(id), 1);
+  return { pile: entry.pile, cardIds: [...placed, ...remaining] };
+}
+
 function transferOne(from, to, id) {
   const index = from.indexOf(id);
   if (index < 0) throw new Error("That card is no longer available.");
