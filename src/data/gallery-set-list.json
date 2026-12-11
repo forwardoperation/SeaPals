@@ -4,7 +4,12 @@
   "nameOverrides": {
     "Coral Gardener": "Coral Nursery",
     "Octopus": "Day Octopus",
-    "Butterflyfish - Twinspot": "Spotfin Butterflyfish"
+    "Butterflyfish - Twinspot": "Spotfin Butterflyfish",
+    "Robotic Survey": "Side-Scan Survey",
+    "Capt. Dani": "Whale Watcher Dani",
+    "Deep Sea Fishing": "Deep Sea Fishing Rod",
+    "Toxic Heal": "Poison Heal",
+    "Fishing": "Fishing Rod"
   },
   "sets": [
     {
@@ -502,7 +507,7 @@
         },
         {
           "cardId": "capt-dani",
-          "name": "Capt. Dani",
+          "name": "Whale Watcher Dani",
           "category": "support",
           "printings": [
             {
@@ -538,7 +543,7 @@
         },
         {
           "cardId": "deep-sea-fishing",
-          "name": "Deep Sea Fishing",
+          "name": "Deep Sea Fishing Rod",
           "category": "support",
           "printings": [
             {
@@ -892,7 +897,7 @@
         },
         {
           "cardId": "robotic-survey",
-          "name": "Robotic Survey",
+          "name": "Side-Scan Survey",
           "category": "support",
           "printings": [
             {
@@ -916,7 +921,7 @@
         },
         {
           "cardId": "poison-heal",
-          "name": "Toxic Heal",
+          "name": "Poison Heal",
           "category": "support",
           "printings": [
             {
@@ -928,7 +933,7 @@
         },
         {
           "cardId": "fishing",
-          "name": "Fishing",
+          "name": "Fishing Rod",
           "category": "support",
           "printings": [
             {

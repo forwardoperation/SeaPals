@@ -6,7 +6,7 @@ import path from 'node:path';
 import { PNG } from 'pngjs';
 import { PDFDocument, PDFName, PDFArray, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
 import { sheetIdentityText, sheetMarginLabels } from './sheetMarginLabels.mjs';
-import { PRINT_LAYOUT, BACK_TEMPLATE, V8_PRINT_LAYOUT, V8_BACK_TEMPLATE, V9_PRINT_LAYOUT, V9_BACK_TEMPLATE, V10_PRINT_LAYOUT, V10_BACK_TEMPLATE, createManufacturingManifest } from './printPlan.mjs';
+import { PRINT_LAYOUT, BACK_TEMPLATE, V8_PRINT_LAYOUT, V8_BACK_TEMPLATE, V9_PRINT_LAYOUT, V9_BACK_TEMPLATE, V10_PRINT_LAYOUT, V10_BACK_TEMPLATE, V11_PRINT_LAYOUT, V11_BACK_TEMPLATE, createManufacturingManifest } from './printPlan.mjs';
 import { createHoloBatch } from './holoBatch.mjs';
 import { fixedSheetAssets, FLYER_RECIPE_VERSION } from './recipes.mjs';
 import { conditionOutputMapping } from './sourceGeometry.mjs';
@@ -49,10 +49,11 @@ test('Starter Kit pages identify their component deck and copy; flyers have no l
   assert.equal(JSON.stringify({ manifest, release }), before);
 });
 
-test('V9, V10 and V11 labels clear actual card bounds, water and both front/rear staple positions', () => {
+test('V9, V10, V11 and V12 labels clear actual card bounds, water and both front/rear staple positions', () => {
   for (const printTemplates of [
     { version: V9_PRINT_LAYOUT.version, fronts: V9_PRINT_LAYOUT, backs: V9_BACK_TEMPLATE },
-    { version: V10_PRINT_LAYOUT.version, fronts: V10_PRINT_LAYOUT, backs: V10_BACK_TEMPLATE }, templates,
+    { version: V10_PRINT_LAYOUT.version, fronts: V10_PRINT_LAYOUT, backs: V10_BACK_TEMPLATE },
+    { version: V11_PRINT_LAYOUT.version, fronts: V11_PRINT_LAYOUT, backs: V11_BACK_TEMPLATE }, templates,
   ]) {
   const { manifest, release } = fixture([
     { productId: 'stinging-fortress', quantity: 2 }, { productId: 'conditions-deck', quantity: 1 },
@@ -72,7 +73,7 @@ test('V9, V10 and V11 labels clear actual card bounds, water and both front/rear
       assert.equal(label.margin, side === 'fronts' ? 'right' : 'left');
       const grid = side === 'fronts' ? manifest.layout.grid : release.printTemplates.backs.grid;
       assert.ok(separated(label.bounds, grid, 16));
-      const rightStaples = ['figma-cutter-nine-up-v10', 'figma-cutter-nine-up-v11'].includes(printTemplates.version);
+      const rightStaples = ['figma-cutter-nine-up-v10', 'figma-cutter-nine-up-v11', 'figma-cutter-nine-up-v12'].includes(printTemplates.version);
       if (side === 'fronts') assert.ok(label.bounds.x > (rightStaples ? 2390 : 2420), 'outside the water background');
       if (side === 'backs' || rightStaples) for (const y of [468, 2646])
         assert.ok(separated(label.bounds, { x: side === 'fronts' ? 2436 : 25, y, width: 78, height: 231 }, 16));
@@ -103,7 +104,7 @@ test('saved V9 first-stock labels retain their exact earlier placement', () => {
 test('the V11 ten-pixel artwork shift preserves every V10 page and stock label exactly', () => {
   const oldTemplates = { version: V10_PRINT_LAYOUT.version, fronts: V10_PRINT_LAYOUT, backs: V10_BACK_TEMPLATE };
   const items = [{ productId: 'reef-dive-pack', quantity: 2 }, { productId: 'starter-kit', quantity: 2 }];
-  const before = fixture(items, 'stock', oldTemplates), after = fixture(items);
+  const before = fixture(items, 'stock', oldTemplates), after = fixture(items, 'stock', { version: V11_PRINT_LAYOUT.version, fronts: V11_PRINT_LAYOUT, backs: V11_BACK_TEMPLATE });
   assert.equal(after.manifest.layout.grid.y, before.manifest.layout.grid.y - 10);
   for (const sheet of before.manifest.sheets) for (const side of ['fronts', 'backs'])
     assert.deepEqual(sheetMarginLabels(after.manifest, after.release, sheet.sheetId, side),

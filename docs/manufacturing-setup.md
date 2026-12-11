@@ -133,6 +133,27 @@ bytes (437 PNGs). All eight saved jobs and their complete releases were retained
 checkout; its plan, exact manifests, PNGs, and cleanup receipt support recovery.
 This is a local recovery archive, not a separate off-device backup.
 
+## December 10 XY adjustment: immutable V12 layout
+
+V12 follows Figma snapshot `2431541584225835023` /
+`2026-12-11T02:10:20Z` (December 10 local time). The Epson front grid now starts
+at (63, 63), with the same 2330 x 3170 dimensions. All nine card positions move
+8 pixels right and 14.83999633789062 pixels up from V11. Native card sizes and
+Figma rounding are preserved. The tiled water moves independently to (61, 60).
+
+The front grid remains empty. Sync checks its native geometry and independently
+derived cell centers; it exports only full-page background instance `4317:8435`.
+The complete Canon rear page `4311:139076` retains its grid at (158, 86), original
+card placement, staple markers, top bar, and registration line. Both exports are
+native 2550 x 3300 PNGs. Ordinary cards and separate holo batches share this pair.
+
+Conditions' reviewed insets follow the same front translation without resizing.
+The deck/set labels and first-sheet stock number remain in the clear middle
+margin, outside the shifted water and card bounds. Flyers remain unmarked.
+New jobs use V12 after activation. Previously prepared jobs retain their pinned
+V1-V11 artwork and geometry. Deploy the V12-aware server and update the local
+helper before activating the new release; no printer-driver settings change.
+
 ## November 13 final front adjustment: immutable V11 layout
 
 V11 follows Figma snapshot `2421423306561987610` /
@@ -1221,7 +1242,7 @@ export mode requires complete mappings for every eligible printing.
   Conditions, dice, and tokens. Standalone prepared accessory SKUs are supported.
   Existing packaging supplies are checked during packing; this integration
   does not generate new box/wrapper artwork or carrier labels.
-- New releases use the final November 13 V11 shared templates: upright native Epson
+- New releases use the December 10 V12 shared templates: upright native Epson
   cards centered in the measured grid, plus the complete Canon rear master
   with its white gutters. Standard and holo replenishment share the same pair;
   randomized packs retain named finished-holo pull instructions. Existing

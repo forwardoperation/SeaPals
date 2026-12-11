@@ -1,7 +1,7 @@
 {
   "fileKey": "xeol2YE0jCE0N5vAD6tjzx",
   "exportScale": 0.5,
-  "exportedAt": "2026-11-09T14:15:50.923Z",
+  "exportedAt": "2026-12-11T02:41:11.082Z",
   "cards": [
     {
       "cardId": "humpback-whale",
@@ -3841,10 +3841,10 @@
       "width": 375,
       "height": 525,
       "sourceStatus": "figma-export",
-      "contentHash": "c3cb524ebb45",
-      "prerelease": true,
-      "exportedAt": "2026-10-03T16:20:40.350Z",
-      "exportMethod": "figma-editor",
+      "contentHash": "e7cb5e149c5c",
+      "prerelease": false,
+      "exportedAt": "2026-12-11T02:39:58.620Z",
+      "exportMethod": "figma-api-resized-preview",
       "prereleaseSource": "figma-label"
     },
     {
@@ -3864,10 +3864,10 @@
       "width": 375,
       "height": 525,
       "sourceStatus": "figma-export",
-      "contentHash": "398c9b9a0f58",
+      "contentHash": "46c786f3dd4c",
       "prerelease": false,
-      "exportedAt": "2026-11-09T14:15:50.923Z",
-      "exportMethod": "figma-editor",
+      "exportedAt": "2026-12-11T02:38:15.549Z",
+      "exportMethod": "figma-api-resized-preview",
       "prereleaseSource": "figma-no-label"
     },
     {
@@ -3907,15 +3907,15 @@
       "width": 375,
       "height": 525,
       "sourceStatus": "figma-export",
-      "contentHash": "bce3794077f1",
+      "contentHash": "d8affce37a85",
       "prerelease": true,
-      "exportedAt": "2026-10-03T16:20:40.350Z",
-      "exportMethod": "figma-editor",
+      "exportedAt": "2026-12-11T02:38:15.699Z",
+      "exportMethod": "figma-api-resized-preview",
       "prereleaseSource": "figma-label"
     },
     {
       "cardId": "robotic-survey",
-      "name": "Robotic Survey",
+      "name": "Side-Scan Survey",
       "src": "/images/cards/support/robotic-survey.png",
       "category": "support",
       "zone": "reef",
@@ -3924,16 +3924,16 @@
       "sourcePageId": "219:2",
       "sourcePage": "Support",
       "nodeId": "259:699",
-      "sourceName": "Robotic Survey",
+      "sourceName": "side-scan-survey",
       "sourceWidth": 750,
       "sourceHeight": 1050,
       "width": 375,
       "height": 525,
       "sourceStatus": "figma-export",
-      "contentHash": "c6da50fdcb9d",
-      "prerelease": true,
-      "exportedAt": "2026-10-03T16:20:40.350Z",
-      "exportMethod": "figma-editor",
+      "contentHash": "8a992e3a6b77",
+      "prerelease": false,
+      "exportedAt": "2026-12-11T02:39:58.869Z",
+      "exportMethod": "figma-api-resized-preview",
       "prereleaseSource": "figma-label"
     },
     {
@@ -3981,7 +3981,7 @@
     },
     {
       "cardId": "capt-dani",
-      "name": "Capt. Dani",
+      "name": "Whale Watcher Dani",
       "src": "/images/cards/support/capt-dani.png",
       "category": "support",
       "zone": "reef",
@@ -3996,10 +3996,10 @@
       "width": 375,
       "height": 525,
       "sourceStatus": "figma-export",
-      "contentHash": "3bcb5c7aaf59",
+      "contentHash": "e16f4a8947ee",
       "prerelease": true,
-      "exportedAt": "2026-10-03T16:20:40.350Z",
-      "exportMethod": "figma-editor",
+      "exportedAt": "2026-12-11T02:38:15.935Z",
+      "exportMethod": "figma-api-resized-preview",
       "prereleaseSource": "figma-label"
     },
     {
@@ -4027,7 +4027,7 @@
     },
     {
       "cardId": "deep-sea-fishing",
-      "name": "Deep Sea Fishing",
+      "name": "Deep Sea Fishing Rod",
       "src": "/images/cards/support/deep-sea-fishing-rod.png",
       "category": "support",
       "zone": "reef",
@@ -4042,8 +4042,10 @@
       "width": 375,
       "height": 525,
       "sourceStatus": "figma-export",
-      "contentHash": "ebfe3b86e7c3",
-      "prerelease": false
+      "contentHash": "2d31b4d7e6f5",
+      "prerelease": false,
+      "exportedAt": "2026-12-11T02:39:59.400Z",
+      "exportMethod": "figma-api-resized-preview"
     },
     {
       "cardId": "coral-cement",
@@ -4062,8 +4064,10 @@
       "width": 375,
       "height": 525,
       "sourceStatus": "figma-export",
-      "contentHash": "b277101ed049",
-      "prerelease": false
+      "contentHash": "34e80ae3b135",
+      "prerelease": false,
+      "exportedAt": "2026-12-11T02:39:59.543Z",
+      "exportMethod": "figma-api-resized-preview"
     },
     {
       "cardId": "remote-search",
@@ -4082,12 +4086,14 @@
       "width": 375,
       "height": 525,
       "sourceStatus": "figma-export",
-      "contentHash": "a8323967b561",
-      "prerelease": false
+      "contentHash": "9b85c17588ad",
+      "prerelease": false,
+      "exportedAt": "2026-12-11T02:39:59.684Z",
+      "exportMethod": "figma-api-resized-preview"
     },
     {
       "cardId": "poison-heal",
-      "name": "Toxic Heal",
+      "name": "Poison Heal",
       "src": "/images/cards/support/poison-heal.png",
       "category": "support",
       "zone": "reef",
@@ -4102,12 +4108,14 @@
       "width": 375,
       "height": 525,
       "sourceStatus": "figma-export",
-      "contentHash": "1fcee0b47a39",
-      "prerelease": false
+      "contentHash": "e6e0b108d78a",
+      "prerelease": false,
+      "exportedAt": "2026-12-11T02:39:59.817Z",
+      "exportMethod": "figma-api-resized-preview"
     },
     {
       "cardId": "fishing",
-      "name": "Fishing",
+      "name": "Fishing Rod",
       "src": "/images/cards/support/fishing.png",
       "category": "support",
       "zone": "reef",
@@ -4116,16 +4124,16 @@
       "sourcePageId": "219:2",
       "sourcePage": "Support",
       "nodeId": "672:4831",
-      "sourceName": "Fishing",
+      "sourceName": "fishing-rod",
       "sourceWidth": 750,
       "sourceHeight": 1050,
       "width": 375,
       "height": 525,
       "sourceStatus": "figma-export",
-      "contentHash": "054dbb84bff4",
-      "prerelease": true,
-      "exportedAt": "2026-10-03T16:20:40.350Z",
-      "exportMethod": "figma-editor",
+      "contentHash": "349b585992fc",
+      "prerelease": false,
+      "exportedAt": "2026-12-11T02:39:59.966Z",
+      "exportMethod": "figma-api-resized-preview",
       "prereleaseSource": "figma-label"
     },
     {
@@ -4145,8 +4153,10 @@
       "width": 375,
       "height": 525,
       "sourceStatus": "figma-export",
-      "contentHash": "640d5361ce9c",
-      "prerelease": false
+      "contentHash": "df6240f63b78",
+      "prerelease": false,
+      "exportedAt": "2026-12-11T02:40:00.117Z",
+      "exportMethod": "figma-api-resized-preview"
     },
     {
       "cardId": "cast-net",
@@ -4165,8 +4175,10 @@
       "width": 375,
       "height": 525,
       "sourceStatus": "figma-export",
-      "contentHash": "aeadb61bc710",
-      "prerelease": false
+      "contentHash": "4a46879aef36",
+      "prerelease": false,
+      "exportedAt": "2026-12-11T02:40:00.301Z",
+      "exportMethod": "figma-api-resized-preview"
     },
     {
       "cardId": "recovery",
@@ -4185,10 +4197,10 @@
       "width": 375,
       "height": 525,
       "sourceStatus": "figma-export",
-      "contentHash": "e1ca3ba41d14",
+      "contentHash": "b0914b20ec51",
       "prerelease": true,
-      "exportedAt": "2026-10-03T16:20:40.350Z",
-      "exportMethod": "figma-editor",
+      "exportedAt": "2026-12-11T02:40:00.445Z",
+      "exportMethod": "figma-api-resized-preview",
       "prereleaseSource": "figma-label"
     },
     {
@@ -4228,8 +4240,10 @@
       "width": 375,
       "height": 525,
       "sourceStatus": "figma-export",
-      "contentHash": "f9c7db31481d",
-      "prerelease": false
+      "contentHash": "f11dba53f4ff",
+      "prerelease": false,
+      "exportedAt": "2026-12-11T02:40:00.590Z",
+      "exportMethod": "figma-api-resized-preview"
     },
     {
       "cardId": "flounder",
@@ -4267,10 +4281,10 @@
       "width": 375,
       "height": 525,
       "sourceStatus": "figma-export",
-      "contentHash": "156d2fc6ef07",
+      "contentHash": "6faec3a21192",
       "prerelease": false,
-      "exportedAt": "2026-10-03T16:20:40.350Z",
-      "exportMethod": "figma-editor"
+      "exportedAt": "2026-12-11T02:38:16.077Z",
+      "exportMethod": "figma-api-resized-preview"
     }
   ],
   "prereleaseCheckedAt": "2026-10-03T12:48:00.251Z"

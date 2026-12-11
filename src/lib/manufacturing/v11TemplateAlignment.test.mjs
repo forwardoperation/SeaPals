@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as layouts from './printPlan.mjs';
-import { PRINT_LAYOUT, BACK_TEMPLATE, V10_PRINT_LAYOUT, V10_BACK_TEMPLATE, resolvePrintTemplates, createManufacturingManifest, preflightPrintAssets, verifyManifest } from './printPlan.mjs';
+import { V11_PRINT_LAYOUT as PRINT_LAYOUT, V11_BACK_TEMPLATE as BACK_TEMPLATE, V10_PRINT_LAYOUT, V10_BACK_TEMPLATE, resolvePrintTemplates, createManufacturingManifest, preflightPrintAssets, verifyManifest } from './printPlan.mjs';
 import { CUTTER_LAYOUT_V10, CUTTER_LAYOUT_V11, backgroundsForLayout } from './backdrops.mjs';
 import { contentHash, buildPrintingCatalog } from './boosters.mjs';
 import { validateRelease } from './integration.mjs';
@@ -32,7 +32,7 @@ test('V11 translates only front Y by ten pixels while every historical layout ha
 test('V11 full REST fixture validates the empty grid, moved water, and unchanged rear geometry',()=>{
  assert.equal(fixture.version,'2421423306561987610');
  for(const t of[front,back])assert.deepEqual(validateCutterTemplate(documentFor(t),t),t.positions);
- const source=buildSourceMap(setList,gallery,holos);assert.deepEqual(resolvePrintTemplates(source.templates),resolvePrintTemplates(templates));
+ const source=buildSourceMap(setList,gallery,holos);assert.deepEqual(resolvePrintTemplates(templates).layout,PRINT_LAYOUT);
  const node=documentFor(front);assert.deepEqual(node.children[1].children,[]);
  assert.equal(node.children[0].children[1].relativeTransform[1][2],66);
  assert.equal(node.children[1].relativeTransform[1][2],77.83999633789062);

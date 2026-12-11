@@ -1,0 +1,276 @@
+{
+  "refreshedAt": "2026-12-11T02:41:11.082Z",
+  "figmaVersion": "2431541584225835023",
+  "lastModified": "2026-12-11T02:10:20Z",
+  "sourcePageId": "219:2",
+  "sourceInspection": "All 17 master-list support cards; native 750 x 1050 Figma REST PNGs with original alpha, public 375 x 525 previews only.",
+  "unchangedCardIds": [
+    "scientist-jes",
+    "dr-evans"
+  ],
+  "changes": [
+    {
+      "cardId": "spearfishing",
+      "nodeId": "259:691",
+      "printingId": "reef-085",
+      "name": "Spearfishing",
+      "previous": {
+        "name": "Spearfishing",
+        "prerelease": true,
+        "contentHash": "c3cb524ebb45"
+      },
+      "prerelease": false,
+      "publicPath": "/images/cards/support/spearfishing.png",
+      "contentHash": "e7cb5e149c5c",
+      "sourceSha256": "09de123e681eaab2eba11424cedeb9767351bc159883092942bd05b034f062aa",
+      "nativePixelsChanged": true,
+      "changedPixelPercent": 81.68050793650794
+    },
+    {
+      "cardId": "coral-gardener",
+      "nodeId": "259:692",
+      "printingId": "reef-086",
+      "name": "Coral Nursery",
+      "previous": {
+        "name": "Coral Nursery",
+        "prerelease": false,
+        "contentHash": "398c9b9a0f58"
+      },
+      "prerelease": false,
+      "publicPath": "/images/cards/support/coral-gardener.png",
+      "contentHash": "46c786f3dd4c",
+      "sourceSha256": "a152baf92de96622950d70a572a01963499f226280a0d16de06fdca5b7575b47",
+      "nativePixelsChanged": true,
+      "changedPixelPercent": 0.00012698412698412698
+    },
+    {
+      "cardId": "restocking",
+      "nodeId": "259:698",
+      "printingId": "reef-087",
+      "name": "Restocking",
+      "previous": {
+        "name": "Restocking",
+        "prerelease": true,
+        "contentHash": "bce3794077f1"
+      },
+      "prerelease": true,
+      "publicPath": "/images/cards/support/restocking.png",
+      "contentHash": "d8affce37a85",
+      "sourceSha256": "438cb831a8ee2530e97fa4356ec52c5a1da69ada3ecc6c90ac4d9406b2193b3d",
+      "nativePixelsChanged": true,
+      "changedPixelPercent": 1.003047619047619
+    },
+    {
+      "cardId": "robotic-survey",
+      "nodeId": "259:699",
+      "printingId": "reef-088",
+      "name": "Side-Scan Survey",
+      "previous": {
+        "name": "Robotic Survey",
+        "prerelease": true,
+        "contentHash": "c6da50fdcb9d"
+      },
+      "prerelease": false,
+      "publicPath": "/images/cards/support/robotic-survey.png",
+      "contentHash": "8a992e3a6b77",
+      "sourceSha256": "0cb6fef7389bef05164db3e805d347228753458dce833db96ad2c46c37445271",
+      "nativePixelsChanged": true,
+      "changedPixelPercent": 79.80304761904762
+    },
+    {
+      "cardId": "capt-dani",
+      "nodeId": "259:694",
+      "printingId": "reef-054",
+      "name": "Whale Watcher Dani",
+      "previous": {
+        "name": "Capt. Dani",
+        "prerelease": true,
+        "contentHash": "3bcb5c7aaf59"
+      },
+      "prerelease": true,
+      "publicPath": "/images/cards/support/capt-dani.png",
+      "contentHash": "e16f4a8947ee",
+      "sourceSha256": "5a2531dea14dbede7e3bbcf17876ff6de811a70f13ddca4586dcce4c4ce37dfd",
+      "nativePixelsChanged": true,
+      "changedPixelPercent": 0.6471111111111111
+    },
+    {
+      "cardId": "deep-sea-fishing",
+      "nodeId": "259:700",
+      "printingId": "reef-057",
+      "name": "Deep Sea Fishing Rod",
+      "previous": {
+        "name": "Deep Sea Fishing",
+        "prerelease": false,
+        "contentHash": "ebfe3b86e7c3"
+      },
+      "prerelease": false,
+      "publicPath": "/images/cards/support/deep-sea-fishing-rod.png",
+      "contentHash": "2d31b4d7e6f5",
+      "sourceSha256": "0d1484236055997dd62652cfdea1f257c89b4eb16e9f68527604e771a6459636",
+      "nativePixelsChanged": true,
+      "changedPixelPercent": 0
+    },
+    {
+      "cardId": "coral-cement",
+      "nodeId": "672:4828",
+      "printingId": "reef-089",
+      "name": "Coral Cement",
+      "previous": {
+        "name": "Coral Cement",
+        "prerelease": false,
+        "contentHash": "b277101ed049"
+      },
+      "prerelease": false,
+      "publicPath": "/images/cards/support/coral-cement.png",
+      "contentHash": "34e80ae3b135",
+      "sourceSha256": "78bb97ea7c771c82c6b600dd7f85fda0879cf9799dc35f292073d94d2f0296c9",
+      "nativePixelsChanged": true,
+      "changedPixelPercent": 5.042031746031746
+    },
+    {
+      "cardId": "remote-search",
+      "nodeId": "672:4829",
+      "printingId": "reef-058",
+      "name": "Remote Search",
+      "previous": {
+        "name": "Remote Search",
+        "prerelease": false,
+        "contentHash": "a8323967b561"
+      },
+      "prerelease": false,
+      "publicPath": "/images/cards/support/remote-search.png",
+      "contentHash": "9b85c17588ad",
+      "sourceSha256": "18fe6d46ba436e90c71033952ee915b51d465770b1d917efe094e7839fc911c1",
+      "nativePixelsChanged": true,
+      "changedPixelPercent": 0
+    },
+    {
+      "cardId": "poison-heal",
+      "nodeId": "672:4830",
+      "printingId": "reef-090",
+      "name": "Poison Heal",
+      "previous": {
+        "name": "Toxic Heal",
+        "prerelease": false,
+        "contentHash": "1fcee0b47a39"
+      },
+      "prerelease": false,
+      "publicPath": "/images/cards/support/poison-heal.png",
+      "contentHash": "e6e0b108d78a",
+      "sourceSha256": "2c820cb0e52d02af5ec938a8cf80047d221898995f991a232746799cb2174795",
+      "nativePixelsChanged": true,
+      "changedPixelPercent": 3.5406984126984127
+    },
+    {
+      "cardId": "fishing",
+      "nodeId": "672:4831",
+      "printingId": "reef-091",
+      "name": "Fishing Rod",
+      "previous": {
+        "name": "Fishing",
+        "prerelease": true,
+        "contentHash": "054dbb84bff4"
+      },
+      "prerelease": false,
+      "publicPath": "/images/cards/support/fishing.png",
+      "contentHash": "349b585992fc",
+      "sourceSha256": "7f1ac327e9fbdb5d9e0f6d57300fcb6d3b994d8f5937552c843e7bf40957761d",
+      "nativePixelsChanged": true,
+      "changedPixelPercent": 81.35326984126984
+    },
+    {
+      "cardId": "crab-trap",
+      "nodeId": "672:4832",
+      "printingId": "reef-059",
+      "name": "Crab Trap",
+      "previous": {
+        "name": "Crab Trap",
+        "prerelease": false,
+        "contentHash": "640d5361ce9c"
+      },
+      "prerelease": false,
+      "publicPath": "/images/cards/support/crab-trap.png",
+      "contentHash": "df6240f63b78",
+      "sourceSha256": "2da3280ed04fa2b6d6f17ca1ca1eeef1eac2cf7e5551b1f15e14cd4f73e9e34e",
+      "nativePixelsChanged": true,
+      "changedPixelPercent": 0.7649523809523809
+    },
+    {
+      "cardId": "cast-net",
+      "nodeId": "2296:251503",
+      "printingId": "ocean-063",
+      "name": "Cast Net",
+      "previous": {
+        "name": "Cast Net",
+        "prerelease": false,
+        "contentHash": "aeadb61bc710"
+      },
+      "prerelease": false,
+      "publicPath": "/images/cards/support/cast-net.png",
+      "contentHash": "4a46879aef36",
+      "sourceSha256": "9caf5c6af077b0e826fa443c84d70087a437ae9ffcd7436967d42738bfd20933",
+      "nativePixelsChanged": true,
+      "changedPixelPercent": 0
+    },
+    {
+      "cardId": "recovery",
+      "nodeId": "672:4833",
+      "printingId": "reef-092",
+      "name": "Recovery",
+      "previous": {
+        "name": "Recovery",
+        "prerelease": true,
+        "contentHash": "e1ca3ba41d14"
+      },
+      "prerelease": true,
+      "publicPath": "/images/cards/support/recovery.png",
+      "contentHash": "b0914b20ec51",
+      "sourceSha256": "51488a95ad2f0435a6d0c4f3786d7becb89a963b760e2b99d0423a75366932d3",
+      "nativePixelsChanged": true,
+      "changedPixelPercent": 1.4046984126984128
+    },
+    {
+      "cardId": "rov-lights",
+      "nodeId": "1917:25068",
+      "printingId": "deep-058",
+      "name": "ROV Lights",
+      "previous": {
+        "name": "ROV Lights",
+        "prerelease": false,
+        "contentHash": "f9c7db31481d"
+      },
+      "prerelease": false,
+      "publicPath": "/images/cards/support/Deep/rov-lights.png",
+      "contentHash": "f11dba53f4ff",
+      "sourceSha256": "7a46047250ee2ff41fe566152935a3b9e4577b0cc6fd163a4c862f566d42f15f",
+      "nativePixelsChanged": true,
+      "changedPixelPercent": 0
+    },
+    {
+      "cardId": "ocean-jake",
+      "nodeId": "2738:113536",
+      "printingId": "reef-093",
+      "name": "Ocean Jake",
+      "previous": {
+        "name": "Ocean Jake",
+        "prerelease": false,
+        "contentHash": "156d2fc6ef07"
+      },
+      "prerelease": false,
+      "publicPath": "/images/cards/support/ocean-jake.png",
+      "contentHash": "6faec3a21192",
+      "sourceSha256": "02006a70a4d5028bdb4a675ff143d68ce6a720c74c9a3eeeba4ad5404d67745a",
+      "nativePixelsChanged": true,
+      "changedPixelPercent": 0.9993650793650793
+    }
+  ],
+  "preserved": {
+    "cardIds": true,
+    "collectorNumbers": true,
+    "rarities": true,
+    "setMembership": true,
+    "deckQuantities": true,
+    "gameplayRules": true
+  }
+}

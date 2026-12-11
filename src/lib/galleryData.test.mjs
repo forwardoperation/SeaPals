@@ -46,6 +46,16 @@ test("retired placeholders and off-list previews cannot leak from the playable c
 });
 
 test("support and Bluefin Tuna rarities follow the revised Figma cards", () => {
+  for (const [cardId, name] of [
+    ["capt-dani", "Whale Watcher Dani"],
+    ["deep-sea-fishing", "Deep Sea Fishing Rod"],
+    ["robotic-survey", "Side-Scan Survey"],
+    ["poison-heal", "Poison Heal"],
+    ["fishing", "Fishing Rod"],
+  ]) {
+    assert.equal(byId.get(cardId).name, name);
+    assert.equal(byId.get(cardId).card.name, name);
+  }
   for (const [cardId, number, rarity] of [
     ["capt-dani", 54, "Rare"],
     ["spearfishing", 85, "Uncommon"],
@@ -76,23 +86,22 @@ test("master set placement and baitball stages override catalog classifications"
 
 test("Prerelease cards are excluded from completed counts but remain in set totals", () => {
   const progress = getGalleryArtProgress(gallery);
-  assert.equal(cards.filter((card) => card.prerelease).length, 101);
+  assert.equal(cards.filter((card) => card.prerelease).length, 98);
   assert.equal(progress.totalCards, 193);
-  assert.equal(progress.completedCards, 80);
-  assert.equal(progress.overallPercent, 41);
+  assert.equal(progress.completedCards, 83);
+  assert.equal(progress.overallPercent, 43);
   assert.deepEqual(progress.categoryStats.map((set) => [set.zone, set.complete]), [
-    ["reef", 68], ["ocean", 9], ["deep", 3],
+    ["reef", 71], ["ocean", 9], ["deep", 3],
   ]);
   assert.equal(byId.get("nurse-shark").prerelease, true);
-  for (const id of ["humpback-whale", "ocean-sunfish", "basking-shark", "oysters", "octopus", "giant-triton", "coral-gardener"]) {
+  for (const id of ["humpback-whale", "ocean-sunfish", "basking-shark", "oysters", "octopus", "giant-triton", "coral-gardener", "fishing", "robotic-survey", "spearfishing"]) {
     assert.equal(byId.get(id).prerelease, false, id);
   }
   assert.equal(byId.get("colossal-squid").prerelease, false);
   assert.equal(byId.get("thresher-shark").prerelease, false);
   assert.equal(byId.get("open-ocean").prerelease, true);
   assert.equal(byId.get("abyss").prerelease, true);
-  for (const id of ["recovery", "fishing", "robotic-survey", "restocking",
-    "spearfishing", "scientist-jes", "capt-dani", "dr-evans",
+  for (const id of ["recovery", "restocking", "scientist-jes", "capt-dani", "dr-evans",
     "leather-starfish", "green-sea-turtle"]) {
     assert.equal(byId.get(id).hasImage, true, id);
     assert.equal(byId.get(id).prerelease, true, id);
