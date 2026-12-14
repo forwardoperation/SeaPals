@@ -86,22 +86,22 @@ test("master set placement and baitball stages override catalog classifications"
 
 test("Prerelease cards are excluded from completed counts but remain in set totals", () => {
   const progress = getGalleryArtProgress(gallery);
-  assert.equal(cards.filter((card) => card.prerelease).length, 98);
+  assert.equal(cards.filter((card) => card.prerelease).length, 97);
   assert.equal(progress.totalCards, 193);
-  assert.equal(progress.completedCards, 83);
-  assert.equal(progress.overallPercent, 43);
+  assert.equal(progress.completedCards, 84);
+  assert.equal(progress.overallPercent, 44);
   assert.deepEqual(progress.categoryStats.map((set) => [set.zone, set.complete]), [
-    ["reef", 71], ["ocean", 9], ["deep", 3],
+    ["reef", 72], ["ocean", 9], ["deep", 3],
   ]);
   assert.equal(byId.get("nurse-shark").prerelease, true);
-  for (const id of ["humpback-whale", "ocean-sunfish", "basking-shark", "oysters", "octopus", "giant-triton", "coral-gardener", "fishing", "robotic-survey", "spearfishing"]) {
+  for (const id of ["humpback-whale", "ocean-sunfish", "basking-shark", "oysters", "octopus", "giant-triton", "coral-gardener", "fishing", "robotic-survey", "spearfishing", "recovery"]) {
     assert.equal(byId.get(id).prerelease, false, id);
   }
   assert.equal(byId.get("colossal-squid").prerelease, false);
   assert.equal(byId.get("thresher-shark").prerelease, false);
   assert.equal(byId.get("open-ocean").prerelease, true);
   assert.equal(byId.get("abyss").prerelease, true);
-  for (const id of ["recovery", "restocking", "scientist-jes", "capt-dani", "dr-evans",
+  for (const id of ["restocking", "scientist-jes", "capt-dani", "dr-evans",
     "leather-starfish", "green-sea-turtle"]) {
     assert.equal(byId.get(id).hasImage, true, id);
     assert.equal(byId.get(id).prerelease, true, id);

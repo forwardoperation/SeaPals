@@ -1,0 +1,72 @@
+{
+  "refreshedAt": "2026-12-14T21:19:28.761Z",
+  "figmaVersion": "2432961629368881111",
+  "lastModified": "2026-12-14T21:13:27Z",
+  "sourcePageId": "219:2",
+  "sourceObservedAt": "2026-12-14T21:17:48.686Z",
+  "sourceObservationSha256": "d00b63fdf1ecd59b0d2a0846b6fb0dcde5ea5a748c62ddfca2fce16da42e9a11",
+  "sourceInspection": "Recovery component 672:4833; visible text confirms Item, 2 RP, recover one Support from discard to hand, unlimited Items, and 92/102. No Prerelease label. Fresh version-pinned native PNG retains alpha; public preview is 375 x 525.",
+  "changes": [
+    {
+      "cardId": "recovery",
+      "nodeId": "672:4833",
+      "printingId": "reef-092",
+      "name": "Recovery",
+      "previous": {
+        "name": "Recovery",
+        "prerelease": true,
+        "contentHash": "b0914b20ec51",
+        "exportedAt": "2026-12-11T02:40:00.445Z"
+      },
+      "prerelease": false,
+      "publicPath": "/images/cards/support/recovery.png",
+      "contentHash": "edd9dc40347e",
+      "previewSha256": "edd9dc40347e33b54b9724395a82763c1d7379a0273fffea067a692152bd0af8",
+      "sourceSha256": "7a09dd53449a2f4644b7510bac7ae0589fbcd8a5e4b9364b7790636b633ef017",
+      "sourceExportedAt": "2026-12-14T21:18:14.934Z"
+    }
+  ],
+  "gameplayUnchanged": {
+    "supportType": "item",
+    "cost": {
+      "rp": 2
+    },
+    "text": "Spend 2 RP to search your discard pile for a Support card and place it into your hand.",
+    "effects": [
+      {
+        "type": "recoverCardFromDiscard",
+        "targetKind": "support",
+        "amount": 1,
+        "destination": "hand"
+      }
+    ]
+  },
+  "decksVerifiedUnchanged": [
+    {
+      "id": "coral-garden",
+      "quantity": 1,
+      "image": "/images/cards/support/recovery.png?v=edd9dc40347e"
+    },
+    {
+      "id": "murky-water",
+      "quantity": 2,
+      "image": "/images/cards/support/recovery.png?v=edd9dc40347e"
+    },
+    {
+      "id": "stinging-fortress",
+      "quantity": 2,
+      "image": "/images/cards/support/recovery.png?v=edd9dc40347e"
+    },
+    {
+      "id": "disruption",
+      "quantity": 1,
+      "image": "/images/cards/support/recovery.png?v=edd9dc40347e"
+    }
+  ],
+  "completedCards": {
+    "before": 83,
+    "after": 84,
+    "reefAfter": 72
+  },
+  "validationNote": "The existing setListData completed-count assertion was 80 while the unchanged baseline already contained 83 complete cards. It is updated to the observed total of 84 after this single-card refresh."
+}

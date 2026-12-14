@@ -81,8 +81,9 @@ test("rarity updates do not promote prerelease or missing artwork to completed c
   const artwork = (id) => rows.find((row) => row.cardId === id).artwork;
   assert.equal(artwork("thresher-shark"), "Complete");
   assert.equal(artwork("giant-triton"), "Complete");
+  assert.equal(artwork("recovery"), "Complete");
   assert.equal(artwork("frilled-shark"), "Prerelease");
   assert.equal(artwork("chum-bucket"), "Coming soon");
   assert.equal(artwork("bloody-belly-comb-jelly"), "Coming soon");
-  assert.equal(getGalleryArtProgress(gallery).completedCards, 80);
+  assert.equal(getGalleryArtProgress(gallery).completedCards, 84);
 });

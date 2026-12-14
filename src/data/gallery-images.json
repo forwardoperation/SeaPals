@@ -1,7 +1,7 @@
 {
   "fileKey": "xeol2YE0jCE0N5vAD6tjzx",
   "exportScale": 0.5,
-  "exportedAt": "2026-12-11T02:41:11.082Z",
+  "exportedAt": "2026-12-14T21:19:28.761Z",
   "cards": [
     {
       "cardId": "humpback-whale",
@@ -4197,11 +4197,10 @@
       "width": 375,
       "height": 525,
       "sourceStatus": "figma-export",
-      "contentHash": "b0914b20ec51",
-      "prerelease": true,
-      "exportedAt": "2026-12-11T02:40:00.445Z",
-      "exportMethod": "figma-api-resized-preview",
-      "prereleaseSource": "figma-label"
+      "contentHash": "edd9dc40347e",
+      "prerelease": false,
+      "exportedAt": "2026-12-14T21:18:14.934Z",
+      "exportMethod": "figma-api-resized-preview"
     },
     {
       "cardId": "explorer-jordan",
