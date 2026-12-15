@@ -3,6 +3,8 @@ import { allCards, cardsById, getCardImage } from "@/data/cards";
 import { DEFAULT_PREBUILT_DECK_ID, getPlayableDeckById, getPrebuiltDeckById, prebuiltDecks } from "@/data/decks/prebuiltDecks";
 import { getPlayableSimulatorCheckpoint } from "@/app/simulator/playableSimulatorCheckpoint.js";
 import { Icon } from "./Icon.jsx";
+import OceanBackdrop from "./OceanBackdrop.jsx";
+import DiscoveryPack from "./DiscoveryPack.jsx";
 import { PlayLobby, DeckPicker, LessonLibrary } from "./PlayLobby.jsx";
 import HomeScreen, { HOME_MODES, HomeBalances } from "./HomeScreen.jsx";
 import { HomeDestinations } from "./HomeDestinations.jsx";
@@ -17,6 +19,7 @@ import { COLLECTION_KEY, CARDS_PER_PACK, readCollection, grantPack, openPack, de
 
 const Simulator = lazy(() => import("@/app/simulator/SimulatorV2Experience.jsx"));
 const FriendMatch = lazy(() => import("./FriendMatch.jsx"));
+const FieldNotes = lazy(() => import("./FieldNotes.jsx"));
 const STARTER = prebuiltDecks.find((deck) => deck.id === "coral-garden");
 const PACK_POOL = [...new Set(prebuiltDecks.flatMap((deck) => deck.cards.map(({ cardId }) => cardId)))].filter((id) => cardsById[id]);
 const LESSONS = new Map(SIMULATOR_V2_LESSONS.map((lesson) => [lesson.id, lesson]));
@@ -49,6 +52,42 @@ function openLearn() { navigate("learn"); }
 function CardArt({ id, className = "", ...props }) {
   const card = cardsById[id];
   return <img className={className} src={getCardImage(card)} alt={card?.name ?? "SeaRealm card"} draggable="false" {...props} />;
+}
+
+function CardDex({ collection, ownedCount, filter, setFilter, search, setSearch, inspect }) {
+  const query = search.trim().toLowerCase();
+  const shown = allCards.filter(card => {
+    const owned = collection.cards[card.id] > 0;
+    return (filter === "All cards" || owned === (filter === "Owned")) && card.name.toLowerCase().includes(query);
+  });
+  return <>
+    <div className="library-heading dex-heading">
+      <h1>Card Dex</h1>
+      <span>{ownedCount} / {allCards.length} collected<progress value={ownedCount} max={allCards.length} aria-label="Collection progress" /></span>
+    </div>
+    <div className="dex-tools">
+      <label className="collection-search"><Icon name="search"/><span className="sr-only">Find a card</span>
+        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by name" />
+      </label>
+      <div className="dex-filter" role="group" aria-label="Card ownership">
+        {["All cards", "Owned", "Missing"].map(label =>
+          <button key={label} aria-pressed={filter === label} onClick={() => setFilter(label)}>{label}</button>)}
+      </div>
+    </div>
+    <p className="sr-only" role="status">{shown.length} cards shown</p>
+    <div className="collection-grid">{shown.map(card => {
+      const count = collection.cards[card.id] ?? 0;
+      return <button className="collection-card" key={card.id} onClick={() => inspect(card.id)}
+        aria-haspopup="dialog" aria-label={`Inspect ${card.name}, ${count} owned`}>
+        <CardArt id={card.id} loading="lazy" />
+        <span>{card.name}</span><small>{count ? `×${count}` : "—"}</small>
+      </button>;
+    })}</div>
+    {!shown.length && <div className="quiet-note">
+      <p>{query ? "No cards match that search." : filter === "Missing" ? "You’ve collected every card!" : "Open a pack to start your collection."}</p>
+      <button className="secondary-button" onClick={() => { setSearch(""); setFilter("All cards"); }}>Show all cards</button>
+    </div>}
+  </>;
 }
 
 function Modal({ title, onClose, children, className = "" }) {
@@ -152,8 +191,15 @@ export default function App({ storage }) {
   const [message, setMessage] = useState("");
   const [revealed, setRevealed] = useState(null);
   const [inspected, setInspected] = useState(null);
+  const [dexFilter, setDexFilter] = useState("All cards");
   const [search, setSearch] = useState("");
-  const [ownedOnly, setOwnedOnly] = useState(false);
+  function openHomeDestination(target, filter = "All cards") {
+    if (target === "collection") {
+      setDexFilter(filter);
+      setSearch("");
+    }
+    navigate(target);
+  }
   const [pendingPackId, setPendingPackId] = useState(null);
   const [selectedPackId, setSelectedPackId] = useState(null);
   const earnedPackToOpen = useRef(null);
@@ -276,7 +322,6 @@ export default function App({ storage }) {
   const nextPack = unopened.find(([id]) => id === selectedPackId) ?? unopened[0];
   const latestPack = Object.values(collection.packs).filter((pack) => pack.cardIds).at(-1);
   const owned = allCards.filter((card) => collection.cards[card.id] > 0);
-  const shown = (ownedOnly ? owned : allCards).filter((card) => card.name.toLowerCase().includes(search.trim().toLowerCase()));
   const progress = parseSimulatorV2LessonProgress(storage.getItem(SIMULATOR_V2_LESSON_PROGRESS_KEY));
   const wallet = getShopWallet(collection, matchSummary, progress.completedLessonIds);
   function buyItem(itemId, purchaseId) {
@@ -301,33 +346,30 @@ export default function App({ storage }) {
   const editingDeck = template ? { name: `${template.name} · Custom`, cards: template.cards }
     : editor ? customDecks.find((deck) => deck.id === route.slice(5)) : null;
   const navRoute = TABS.some((tab) => tab.route === route) ? route :
-    editor ? "decks" : route === "collect" ? "collection" : inLobby || playing ? "home" : "profile";
+    editor ? "decks" : route === "collect" ? "collection" : inLobby || playing || route === "learn" ? "home" : "profile";
 
   return <>
-    {showMenuOcean && <picture className="menu-ocean" aria-hidden="true">
-      <source media="(max-width: 700px)" srcSet="/images/backgrounds/ocean-dive-floor-mobile.webp" />
-      <img src="/images/backgrounds/ocean-dive-floor.webp" alt="" />
-    </picture>}
+    {showMenuOcean && <OceanBackdrop route={route} />}
     {saveError ? <div className="save-alert" role="alert">{pendingPackId ? "Your pack hasn’t saved yet. Keep the app open and retry to see your cards." : "Your latest progress hasn’t saved yet. Keep the app open."} <button onClick={() => { void storage.flush().catch(() => {}); }}>Retry saving</button></div> : null}
     {message ? <div className="app-toast" role="status">{message}</div> : null}
     {playing ? <div className="app-game-viewport"><Suspense fallback={<div className={`boot-message${showMenuOcean ? " menu-loading" : ""}`} role="status">Loading game…</div>}>
       <Simulator key={route} initialDeckId={draftSelected ? STARTER.id : activeDeck.id} initialOpponentDeckId={opponentDeck.id} directMatch={route === "play"}
         initialLessonId={lessonId} onExitTutorial={openLearn} appRuntime={runtime} />
-    </Suspense></div> : <div className={`mobile-app ${home ? "home-screen" : inLobby ? "lobby-screen" : "library-screen"}`}>
+    </Suspense></div> : <div className={`mobile-app ${home ? "home-screen" : inLobby ? "lobby-screen" : "library-screen"}`} data-page={route.split("/")[0]}>
       <header className="app-header">
         <button className="brand-button" onClick={() => navigate("home")} aria-label="SeaRealm home"><img src="/images/brand/searealm-tcg-logo.png" alt="SeaRealm Trading Card Game" /></button>
-        {home ? <HomeBalances cards={owned.length} packs={unopened.length} credits={wallet.balance} navigate={(target) => { if (target === "collection") setOwnedOnly(true); navigate(target); }} />
-          : route === "profile" ? <button className="icon-button" onClick={() => navigate("menu")} aria-label="Menu"><Icon name="menu" /></button>
+        {home ? <HomeBalances cards={owned.length} packs={unopened.length} credits={wallet.balance} navigate={target => openHomeDestination(target, "Owned")} />
+          : route === "profile" || route === "settings" ? <button className="icon-button" onClick={() => navigate("menu")} aria-label="Menu"><Icon name="menu" /></button>
           : <button className="icon-button" onClick={() => navigate("settings")} aria-label="Settings"><Icon name="settings" /></button>}
       </header>
       <main className={`app-content${route === "settings" ? " settings-content" : ""}`}>
-        {home && window.location.pathname.startsWith("/app/") && <FriendMatchInvites incomingOnly />}
+        {home && window.location.pathname.startsWith("/app/") && <FriendMatchInvites activeOnly />}
         {route.startsWith("friend-match/") && <Suspense fallback={<p role="status">Opening friend match…</p>}>
           <FriendMatch key={route} matchId={route.slice("friend-match/".length)} decks={[...prebuiltDecks, ...playableCustomDecks]} runtime={runtime} />
         </Suspense>}
-        {home && <HomeScreen mode={homeMode} onMode={chooseMode} onStart={enterMode} activeDeck={activeDeck} matchSummary={matchSummary}
+        {home && <HomeScreen mode={homeMode} onMode={chooseMode} onStart={enterMode} onInspect={setInspected} activeDeck={activeDeck} matchSummary={matchSummary}
           completedLessonIds={progress.completedLessonIds} unopened={unopened.length} owned={owned.length} checkpoint={checkpoint}
-          navigate={(target) => { if (target === "collection") setOwnedOnly(false); navigate(target); }}/>}
+          navigate={openHomeDestination}/>}
         {DESTINATIONS.includes(route) && <HomeDestinations route={route} activeDeck={activeDeck} collection={collection} completedLessonIds={progress.completedLessonIds} matchSummary={matchSummary} wallet={wallet} onPurchase={buyItem}
           storage={storage} saveError={saveError} onRetrySave={() => { void storage.flush().catch(() => {}); }}
           onSelectPack={(id) => { setSelectedPackId(id); navigate("collect"); }}/>}
@@ -344,22 +386,18 @@ export default function App({ storage }) {
         {route === "learn" && <LessonLibrary progress={progress} navigate={navigate} />}
         {route === "collect" && <>
           <div className="library-heading"><h1>Collect</h1></div>
-          <section className="pack-shelf" aria-label="Discovery packs"><img className="collect-pack-art" src="/images/store/print-thumbnails/dive-pack-reef.webp" alt=""/><div><h2>{nextPack?.[1].label ?? "Discovery packs"}</h2><p>{nextPack ? `Discovery pack · ${CARDS_PER_PACK} cards` : "Complete a new lesson to earn a pack."}</p></div>
+          <section className="pack-shelf" aria-label="Discovery packs">
+            <span className="collect-pack-art"><DiscoveryPack /></span>
+            <div><h2>{nextPack?.[1].label ?? "Discovery packs"}</h2><p>{nextPack ? `Discovery pack · ${CARDS_PER_PACK} cards` : "Complete a new lesson to earn a pack."}</p></div>
             {nextPack ? <button className="primary-button" disabled={Boolean(pendingPackId)} onClick={() => revealPack(nextPack[0])}>{pendingPackId ? "Saving pack…" : `Open a pack · ${unopened.length}`}<Icon name="arrow" /></button> : <button className="secondary-button" onClick={() => navigate("learn")}>Explore lessons</button>}
           </section>
-          {latestPack ? <button className="text-button" onClick={() => setRevealed(latestPack)}>View your latest pack</button> : null}
-          <div><button className="rule-link" onClick={() => navigate("collection")}><Icon name="collection"/>Card Dex<Icon name="chevron"/></button></div>
-        </>}
-        {route === "collection" ? <>
-          <div className="library-heading"><h1>Card Dex</h1><span>{owned.length} / {allCards.length} collected</span></div>
-          <div className="dex-filter" role="group" aria-label="Card ownership">
-            <button aria-pressed={!ownedOnly} onClick={() => setOwnedOnly(false)}>All cards</button>
-            <button aria-pressed={ownedOnly} onClick={() => setOwnedOnly(true)}>Owned</button>
+          <div className="pack-links">
+            {latestPack && <button className="rule-link" onClick={() => setRevealed(latestPack)}><Icon name="pack"/>View your latest pack<Icon name="chevron"/></button>}
+            <button className="rule-link" onClick={() => navigate("collection")}><Icon name="collection"/>Card Dex<Icon name="chevron"/></button>
           </div>
-          <label className="collection-search"><span>Find a card</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by name" /></label>
-          <div className="collection-grid">{shown.map((card) => <button className="collection-card" key={card.id} onClick={() => setInspected(card.id)} aria-label={`Inspect ${card.name}, ${collection.cards[card.id] ?? 0} owned`}><CardArt id={card.id} loading="lazy" /><span>{card.name}</span><small>{collection.cards[card.id] ? `×${collection.cards[card.id]}` : "—"}</small></button>)}</div>
-          {!shown.length ? <p className="quiet-note">No cards match that search.</p> : null}
-        </> : null}
+        </>}
+        {route === "collection" && <CardDex collection={collection} ownedCount={owned.length} filter={dexFilter}
+          setFilter={setDexFilter} search={search} setSearch={setSearch} inspect={setInspected} />}
         {route === "settings" ? <>
           <div className="library-heading"><h1>Settings</h1></div>
           <section className="settings-panel"><label className="setting-row"><span><strong>Reduce motion</strong><small>Quieter celebrations and less movement.</small></span><input type="checkbox" checked={settings.reducedMotion} onChange={(event) => setSettings({ ...settings, reducedMotion: event.target.checked })} /></label>
@@ -388,6 +426,14 @@ export default function App({ storage }) {
       </div>
     </Modal>}
     {revealed ? <Modal title="Your discovery pack" className="pack-modal" onClose={() => setRevealed(null)}><h2>{revealed.label}</h2><p>Added to your collection</p><div className="pack-reveal-cards">{revealed.cardIds.map((id) => <button key={id} type="button" aria-label={`Inspect ${cardsById[id]?.name}`} onClick={() => setInspected(id)}><CardArt id={id} /><strong>{cardsById[id]?.name}</strong></button>)}</div><button className="primary-button" onClick={() => setRevealed(null)}>Keep exploring<Icon name="arrow" /></button></Modal> : null}
-    {inspected ? <Modal title={cardsById[inspected]?.name ?? "Card details"} className="card-modal" onClose={() => setInspected(null)}><CardArt id={inspected} /><h2>{cardsById[inspected]?.name}</h2><p>{cardsById[inspected]?.flavorText}</p><p>{collection.cards[inspected] ?? 0} in your collection</p></Modal> : null}
+    {inspected && <Modal title={cardsById[inspected]?.name ?? "Card details"} className="card-modal" onClose={() => setInspected(null)}>
+      <CardArt id={inspected} />
+      <div className="card-description">
+        <h2>{cardsById[inspected]?.name}</h2>
+        <small>{collection.cards[inspected] ?? 0} in your collection</small>
+        {cardsById[inspected]?.flavorText && <p>{cardsById[inspected].flavorText}</p>}
+        {cardsById[inspected]?.kind === "creature" && <Suspense fallback={null}><FieldNotes cardId={inspected}/></Suspense>}
+      </div>
+    </Modal>}
   </>;
 }

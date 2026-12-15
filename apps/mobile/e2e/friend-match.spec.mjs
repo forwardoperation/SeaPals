@@ -46,6 +46,8 @@ test("friends can use a custom deck, resolve an attack while the defender is awa
     await guest.getByRole("button",{name:"Accept challenge"}).click();
     await expect(guest.getByRole("heading",{name:"Choose your deck"})).toBeVisible();
     await page.bringToFront();
+    await page.getByRole("button", { name: "SeaRealm home", exact: true }).click();
+    await page.getByRole("link", { name: /Deck selection/ }).click();
     await page.getByRole("combobox",{name:"Your deck",exact:true}).selectOption("custom-reef");
     await page.getByRole("button",{name:"Ready to play"}).click();
     await expect(page.getByRole("heading",{name:"My Coral Garden"})).toBeVisible();
@@ -55,6 +57,9 @@ test("friends can use a custom deck, resolve an attack while the defender is awa
     const hand = page.getByRole("region",{name:"Your hand",exact:true});
     await expect(guest.getByRole("region",{name:"Your hand",exact:true}).getByRole("button")).toHaveCount(8);
     await page.bringToFront();
+    await expect(hand.getByRole("button")).toHaveCount(8);
+    await page.getByRole("button", { name: "SeaRealm home", exact: true }).click();
+    await page.getByRole("link", { name: /Resume match/ }).click();
     await expect(hand.getByRole("button")).toHaveCount(8);
     await page.reload();
     await expect(hand.getByRole("button")).toHaveCount(8);
@@ -89,7 +94,13 @@ test("friends can use a custom deck, resolve an attack while the defender is awa
     game.players[0].board = [{id:"1",cardId:"spanish-hogfish",under:[],entered:1}];
     game.players[1].board = [{id:"2",cardId:"blue-crab",under:[],entered:1}];
     await fixture.db.query("update player_matches set game=$1,revision=revision+1 where id=$2",[JSON.stringify(game),id]);
-    await page.getByRole("region",{name:"Your ecosystem"}).getByRole("button",{name:"Spanish Hogfish"}).click();
+    const attacker = page.getByRole("region",{name:"Your ecosystem"}).getByRole("button",{name:"Spanish Hogfish"});
+    const defender = page.getByRole("region",{name:"Opponent ecosystem"}).getByRole("button",{name:"Blue Crab"});
+    await expect(attacker).toHaveAccessibleDescription(/Actions available/);
+    await expect(attacker.locator(".friend-action-marker")).toBeVisible();
+    await expect(defender).toHaveAccessibleDescription(/Preview only/);
+    await expect(defender.locator(".friend-action-marker")).toHaveCount(0);
+    await attacker.click();
     await page.getByRole("dialog",{name:"Spanish Hogfish preview"}).getByRole("button",{name:/Blue Crab/i}).first().click();
     const outcome = page.getByRole("region",{name:"Last attack"});
     await expect(outcome).toContainText(cardsById["blue-crab"].name);

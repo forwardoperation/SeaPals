@@ -1,0 +1,140 @@
+name: SeaRealm TestFlight
+
+on:
+  push:
+    tags: ['ios-beta-*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: searealm-testflight
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  archive:
+    # Use standard public-repository runners and accept only owner release tags.
+    if: github.repository == 'forwardoperation/SeaPals' && github.event.repository.private == false && github.actor == github.repository_owner
+    runs-on: macos-26
+    timeout-minutes: 35
+    outputs:
+      digest: ${{ steps.package.outputs.digest }}
+    steps:
+      - name: Check the beta build number
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^ios-beta-([1-9][0-9]*)$ ]] || exit 1
+          echo "BUILD_NUMBER=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Check out tagged source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.15.0
+          package-manager-cache: false
+
+      - name: Test the game and prepare offline assets
+        run: |
+          npm ci --no-audit --no-fund
+          npm --prefix apps/mobile ci --no-audit --no-fund
+          npm run mobile:test
+          npm run test:simulator
+          npm run mobile:ios
+
+      # This job has no signing credentials. Xcode signs during export on a fresh Mac.
+      - name: Archive Release for iPhone and iPad
+        run: |
+          xcodebuild -project apps/mobile/ios/App/App.xcodeproj \
+            -scheme App -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/SeaRealm.xcarchive" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            archive
+
+      - name: Verify and package the device archive
+        id: package
+        run: |
+          cd "$RUNNER_TEMP"
+          plutil -convert json -o - SeaRealm.xcarchive/Products/Applications/App.app/Info.plist |
+            node --input-type=module -e '
+              import { readFileSync } from "node:fs";
+              import { pathToFileURL } from "node:url";
+              const { checkAppInfo } = await import(pathToFileURL(process.env.GITHUB_WORKSPACE + "/apps/mobile/scripts/archive-ios.mjs"));
+              checkAppInfo(JSON.parse(readFileSync(0, "utf8")), "com.searealm.simulator", process.env.BUILD_NUMBER);
+            '
+          ditto -c -k --keepParent SeaRealm.xcarchive SeaRealm.zip
+          echo "digest=$(shasum -a 256 SeaRealm.zip | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
+      - name: Transfer only the unsigned archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-unsigned-${{ github.run_id }}
+          path: ${{ runner.temp }}/SeaRealm.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
+
+  upload:
+    needs: archive
+    environment: testflight
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      # No source checkout, install scripts or build phases run on the signing Mac.
+      - name: Fetch this run's archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ios-unsigned-${{ github.run_id }}
+          path: ${{ runner.temp }}
+
+      - name: Verify the approved archive before accessing credentials
+        env:
+          EXPECTED_DIGEST: ${{ needs.archive.outputs.digest }}
+        run: |
+          cd "$RUNNER_TEMP"
+          [[ "$EXPECTED_DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          echo "$EXPECTED_DIGEST  SeaRealm.zip" | shasum -a 256 -c -
+          ditto -x -k SeaRealm.zip .
+          info=SeaRealm.xcarchive/Products/Applications/App.app/Info.plist
+          [[ "$(plutil -extract CFBundleIdentifier raw "$info")" == com.searealm.simulator ]]
+          [[ "$(plutil -extract CFBundleVersion raw "$info")" == "${GITHUB_REF_NAME#ios-beta-}" ]]
+          [[ "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$info")" == iPhoneOS ]]
+
+      - name: Cloud sign and upload to App Store Connect
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          : "${APPLE_API_KEY:?Missing Apple API key}" "${APPLE_KEY_ID:?Missing key ID}"
+          : "${APPLE_ISSUER_ID:?Missing issuer ID}" "${APPLE_TEAM_ID:?Missing team ID}"
+          key_path="$(mktemp -d "$RUNNER_TEMP/sign.XXXXXXXX")/AuthKey.p8"
+          trap 'rm -f "$key_path"' EXIT
+          printf '%s\n' "$APPLE_API_KEY" > "$key_path"
+          unset APPLE_API_KEY
+          plutil -create xml1 ExportOptions.plist
+          plutil -insert method -string app-store-connect ExportOptions.plist
+          plutil -insert destination -string upload ExportOptions.plist
+          plutil -insert teamID -string "$APPLE_TEAM_ID" ExportOptions.plist
+          plutil -insert signingStyle -string automatic ExportOptions.plist
+          plutil -insert manageAppVersionAndBuildNumber -bool NO ExportOptions.plist
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/SeaRealm.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" -allowProvisioningUpdates \
+            -authenticationKeyPath "$key_path" -authenticationKeyID "$APPLE_KEY_ID" \
+            -authenticationKeyIssuerID "$APPLE_ISSUER_ID"
+          echo "Uploaded SeaRealm build ${GITHUB_REF_NAME#ios-beta-}. Check processing in TestFlight." >> "$GITHUB_STEP_SUMMARY"

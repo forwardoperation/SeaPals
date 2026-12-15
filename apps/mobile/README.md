@@ -8,14 +8,16 @@ First standalone preview, built with Capacitor and Vite around the existing SeaR
 - All 206 canonical card images bundled for offline play.
 - Local match checkpoints, lesson progress, settings, and a card collection.
 - The Coral Garden starter collection, one welcome pack, and one discovery pack per newly completed lesson. Each pack contains three distinct cards and guarantees an unowned card when possible. Replaying a lesson cannot award another copy of its reward.
-- A collection browser, card inspection, pack reveal, reduced-motion preference, and reading-speed setting.
+- A searchable Card Dex with Owned and Missing filters, offline creature field notes, three-card pack reveals, and controls for motion and reading speed.
 - An iPhone/iPad Xcode project, app icon, launch artwork, and required-reason privacy declaration for Preferences.
 
 Signed-in players on the hosted app can use their collection and custom decks across devices. Guests can play and save on their device. The digital Shop accepts credits earned by playing. Every match win awards 20 credits. One-time challenges award 30 for completing a guided lesson, 60 for finishing three matches, and 100 for winning three Ranked matches. The Shop applies rewards to existing progress. Discovery packs cost 40 credits and individual cards cost 20–60. Purchased packs appear in Collect, and purchased cards are available in the deck editor.
 
 ## Lobby and navigation
 
-Home opens on Ranked the first time and remembers your last mode. Its counters open Card Dex, Collect, and Shop. Home, Decks, Card Dex, Shop, and Profile share the same bottom bar on every screen. The menu button on Profile opens Inbox, Settings, and the Rulebook.
+On a fresh install, Home opens with **Build Your First Reef** and then remembers your chosen mode. Tap the featured animal to inspect its card and read about its habitat and diet. The counters open your owned cards, Collect, and Shop. The bottom bar links to Home, Decks, Card Dex, Shop, and Profile. The menu on Profile opens Inbox, Settings, and the Rulebook.
+
+**Play a friend** opens Profile. Signed-in players also see invitations, pending deck selections, and games they can resume on the hosted Home screen. In a friend match, an aqua outline and a play symbol mark cards with available moves. Tap any card to inspect it.
 
 ### Player accounts and friends
 
@@ -39,7 +41,7 @@ On **Profile**, select **Challenge** beside an accepted friend. The recipient op
 
 The lobby uses SeaRealm’s physical deck boxes. The Open Ocean simulator deck uses the box labeled Pelagic Zone. Phone portrait places the deck above the match controls. Tablet landscape puts the deck and controls side by side.
 
-Home and the other menus share the deck picker's static reef background. The mode banner uses each released card's complete illustration from the Sea Realm Production file, including the moonlit surface, sunset, and coral reef. [Tiger Shark](https://www.figma.com/design/xeol2YE0jCE0N5vAD6tjzx/?node-id=4077-17943) · [Reef Manta Ray](https://www.figma.com/design/xeol2YE0jCE0N5vAD6tjzx/?node-id=3402-606899) · [French Angelfish](https://www.figma.com/design/xeol2YE0jCE0N5vAD6tjzx/?node-id=3655-93218)
+The deck picker keeps the reef floor. Other menus use the bundled habitats in [OceanBackdrop](src/OceanBackdrop.jsx). The school of fish, mode transitions, and pack reveal respect both the system and in-app motion preferences. The three Home illustrations come from the Sea Realm Production file. [Tiger Shark](https://www.figma.com/design/xeol2YE0jCE0N5vAD6tjzx/?node-id=4077-17943) · [Reef Manta Ray](https://www.figma.com/design/xeol2YE0jCE0N5vAD6tjzx/?node-id=3402-606899) · [French Angelfish](https://www.figma.com/design/xeol2YE0jCE0N5vAD6tjzx/?node-id=3655-93218)
 
 ## Open on an iPhone from Safari
 
@@ -72,7 +74,17 @@ After building, start `npm --prefix apps/mobile run preview -- --port 4173 --str
 3. Run `npm --prefix apps/mobile run ios:open`. In Xcode select the App target and your development Team under Signing & Capabilities. The initial bundle identifier is `com.searealm.simulator`; change it in both `capacitor.config.json` and the target if your Apple account needs a different identifier, then sync again.
 4. Run on an iPhone/iPad simulator and physical devices. Check rotation, card gestures, app switching/locking, force-quit and resume, native-save failure recovery, and a fresh launch in airplane mode.
 
-### Create a signed archive for TestFlight
+### Upload a beta from Windows
+
+[SeaRealm TestFlight](../../.github/workflows/ios-testflight.yml) runs on a standard GitHub-hosted Mac when the repository owner pushes an `ios-beta-N` tag. Use a new positive integer for each uploaded build. The tag must point to reviewed code. Pushing the tag also runs the separate iPhone and iPad simulator checks.
+
+1. In GitHub, protect the `testflight` environment with a required owner review and allow only the exact release tag. Keep admin bypass disabled. Do this before adding any secrets.
+2. Push the tag. The first Mac tests the app, builds an unsigned device archive, and stores it as a one-day artifact. Check the run, tag and commit before approving the upload.
+3. For the signing job, set environment secrets `APPLE_TEAM_ID`, `APPLE_ISSUER_ID`, `APPLE_KEY_ID` and `APPLE_API_KEY` (the raw multiline .p8). Use a temporary team key authorized for cloud distribution signing. An Admin key has broad privileges across your team. Never commit it or put it in a workflow input, repository-wide secret, or build artifact.
+4. Approve the matching deployment. A fresh Mac verifies the archive checksum, bundle ID, build number and device platform. Xcode cloud-signs the archive and uploads it to App Store Connect. Revoke the temporary key in Apple after the attempt, remove its environment secrets and delete the local key file.
+5. Check processing in **TestFlight → Builds** before assigning testers. A successful upload alone does not invite anyone or submit the app for public review.
+
+### Create a signed archive for TestFlight on a Mac
 
 On a Mac with Xcode set up for your Apple Developer team, install both sets of dependencies and run this from the repository root. Replace the example Team ID and build number with your own.
 

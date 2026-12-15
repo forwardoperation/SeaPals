@@ -1,0 +1,33 @@
+.discovery-pack {
+  container-type: size;
+  position: relative;
+  display: block;
+  height: 100%;
+  aspect-ratio: .63;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(150deg, #93f2ed 0%, #176d94 16%, #165878 36%, #04273c 70%, #064d68);
+  filter: drop-shadow(2px 6px 7px #01132499);
+  pointer-events: none;
+}
+.discovery-pack::before, .discovery-pack::after { content: ""; position: absolute; inset: 0; }
+.discovery-pack::before {
+  background: repeating-linear-gradient(90deg, #00172f80 0 1%, #dffaff80 2%, #26638866 3% 4%), linear-gradient(120deg, #b6f3fa, #247ba2, #75c8e0);
+  clip-path: polygon(0 0,100% 0,100% 6%,0 6%,0 94%,100% 94%,100% 100%,0 100%);
+}
+.discovery-pack::after {
+  background: linear-gradient(90deg, #08192c75, #b1f0ff47 2%, #00112422 5%, #ddf6ff40 9%, transparent 16% 85%, #def8ff26 92%, #03192ca1 98%, #cffaff66),
+    linear-gradient(121deg, transparent 22%, #eefaff25 26%, transparent 38% 70%, #effbff19 84%, transparent 90%);
+}
+.discovery-pack img { position: absolute; left: 0; width: 100%; }
+.discovery-logo { top: 8%; height: 19%; object-fit: contain; filter: drop-shadow(0 1px 2px #041a37); }
+.discovery-shark {
+  top: 23%; height: 50%; object-fit: cover; object-position: 86% center;
+  -webkit-mask-image: linear-gradient(transparent, black 15% 72%, transparent);
+  mask-image: linear-gradient(transparent, black 15% 72%, transparent);
+}
+.discovery-imprint {
+  position: absolute; left: 0; bottom: 11%; width: 100%; text-align: center;
+  text-transform: uppercase; color: #ffe0a0; font: 700 13cqw/1 var(--display); text-shadow: 0 1px 2px #021a2f;
+}
+.discovery-imprint small { display: block; margin-top: 4cqw; font-size: 8cqw; letter-spacing: .15em; color: #dbf8ff; }

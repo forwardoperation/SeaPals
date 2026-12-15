@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { allCards, cardsById, getCardImage } from "@/data/cards";
 import { SIMULATOR_V2_LESSONS } from "@/app/simulator/simulatorV2Lessons.mjs";
-import cardBack from "../../../scripts/assets/homepage-tabletop/card-back.webp";
+import DiscoveryPack from "./DiscoveryPack.jsx";
 import { CARDS_PER_PACK } from "./collection.mjs";
 import { SHOP_ITEMS, WIN_CREDITS, newShopPurchaseId } from "./digitalShop.mjs";
 import { deckArtwork } from "./PlayLobby.jsx";
@@ -84,7 +84,7 @@ function Menu() {
 
 function ShopArt({ item }) {
   if (item.cardId) return <img className="shop-card-art" alt="" src={getCardImage(cardsById[item.cardId])} />;
-  return <span className="shop-pack-art" aria-hidden="true">{[0, 1, 2].map((index) => <img key={index} alt="" src={cardBack} />)}</span>;
+  return <span className="shop-pack-art"><DiscoveryPack /></span>;
 }
 
 function Checkout({ item, collection, wallet, onPurchase, onSelectPack, onClose, saveError, onRetrySave }) {
@@ -148,8 +148,6 @@ function Shop({ wallet, collection, onPurchase, onSelectPack, saveError, onRetry
   const [challenges, setChallenges] = useState(false);
   const [selected, setSelected] = useState(null);
   return <>
-    <div className="shop-wallet"><div><span className="destination-label">Credit balance</span><strong>{wallet.balance}</strong></div>
-      <span>Earn {WIN_CREDITS} credits per match win.</span></div>
     <div className="destination-filters" role="group" aria-label="Shop sections">
       <button aria-pressed={!challenges} onClick={() => setChallenges(false)}>Digital items</button>
       <button aria-pressed={challenges} onClick={() => setChallenges(true)}>Challenges</button>
@@ -173,7 +171,13 @@ const titles = { profile: "Profile", inbox: "Inbox", menu: "Menu", shop: "Shop" 
 
 export function HomeDestinations({ route, activeDeck, collection, completedLessonIds, matchSummary, onSelectPack, wallet, onPurchase, saveError, onRetrySave, storage }) {
   return <section className={`home-destination destination-${route}`} aria-labelledby="destination-title">
-    <header className="library-heading"><h1 id="destination-title">{titles[route]}</h1></header>
+    <header className="library-heading">
+      <h1 id="destination-title">{titles[route]}</h1>
+      {route === "shop" && <div className="shop-wallet">
+        <div><Icon name="credits"/><strong>{wallet.balance}</strong> credits</div>
+        <span>Earn {WIN_CREDITS} per match win</span>
+      </div>}
+    </header>
     {route === "profile" && <PlayerProfile activeDeck={activeDeck} collection={collection} storage={storage}
       completedLessonIds={completedLessonIds} matchSummary={matchSummary} />}
     {route === "inbox" && <Inbox collection={collection} onSelectPack={onSelectPack} />}

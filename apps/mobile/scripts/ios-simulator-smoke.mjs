@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isFirstLaunchHome } from "./ios-home-screen.mjs";
 
 if (process.platform !== "darwin") {
   throw new Error("This smoke check requires a Mac with Xcode and an iOS simulator runtime.");
@@ -46,7 +47,9 @@ for (const family of ["iPhone", "iPad"]) {
     if (boot.error || boot.status !== 0) throw new Error(`Simulator boot failed: ${boot.error?.message ?? boot.status}`);
     simctl("status_bar", match.udid, "override", "--time", "9:41", "--batteryState", "charged", "--batteryLevel", "100");
     simctl("install", match.udid, appPath);
-    const launch = simctl("launch", "--terminate-running-process", match.udid, bundleId);
+    // The first app launch can still take several minutes after bootstatus
+    // reports readiness. Keep the normal timeout for other simctl commands.
+    const launch = command("xcrun", ["simctl", "launch", "--terminate-running-process", match.udid, bundleId], 300_000);
     console.log(launch);
     await new Promise((resolve) => setTimeout(resolve, 8_000));
     // A successful launch alone can hide an immediate crash. Verify the app
@@ -60,11 +63,7 @@ for (const family of ["iPhone", "iPad"]) {
       simctl("io", match.udid, "screenshot", path.join(outputPath, screenshot));
       const screenText = JSON.parse(command(screenReader, [path.join(outputPath, screenshot)]));
       writeFileSync(path.join(outputPath, `${family.toLowerCase()}-screen-text.json`), JSON.stringify(screenText, null, 2));
-      const normalized = screenText.join(" ").toLowerCase().replace(/[^a-z0-9]/g, "");
-      homeScreenVerified = normalized.includes("ranked")
-        && normalized.includes("tidepool")
-        && normalized.includes("carddex")
-        && !normalized.includes("preparingyourreef");
+      homeScreenVerified = isFirstLaunchHome(screenText);
       if (homeScreenVerified) break;
       console.log(`Waiting for the complete SeaRealm home screen on ${match.name} (${attempt}/12).`);
       await new Promise((resolve) => setTimeout(resolve, 5_000));

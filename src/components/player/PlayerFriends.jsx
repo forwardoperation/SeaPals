@@ -121,10 +121,10 @@ export default function PlayerFriends({ accountId, friendCode }) {
       return <div className="player-friend-group" key={status}><h3>{label}</h3>
         <ul>{rows.map(({ id, name }) => <li key={id}>
           <span>{name}</span><div>
-            {status === "received" && <><button type="button" disabled={busy} onClick={() => void request({ action: "accept", id })}>Accept</button>
+            {status === "received" && <><button type="button" className="friend-primary" disabled={busy} onClick={() => void request({ action: "accept", id })}>Accept</button>
               <button type="button" disabled={busy} onClick={() => void request({ action: "decline", id })}>Decline</button></>}
             {status === "sent" && <button type="button" disabled={busy} onClick={() => void request({ action: "cancel", id })}>Cancel request</button>}
-            {status === "friend" && confirmRemove !== id && <button type="button" disabled={busy}
+            {status === "friend" && confirmRemove !== id && <button type="button" className="friend-primary" disabled={busy}
               onClick={() => void challenge(id)}>Challenge</button>}
             {status === "friend" && (confirmRemove === id
               ? <><button type="button" disabled={busy} onClick={() => void request({ action: "remove", id })}>Remove friend</button>

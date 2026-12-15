@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { cardsById, getCardImage } from "@/data/cards";
 import MatchRewards from "@/app/simulator/MatchRewards.jsx";
 import { deckArtwork } from "./PlayLobby.jsx";
+import { Icon } from "./Icon.jsx";
 import "./friend-match.css";
 
 function DeckSelection({ decks, ready, ownDeck, busy, onLock }) {
@@ -20,11 +21,14 @@ function DeckSelection({ decks, ready, ownDeck, busy, onLock }) {
   </section>;
 }
 
-function CardFace({ cardId, onSelect, detail }) {
+function CardFace({ cardId, onSelect, detail, actionable = false }) {
   const card = cardsById[cardId];
   if (!card) return null;
-  return <button className="friend-card" onClick={onSelect} aria-label={card.name}>
+  const description = [detail, actionable ? "Actions available" : "Preview only"].filter(Boolean).join(". ");
+  return <button className="friend-card" onClick={onSelect} aria-label={card.name}
+    aria-description={description} aria-haspopup="dialog" data-actionable={actionable || undefined}>
     <img src={getCardImage(card)} alt="" draggable={false} />
+    {actionable && <Icon name="play" className="friend-action-marker" />}
     {detail && <small>{detail}</small>}
   </button>;
 }
@@ -67,13 +71,18 @@ function Board({ match, busy, move }) {
   const hand = game.players[seat].hand;
   const sources = new Set(game.players[seat].board.map(entry => entry.id));
   const inspect = (cardId, mine, sourceId = null) => setSelected({ id: cardId, mine, sourceId, revision: match.revision });
+  const actionsFor = (cardId, sourceId = null) =>
+    actions.filter(item => item.cardId === cardId && (item.sourceId ?? null) === sourceId);
   const selectable = selected?.mine && selected.revision === match.revision
-    ? actions.filter(item => item.cardId === selected.id && (item.sourceId ?? null) === selected.sourceId) : [];
-  const general = actions.filter(item => item.action.type === "effect" || (item.sourceId ? !sources.has(item.sourceId) : !hand.includes(item.cardId)));
+    ? actionsFor(selected.id, selected.sourceId) : [];
+  const onCard = item => item.sourceId ? sources.has(item.sourceId) : hand.includes(item.cardId);
+  const general = actions.filter(item => item.action.type === "effect" || !onCard(item));
   return <>
     <header className="friend-match-turn">
-      <div><small>{game.phase === "Setup" ? "Match setup" : `Round ${game.round} · ${game.phase}`}</small>
-        <h2>{game.turn === seat ? "Your turn" : `${names[1 - seat]}’s turn`}</h2></div>
+      <div aria-live="polite" aria-atomic="true"><small>{game.phase === "Setup" ? "Match setup" : `Round ${game.round} · ${game.phase}`}</small>
+        <h2>{game.turn === seat ? "Your turn" : `${names[1 - seat]}’s turn`}</h2>
+        {actions.some(onCard) && <p className="friend-turn-hint">Choose a highlighted card to see your moves.</p>}
+      </div>
       {game.conditionId && <button className="secondary-button" onClick={() => inspect(game.conditionId, false)}>
         {cardsById[game.conditionId]?.name ?? "Condition"}</button>}
     </header>
@@ -85,13 +94,15 @@ function Board({ match, busy, move }) {
           <small>{player.vp} VP · {player.rp} RP · {player.handCount} in hand</small></header>
         <div className="friend-card-row">
           {player.board.map(entry => <CardFace key={entry.id} cardId={entry.cardId}
+            actionable={index === seat && actionsFor(entry.cardId, entry.id).length > 0}
             detail={entry.health != null ? `${entry.health} HP` : null} onSelect={() => inspect(entry.cardId, index === seat, entry.id)} />)}
         </div>
       </section>;
     })}
     <section className="friend-hand" aria-label="Your hand">
-      <h3>Your hand</h3><div className="friend-card-row">{game.players[seat].hand.map((cardId, i) =>
-        <CardFace key={`${i}-${cardId}`} cardId={cardId} onSelect={() => inspect(cardId, true)} />)}</div>
+      <h3>Your hand</h3><div className="friend-card-row">{hand.map((cardId, i) =>
+        <CardFace key={`${i}-${cardId}`} cardId={cardId} actionable={actionsFor(cardId).length > 0}
+          onSelect={() => inspect(cardId, true)} />)}</div>
     </section>
     {game.deckPeek && <section aria-label="Your deck preview">
       <h3>Top of {game.deckPeek.pile === "foundation" ? "Foundation" : "Pals"}</h3>

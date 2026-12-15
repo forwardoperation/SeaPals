@@ -107,7 +107,9 @@ export default function PlayerAccount({ storage }) {
   const approval = state.status === "approval";
   return <section className="player-identity">
     <div className="player-identity-heading"><span className="player-avatar"><Icon name="profile" /></span>
-      <div><h2>{approval ? "Finish account setup" : "Guest player"}</h2><small>Connect with friends using your SeaRealm account.</small></div></div>
+      <div><h2>{approval ? "Finish account setup" : "Guest player"}</h2><small>{hosted
+        ? "Sign in to share a friend code, challenge a friend and sync your progress."
+        : "Friend matches open in your browser. Solo progress stays on this device."}</small></div></div>
     <a className="primary-button" href={hosted ? "/app/account" : `${CANONICAL_SITE_ORIGIN}/app/account`} target={hosted ? undefined : "_blank"} rel="noreferrer">
       {approval ? "Continue account setup" : "Sign in or create account"}<Icon name="arrow" /></a>
   </section>;

@@ -7,7 +7,7 @@ export function friendMatchLink(id) {
   return `${insideApp ? "" : "/app/"}#friend-match/${id}`;
 }
 
-export function FriendMatchInvites({ accountId, incomingOnly = false }) {
+export function FriendMatchInvites({ accountId, activeOnly = false }) {
   const [matches, setMatches] = useState([]);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -51,8 +51,9 @@ export function FriendMatchInvites({ accountId, incomingOnly = false }) {
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [accountId]);
-  const visible = incomingOnly ? matches.filter(row => row.status === "invited" && row.seat === 1) : matches;
-  if (!visible.length) return error && !incomingOnly ? <p role="status">{error}</p> : null;
+  const visible = activeOnly ? matches.filter(row => (row.status === "invited" && row.seat === 1)
+    || row.status === "playing" || row.status === "selecting") : matches;
+  if (!visible.length) return error && !activeOnly ? <p role="status">{error}</p> : null;
   return <section className="player-friend-matches" aria-label="Friend matches">
     {visible.map(row => {
       const peer = row.names[1 - row.seat];

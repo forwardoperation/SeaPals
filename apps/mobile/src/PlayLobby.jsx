@@ -217,13 +217,14 @@ export function DeckPicker({ activeDeck, onSelect, customDecks = [], playableCus
 }
 
 export function LessonLibrary({ progress, navigate }) {
+  const nextLesson = SIMULATOR_V2_LESSONS.find(lesson => !progress.completedLessonIds.includes(lesson.id));
   return <section className="library-view" aria-labelledby="learn-title">
     <header className="library-heading"><h1 id="learn-title">Learn</h1><span>{progress.completedLessonIds.length} / {SIMULATOR_V2_LESSONS.length} complete</span></header>
     <div className="lesson-list">{SIMULATOR_V2_LESSONS.map((lesson) => {
       const complete = progress.completedLessonIds.includes(lesson.id);
-      return <button key={lesson.id} onClick={() => navigate(`lesson/${lesson.id}`)}>
+      return <button key={lesson.id} aria-current={lesson.id === nextLesson?.id ? "step" : undefined} onClick={() => navigate(`lesson/${lesson.id}`)}>
         <span className="lesson-index">{complete ? <Icon name="check" /> : lesson.number}</span>
-        <span className="lesson-info"><strong>{lesson.title}</strong><small>{lesson.duration}{complete && " · Completed"}</small></span>
+        <span className="lesson-info"><strong>{lesson.title}</strong><small>{lesson.duration}{complete ? " · Completed" : lesson.id === nextLesson?.id ? " · Up next" : ""}</small></span>
         <Icon name="chevron" />
       </button>;
     })}</div>

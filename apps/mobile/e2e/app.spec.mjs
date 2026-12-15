@@ -41,6 +41,47 @@ test.beforeEach(async ({ context }) => {
   });
 });
 
+test("Home opens offline field notes, the missing card filter and friend play", async ({ page }, testInfo) => {
+  await page.goto("/");
+  const discover = page.getByRole("button", { name: "Discover French Angelfish" });
+  await discover.click();
+  const notes = page.getByRole("region", { name: "Field notes" });
+  await expect(notes).toContainText("Pomacanthus paru");
+  await notes.getByText("Habitat and diet").click();
+  await expect(notes.getByText(/Shallow western Atlantic/)).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("field-notes.png") });
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(discover).toBeVisible();
+  await page.getByRole("button", { name: "Play a friend" }).click();
+  await expect(page.getByText(/Friend matches open in your browser/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sign in or create account" })).toHaveAttribute("target", "_blank");
+  await page.getByRole("navigation", { name: "Main navigation" }).getByText("Card Dex").click();
+  const cards = page.locator(".collection-card");
+  const progress = page.getByRole("progressbar", { name: "Collection progress" });
+  const { total, owned } = await progress.evaluate(node => ({ total: node.max, owned: node.value }));
+  await expect(cards).toHaveCount(total);
+  await page.getByRole("button", { name: "Owned", exact: true }).click();
+  await expect(cards).toHaveCount(owned);
+  await page.getByRole("button", { name: "Missing" }).click();
+  await expect(cards).toHaveCount(total - owned);
+  expect(await cards.evaluateAll(nodes => nodes.every(node => node.getAttribute("aria-label").endsWith(", 0 owned")))).toBe(true);
+  await page.getByRole("searchbox", { name: "Find a card" }).fill("zzzxq");
+  await page.getByRole("button", { name: "Show all cards" }).click();
+  await expect(cards).toHaveCount(total);
+});
+
+test("Menu habitats load without horizontal scrolling on narrow phones", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/");
+  for (const route of ["home", "collection", "decks", "deck/new", "shop", "profile", "learn", "settings", "menu", "inbox", "rules", "collect", "lobby"]) {
+    await page.goto("/#" + route);
+    const view = page.locator(`[data-page="${route.split("/")[0]}"]`);
+    await expect(view).toBeVisible();
+    await expect.poll(() => page.locator(".menu-ocean img").evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), route).toBeLessThanOrEqual(0);
+  }
+});
+
 test("Home features the first reef lesson, then remembers the player’s mode", async ({ page }, testInfo) => {
   await page.goto("/");
   const modes = page.getByRole("group", { name: "Game mode" });
@@ -115,32 +156,34 @@ test("Home features the first reef lesson, then remembers the player’s mode", 
   await expect(page.getByRole("button", { name: "Choose opponent", exact: true })).toBeVisible();
 });
 
-test("menus share the original static reef artwork and leave the match board clear", async ({ page }) => {
+test("menu habitats use bundled images, honor reduced motion and leave the match board clear", async ({ page }) => {
   const mediaRequests = [];
   page.on("request", (request) => {
     if (request.resourceType() === "media") mediaRequests.push(request.url());
   });
   await page.goto("/#lobby");
-  const ocean = page.locator("picture.menu-ocean");
+  const ocean = page.locator(".menu-ocean");
   const image = ocean.locator("img");
   const size = page.viewportSize().width <= 700 ? "-mobile" : "";
   const artwork = new URL(`/images/backgrounds/ocean-dive-floor${size}.webp`, page.url()).href;
-  async function expectReef() {
+  async function expectHabitat(expected = artwork) {
     await expect(image).toBeVisible();
     await expect.poll(() => image.evaluate((img) => img.complete && img.naturalWidth > 0 && img.currentSrc))
-      .toBe(artwork);
+      .toBe(expected);
     await expect(page.locator("video")).toHaveCount(0);
   }
   await expect(ocean).toHaveAttribute("aria-hidden", "true");
-  await expectReef();
+  await expectHabitat();
 
   await page.getByRole("button", { name: "Choose opponent", exact: true }).click();
-  await expectReef();
+  await expectHabitat();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
-  await expectReef();
+  const openWater = new URL("/images/adventure/aquarium-oceanic-apex-v1.webp", page.url()).href;
+  await expectHabitat(openWater);
   await page.getByRole("checkbox", { name: "Reduce motion" }).check();
-  await expectReef();
+  await expectHabitat(openWater);
+  await expect(ocean.locator(".ocean-shoal")).toHaveCSS("animation-name", "none");
   await page.getByRole("button", { name: "SeaRealm home" }).click();
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByRole("button", { name: "Match setup", exact: true }).click();
@@ -151,7 +194,7 @@ test("menus share the original static reef artwork and leave the match board cle
   await expect(setup).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(setup).toHaveCSS("background-image", "none");
   await expect(shell.locator(":scope > :visible")).toHaveCount(1);
-  await expectReef();
+  await expectHabitat();
   expect(mediaRequests).toEqual([]);
   await page.getByRole("button", { name: "Start Match", exact: true }).click();
   await expect(ocean).toHaveCount(0);
@@ -162,7 +205,7 @@ test("menus share the original static reef artwork and leave the match board cle
   await gameMenu.click();
   await page.getByRole("button", { name: "Start New Game", exact: true }).click();
   await expect(setup).toBeVisible();
-  await expectReef();
+  await expectHabitat();
   await expect(gameMenu).toBeHidden();
   await setup.getByRole("button", { name: /Back to game/ }).click();
   await expect(ocean).toHaveCount(0);
@@ -265,6 +308,8 @@ test("deck picker, pack opening, card inspection and settings survive a reload",
 test("a failed pack save retries the same draw and reveals it only after it is saved", async ({ page }) => {
   await page.goto("/#collect");
   const openButton = page.getByRole("button", { name: "Open a pack · 1" });
+  await expect(page.locator(".discovery-imprint small")).toHaveText("3 digital cards");
+  await expect(page.locator(".discovery-pack")).toBeVisible();
   await expect(openButton).toBeVisible();
   await expect.poll(() => page.evaluate(() => localStorage.getItem("searealm.mobile.v1"))).not.toBeNull();
 

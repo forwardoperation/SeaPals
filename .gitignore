@@ -144,6 +144,11 @@ vite.config.ts.timestamp-*
 # Local browser QA profiles, screenshots, and scratch copies
 tmp/
 
+# Apple signing material must never be committed.
+*.p8
+*.p12
+*.mobileprovision
+
 # Private Pennsylvania filing exports
 seapals-pa-sales-tax-*.csv
 

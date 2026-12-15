@@ -8,7 +8,7 @@
 .player-friends-entry input { min-width: 0; width: 100%; font: inherit; font-size: 1rem; background: #071c29; color: #f5fafb; border: 1px solid #426172; border-radius: .5rem; padding: .6rem .7rem; }
 .player-friends input[readonly] { font-family: ui-monospace, monospace; letter-spacing: .06em; }
 .player-friends button { min-height: 44px; padding: .4rem .75rem; flex-shrink: 0; border: 1px solid #547380; border-radius: .5rem; background: #153444; color: #f1fafb; cursor: pointer; font: inherit; font-size: .88rem; font-weight: 650; }
-.player-friends button[type=submit]:enabled { color: #132731; background: #ffcf73; border-color: #ffde9b; }
+.player-friends :is(button[type=submit], .friend-primary):enabled { color: #132731; background: #ffcf73; border-color: #ffde9b; }
 .player-friends button:disabled { opacity: .55; cursor: default; }
 .player-friends :focus-visible { outline: 3px solid #ffd277; outline-offset: 2px; }
 .player-friends p.player-friends-error { color: #ffc5b5; }

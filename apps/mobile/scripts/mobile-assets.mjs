@@ -112,6 +112,10 @@ export function mobileAssets(repositoryRoot) {
         this.emitFile({ type: "asset", fileName: "offline-assets.json", source: JSON.stringify(manifest) });
       }
     },
+    handleHotUpdate({ file }) {
+      // A scene can start referencing an existing public image while Vite is running.
+      if (/\.(?:jsx?|mjs|css)$/.test(file)) assetFiles = undefined;
+    },
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         if (!req.url?.startsWith("/images/") && !req.url?.startsWith("/deck-boxes/")) return next();

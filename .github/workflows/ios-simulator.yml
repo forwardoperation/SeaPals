@@ -3,6 +3,8 @@ name: iOS Simulator Build
 on:
   workflow_dispatch:
   push:
+    tags:
+      - 'ios-beta-*'
     branches:
       - main
       - codex/searealm-ios-cloud
