@@ -1,15 +1,15 @@
-import { expect, test } from "@playwright/test";
+import { expect, playerStorageKey, readPlayerValue, test } from "./signed-in-player.mjs";
 
 test("earned credits buy usable cards and packs with a single debit after storage retry", async ({ page }) => {
   // A returning player with two wins and one loss qualifies for the 60-credit
   // three-match challenge as well as 40 win credits.
-  await page.addInitScript(() => {
-    if (localStorage.getItem("searealm.mobile.v1")) return;
+  await page.addInitScript(storageKey => {
+    if (localStorage.getItem(storageKey)) return;
     const results = ["win", "win", "loss"].map((outcome, index) => ({
       id: `match-${index}`, outcome, mode: "casual", playerDeckId: "coral-garden", opponentDeckId: "blue-water",
     }));
-    localStorage.setItem("searealm.mobile.v1", JSON.stringify({ version: 1, values: { "searealm.match-results.v1": JSON.stringify(results) } }));
-  });
+    localStorage.setItem(storageKey, JSON.stringify({ version: 1, values: { "searealm.match-results.v1": JSON.stringify(results) } }));
+  }, playerStorageKey);
   await page.goto("/#shop");
   const balance = page.locator(".shop-wallet strong");
   await expect(balance).toHaveText("100");
@@ -18,17 +18,17 @@ test("earned credits buy usable cards and packs with a single debit after storag
   await page.getByRole("button", { name: "Digital items", exact: true }).click();
   await page.getByRole("button", { name: "Great White, 60 credits", exact: true }).click();
   const checkout = page.getByRole("dialog", { name: "Great White", exact: true });
-  await page.evaluate(() => {
+  await page.evaluate(storageKey => {
     const original = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key === "searealm.mobile.v1") {
+      if (key === storageKey) {
         const raw = JSON.parse(value).values["searealm.collection.v1"];
         if (raw && Object.keys(JSON.parse(raw).receipts ?? {}).length > 0) throw new Error("Test device is full");
       }
       return original.call(this, key, value);
     };
     window.enableShopWrites = () => { Storage.prototype.setItem = original; };
-  });
+  }, playerStorageKey);
   await checkout.getByRole("button", { name: "Buy for 60 credits", exact: true }).click();
   await expect(checkout.getByText("This purchase is waiting to save.")).toBeVisible();
   await expect(checkout.getByText("One copy added to your collection.")).toHaveCount(0);
@@ -39,8 +39,7 @@ test("earned credits buy usable cards and packs with a single debit after storag
   await expect(balance).toHaveText("40");
   await page.reload();
   await expect(balance).toHaveText("40");
-  const readCollection = () => page.evaluate(() =>
-    JSON.parse(JSON.parse(localStorage.getItem("searealm.mobile.v1")).values["searealm.collection.v1"]));
+  const readCollection = () => readPlayerValue(page, "searealm.collection.v1");
   let saved = await readCollection();
   expect(saved.cards["great-white"]).toBe(1);
   expect(Object.keys(saved.receipts)).toHaveLength(1);

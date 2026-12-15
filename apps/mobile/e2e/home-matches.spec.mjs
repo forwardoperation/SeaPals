@@ -1,14 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect, readPlayerValue as readSave, test, writePlayerValue } from "./signed-in-player.mjs";
 
 const checkpointKey = "seapals.simulator-v2.resume.v1";
 const resultsKey = "searealm.match-results.v1";
-
-function readSave(page, key) {
-  return page.evaluate((key) => {
-    const device = JSON.parse(localStorage.getItem("searealm.mobile.v1"));
-    return JSON.parse(device?.values[key] ?? "null");
-  }, key);
-}
 
 function finishStarterReef(won) {
   const board = won.state;
@@ -39,11 +32,7 @@ test("a ranked win updates Home once after resuming the match", async ({ page })
   for (let attempt = 0; attempt < 2; attempt++) {
     await page.goto("/#home");
     await expect(page.getByRole("button", { name: "Ranked", exact: true })).toBeVisible();
-    await page.evaluate(({ key, won }) => {
-      const device = JSON.parse(localStorage.getItem("searealm.mobile.v1"));
-      device.values[key] = JSON.stringify(won);
-      localStorage.setItem("searealm.mobile.v1", JSON.stringify(device));
-    }, { key: checkpointKey, won });
+    await writePlayerValue(page, checkpointKey, won);
     await page.reload();
     await page.getByRole("button", { name: "Resume match", exact: true }).click();
     await expect(page.getByRole("button", { name: "Play Again", exact: true })).toBeVisible();
@@ -70,14 +59,11 @@ test("a ranked win updates Home once after resuming the match", async ({ page })
 test("a saved custom deck can be picked, resumed and replayed after leaving the library", async ({ page }) => {
   await page.goto("/#decks");
   await expect.poll(() => readSave(page, "searealm.collection.v1")).toBeTruthy();
-  // A returning player owns a Blue Tang in addition to the starter deck.
-  await page.evaluate(() => {
-    const data = JSON.parse(localStorage.getItem("searealm.mobile.v1"));
-    const collection = JSON.parse(data.values["searealm.collection.v1"]);
-    collection.cards["blue-tang"] = 1;
-    data.values["searealm.collection.v1"] = JSON.stringify(collection);
-    localStorage.setItem("searealm.mobile.v1", JSON.stringify(data));
-  });
+  // Synced ownership is derived from the actual draw, not a card count.
+  const collection = await readSave(page, "searealm.collection.v1");
+  collection.packs.welcome.cardIds = ["blue-tang", "clownfish", "lionfish"];
+  for (const id of collection.packs.welcome.cardIds) collection.cards[id] = (collection.cards[id] ?? 0) + 1;
+  await writePlayerValue(page, "searealm.collection.v1", collection);
   await page.reload();
   await page.getByRole("button", { name: "Create custom deck", exact: true }).click();
   await page.getByRole("button", { name: "Use starter cards", exact: true }).click();
@@ -116,17 +102,15 @@ test("a saved custom deck can be picked, resumed and replayed after leaving the 
     {cardId: "arrow-crab", quantity: 1}, {cardId: "blue-tang", quantity: 1},
   ]));
   expect([...state.palsDeck, ...state.foundationDeck, ...state.hand].sort()).toEqual(expected);
-  // Simulate the library entry disappearing while the match is saved.
+  // Simulate the library entry disappearing offline while the match is saved.
   // The board and the subsequent rematch must use the captured composition.
   await page.goto("/#home");
   await expect(page.getByRole("button", { name: "Resume match", exact: true })).toBeVisible();
-  await page.evaluate(() => {
-    const data = JSON.parse(localStorage.getItem("searealm.mobile.v1"));
-    data.values["searealm.custom-decks.v1"] = "[]";
-    localStorage.setItem("searealm.mobile.v1", JSON.stringify(data));
-  });
+  await page.route("**/api/players/progress", route => route.fulfill({ status: 503, json: {} }));
+  await writePlayerValue(page, "searealm.custom-decks.v1", []);
   await page.reload();
   await page.getByRole("button", { name: "Resume match", exact: true }).click();
+  expect(await readSave(page, "searealm.custom-decks.v1")).toEqual([]);
   await expect(page.getByRole("button", { name: /^Flip the opening coin/ })).toBeVisible();
   const restored = (await readSave(page, checkpointKey)).state;
   expect(restored.localMatch).toEqual(state.localMatch);
@@ -135,11 +119,7 @@ test("a saved custom deck can be picked, resumed and replayed after leaving the 
   expect(restored.foundationDeck).toEqual(state.foundationDeck);
   await page.goto("/#home");
   await expect(page.getByRole("button", { name: "Resume match", exact: true })).toBeVisible();
-  await page.evaluate(({ key, won }) => {
-    const data = JSON.parse(localStorage.getItem("searealm.mobile.v1"));
-    data.values[key] = JSON.stringify(won);
-    localStorage.setItem("searealm.mobile.v1", JSON.stringify(data));
-  }, { key: checkpointKey, won: finishStarterReef(checkpoint) });
+  await writePlayerValue(page, checkpointKey, finishStarterReef(checkpoint));
   await page.reload();
   await page.getByRole("button", { name: "Resume match", exact: true }).click();
   await page.getByRole("button", { name: "Play Again", exact: true }).click();
@@ -150,11 +130,7 @@ test("a saved custom deck can be picked, resumed and replayed after leaving the 
   expect([...rematch.palsDeck, ...rematch.foundationDeck, ...rematch.hand].sort()).toEqual(expected);
   await page.goto("/#home");
   await expect(page.getByRole("button", { name: "Resume match", exact: true })).toBeVisible();
-  await page.evaluate(({ key, won }) => {
-    const device = JSON.parse(localStorage.getItem("searealm.mobile.v1"));
-    device.values[key] = JSON.stringify(won);
-    localStorage.setItem("searealm.mobile.v1", JSON.stringify(device));
-  }, { key: checkpointKey, won: finishStarterReef(await readSave(page, checkpointKey)) });
+  await writePlayerValue(page, checkpointKey, finishStarterReef(await readSave(page, checkpointKey)));
   await page.reload();
   await page.getByRole("button", { name: "Resume match", exact: true }).click();
   await page.getByRole("button", { name: "Edit deck", exact: true }).click();

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import PlayerFriends from "@/components/player/PlayerFriends";
-import { CANONICAL_SITE_ORIGIN } from "@/lib/siteIdentity.mjs";
+import { playerRequest } from "./playerRequest.mjs";
 import { Icon } from "./Icon.jsx";
 
 function OnlineProfile({ account, profile, onChange, onRefresh }) {
@@ -16,19 +16,19 @@ function OnlineProfile({ account, profile, onChange, onRefresh }) {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(signOut ? "/api/players/signout" : "/api/players/profile", {
+      const response = await playerRequest(signOut ? "/api/players/signout" : "/api/players/profile", {
         method: "POST", cache: "no-store", credentials: "same-origin",
         headers: { "Content-Type": "application/json", "X-SeaRealm-Player": account.id },
         body: JSON.stringify(signOut ? {} : { displayName: name.trim() }),
       });
-      const result = await response.json();
-      if ([401, 403, 409].includes(response.status)) { onRefresh(); return; }
-      if (!response.ok) throw new Error(result.error || "Couldn’t save your changes.");
-      if (signOut) {
-        window.dispatchEvent(new Event("searealm-account-changed"));
+      if (signOut && response.ok) {
         onChange(null);
+        window.dispatchEvent(new Event("searealm-account-changed"));
         return;
       }
+      if ([401, 403, 409].includes(response.status)) { onRefresh(); return; }
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Couldn’t save your changes.");
       onChange(result);
       setEditing(false);
     } catch (cause) {
@@ -56,37 +56,38 @@ function OnlineProfile({ account, profile, onChange, onRefresh }) {
       {error && <p role="alert">{error}</p>}
       <button className="player-signout" disabled={busy} onClick={() => void submit(true)}>Sign out</button>
     </section>
-    {profile && <PlayerFriends accountId={account.id} friendCode={profile.friendCode} />}
+    {profile && <PlayerFriends accountId={account.id} friendCode={profile.friendCode} requestPlayer={playerRequest} />}
   </>;
 }
 
 export default function PlayerAccount({ storage }) {
-  const hosted = window.location.pathname.startsWith("/app/");
-  const [state, setState] = useState({ status: hosted ? "loading" : "guest" });
+  const [state, setState] = useState({ status: "loading" });
   const [sync, setSync] = useState(() => storage?.getSyncStatus?.());
   useEffect(() => storage?.subscribeSync?.(() => setSync(storage.getSyncStatus())), [storage]);
   const active = useRef(null);
   const update = useCallback(result => {
     active.current?.abort();
-    setState(result ? { ...result, status: "online" } : { status: "guest" });
+    setState(result ? { ...result, status: "online" } : { status: "loading" });
   }, []);
   const refresh = useCallback(async () => {
-    if (!hosted) return;
     active.current?.abort();
     const controller = new AbortController();
     active.current = controller;
     try {
-      const response = await fetch("/api/players/profile", { credentials: "same-origin", cache: "no-store", signal: controller.signal });
+      const response = await playerRequest("/api/players/profile", { signal: controller.signal });
       if (controller.signal.aborted) return;
-      if (response.status === 401) { update(null); return; }
-      if (response.status === 403) { setState({ status: "approval" }); return; }
       if (!response.ok) throw new Error();
       const result = await response.json();
-      if (!controller.signal.aborted) update(result);
+      if (controller.signal.aborted) return;
+      if (storage.accountId && storage.accountId !== result.account?.id) {
+        window.dispatchEvent(new Event("searealm-recheck-account"));
+        throw new Error();
+      }
+      update(result);
     } catch {
       if (!controller.signal.aborted) setState({ status: "offline" });
     }
-  }, [hosted, update]);
+  }, [storage, update]);
   useEffect(() => {
     void refresh();
     const visible = () => { if (!document.hidden) void refresh(); };
@@ -96,21 +97,12 @@ export default function PlayerAccount({ storage }) {
   }, [refresh]);
   if (state.status === "online") return <>
     <OnlineProfile key={state.account.id} account={state.account} profile={state.profile} onChange={update} onRefresh={refresh} />
-    {sync && sync.state !== "guest" && <div className="player-sync-status">
+    {sync && <div className="player-sync-status">
       <span role="status">{sync.message}</span>
       {["offline", "error"].includes(sync.state) && <button className="text-button" onClick={() => void storage.syncNow()}>Retry sync</button>}
     </div>}
   </>;
   if (state.status === "loading") return <p className="player-identity" role="status">Opening profile…</p>;
-  if (state.status === "offline") return <div className="player-identity"><p role="status">Your online profile couldn’t load.</p>
+  return <div className="player-identity"><p role="status">Your online profile couldn’t load.</p>
     <button className="secondary-button" onClick={refresh}>Try again</button></div>;
-  const approval = state.status === "approval";
-  return <section className="player-identity">
-    <div className="player-identity-heading"><span className="player-avatar"><Icon name="profile" /></span>
-      <div><h2>{approval ? "Finish account setup" : "Guest player"}</h2><small>{hosted
-        ? "Sign in to share a friend code, challenge a friend and sync your progress."
-        : "Friend matches open in your browser. Solo progress stays on this device."}</small></div></div>
-    <a className="primary-button" href={hosted ? "/app/account" : `${CANONICAL_SITE_ORIGIN}/app/account`} target={hosted ? undefined : "_blank"} rel="noreferrer">
-      {approval ? "Continue account setup" : "Sign in or create account"}<Icon name="arrow" /></a>
-  </section>;
 }

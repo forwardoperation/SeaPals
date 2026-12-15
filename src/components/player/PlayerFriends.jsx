@@ -10,7 +10,7 @@ const GROUPS = [
   { status: "sent", label: "Sent requests" },
 ];
 
-export default function PlayerFriends({ accountId, friendCode }) {
+export default function PlayerFriends({ accountId, friendCode, requestPlayer = fetch }) {
   const [friends, setFriends] = useState(null);
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
@@ -27,7 +27,7 @@ export default function PlayerFriends({ accountId, friendCode }) {
     active.current = controller;
     if (action) { writing.current = true; setBusy(true); }
     try {
-      const response = await fetch("/api/players/friends", {
+      const response = await requestPlayer("/api/players/friends", {
         method: action ? "POST" : "GET",
         headers: { "X-SeaRealm-Player": accountId, ...(action && { "Content-Type": "application/json" }) },
         credentials: "same-origin", cache: "no-store", signal: controller.signal,
@@ -54,7 +54,7 @@ export default function PlayerFriends({ accountId, friendCode }) {
         if (!controller.signal.aborted) setBusy(false);
       }
     }
-  }, [accountId]);
+  }, [accountId, requestPlayer]);
 
   useEffect(() => {
     void request();
@@ -84,7 +84,7 @@ export default function PlayerFriends({ accountId, friendCode }) {
     writing.current = true;
     setBusy(true);
     try {
-      const response = await fetch("/api/players/matches", {
+      const response = await requestPlayer("/api/players/matches", {
         method: "POST", credentials: "same-origin",
         headers: { "Content-Type": "application/json", "X-SeaRealm-Player": accountId },
         body: JSON.stringify({ action: "invite", friendship }),
@@ -105,7 +105,7 @@ export default function PlayerFriends({ accountId, friendCode }) {
     <div className="player-friends-entry"><input id="your-friend-code" ref={ownCode} readOnly value={friendCode.match(/.{1,4}/g)?.join("-") ?? friendCode}
       onFocus={(event) => event.target.select()} /><button type="button" onClick={copyCode}>Copy</button></div>
     {copyMessage && <small role="status">{copyMessage}</small>}
-    <FriendMatchInvites accountId={accountId} />
+    <FriendMatchInvites accountId={accountId} requestPlayer={requestPlayer} />
     <form onSubmit={(event) => { event.preventDefault(); if (/^[A-F0-9]{12}$/.test(normalizedCode)) void request({ action: "request", code: normalizedCode }); }}>
       <label htmlFor="add-player-code">Add a friend</label>
       <div className="player-friends-entry"><input id="add-player-code" maxLength={16} autoComplete="off" spellCheck={false} autoCapitalize="characters"

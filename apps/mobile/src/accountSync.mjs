@@ -1,5 +1,6 @@
 import { mergeCachedValues, mergeProgress, normalizeProgress, readProgress, sameProgress, storeProgress } from "./accountProgress.mjs";
 import { MOBILE_STORAGE_KEY, parseStoredValues } from "./storage.mjs";
+import { playerRequest } from "./playerRequest.mjs";
 
 const ACTIVE = "searealm.signed-in-player.v1";
 const ADOPTED = "searealm.guest-transfer.v1";
@@ -10,10 +11,11 @@ async function request(method, accountId, body) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 6500);
   try {
-    const response = await fetch(path, { method, credentials: "same-origin", cache: "no-store",
+    const response = await playerRequest(path, { method,
       headers: body ? { "Content-Type": "application/json", "X-SeaRealm-Player": accountId } : undefined,
       body: body ? JSON.stringify(body) : undefined, signal: controller.signal });
-    return { status: response.status, ...(await response.json()) };
+    const result = await response.json().catch(() => ({}));
+    return { ...result, status: response.status };
   } finally { clearTimeout(timeout); }
 }
 
@@ -21,26 +23,26 @@ export function storageKeyForPlayer(accountId) {
   return accountId ? `${MOBILE_STORAGE_KEY}.player.${accountId}` : MOBILE_STORAGE_KEY;
 }
 
-export function adoptGuestSave(device, accountId) {
-  if (!accountId || device.getItem(ADOPTED)) return;
+export async function adoptGuestSave(device, accountId) {
+  if (!accountId || await device.getItem(ADOPTED)) return;
   const destination = storageKeyForPlayer(accountId);
-  const guest = device.getItem(MOBILE_STORAGE_KEY);
-  const existing = device.getItem(destination);
+  const guest = await device.getItem(MOBILE_STORAGE_KEY);
+  const existing = await device.getItem(destination);
   if (guest && guest !== existing) {
-    if (!existing) device.setItem(destination, guest);
+    if (!existing) await device.setItem(destination, guest);
     else {
       // A previous import may have persisted the account copy just before a
       // full disk or tab closure interrupted cleanup. Recover both versions.
       const guestValues = parseStoredValues(guest);
       const accountValues = parseStoredValues(existing);
       const { values } = mergeCachedValues(null, guestValues, accountValues);
-      device.setItem(destination, JSON.stringify({ version: 1, values }));
+      await device.setItem(destination, JSON.stringify({ version: 1, values }));
     }
   }
   // The account copy is durable before guest data is removed. Only the first
   // signed-in player on a device can adopt the legacy, unscoped save.
-  device.setItem(ADOPTED, accountId);
-  if (guest) device.removeItem(MOBILE_STORAGE_KEY);
+  await device.setItem(ADOPTED, accountId);
+  if (guest) await device.removeItem(MOBILE_STORAGE_KEY);
 }
 
 export function createAccountSync({ storage, accountId, identityChanged, send, notifyStatus, initialResponse }) {
@@ -66,7 +68,7 @@ export function createAccountSync({ storage, accountId, identityChanged, send, n
     for (let attempt = 0; attempt < 5; attempt++) {
       if (stopped) return;
       if ([401, 403].includes(remote.status) || (remote.accountId && remote.accountId !== accountId)) {
-        identityChanged([401, 403].includes(remote.status));
+        identityChanged(remote);
         return;
       }
       if (![200, 409].includes(remote.status) || remote.accountId !== accountId) throw new Error("offline");
@@ -122,36 +124,50 @@ export function createAccountSync({ storage, accountId, identityChanged, send, n
   return { sync, stop() { stopped = true; clearTimeout(timer); unsubscribe(); } };
 }
 
-// The bundled native game remains usable without a web session. Its account
-// action opens the hosted app, where Safari owns the verified account cookie.
-export async function mountPlayerStorage({ prepareStorage, mount, send = request }) {
-  if (!location.pathname.startsWith("/app/")) { mount(await prepareStorage(), "device"); return; }
+// Auth lives in first-party session cookies. Never open an unscoped game, even
+// on a direct hash link, an expired session, or a failed first launch.
+export async function mountPlayerStorage({ prepareStorage, saves, mount, showAccess, send = request }) {
   const device = window.localStorage;
   let accountId, storage, controller, switchSequence = 0;
-  async function identify({ signedOut = false } = {}) {
+  async function identify({ response, notice } = {}) {
     const sequence = ++switchSequence;
-    let nextId = signedOut ? null : device.getItem(ACTIVE);
-    let initialResponse;
-    if (!signedOut) {
-      try {
-        const result = await send("GET");
-        if (result.status === 200) initialResponse = result;
-        if ([401, 403].includes(result.status)) nextId = null;
-        else if (result.accountId) nextId = result.accountId;
-      } catch { /* Keep the account's isolated, previously authenticated offline save. */ }
-    }
+    const result = response ?? await send("GET").catch(() => ({ status: 0 }));
     if (sequence !== switchSequence) return;
+    const denied = [401, 403].includes(result.status);
+    const initialResponse = result.status === 200 && result.accountId ? result : null;
+    // A previously approved player can resume a synced save during an outage.
+    // Only a successful server check can establish a new account on the device.
+    const nextId = denied ? null : initialResponse?.accountId ?? device.getItem(ACTIVE);
     if (storage && nextId === accountId) return;
+    if (storage && nextId) showAccess({ identify, switching: true });
     controller?.stop();
-    if (storage) { await storage.flush(); storage.dispose?.(); }
-    if (sequence !== switchSequence) return;
-    if (nextId && navigator.locks?.request) {
-      await navigator.locks.request("searealm-guest-adoption", () => adoptGuestSave(device, nextId));
-    } else adoptGuestSave(device, nextId);
+    controller = null;
+    if (!nextId) {
+      device.removeItem(ACTIVE);
+      showAccess({ pendingEmail: result.status === 403 ? result.email : null, unavailable: !denied, identify });
+    }
+    if (storage) {
+      const previous = storage;
+      storage = null;
+      accountId = null;
+      previous.dispose?.();
+      await previous.flush();
+    }
+    if (!nextId || sequence !== switchSequence) return;
+    if (initialResponse) {
+      const adopt = () => adoptGuestSave(saves, nextId);
+      if (navigator.locks?.request) await navigator.locks.request("searealm-guest-adoption", adopt);
+      else await adopt();
+    }
     if (sequence !== switchSequence) return;
     const nextStorage = await prepareStorage(storageKeyForPlayer(nextId));
     if (sequence !== switchSequence) { nextStorage.dispose?.(); return; }
-    if (nextId && initialResponse?.progress) {
+    if (!initialResponse && !nextStorage.getItem(CHECKPOINT)) {
+      nextStorage.dispose?.();
+      showAccess({ unavailable: true, identify });
+      return;
+    }
+    if (initialResponse?.progress) {
       const baseline = JSON.parse(nextStorage.getItem(CHECKPOINT) ?? "null")?.progress;
       const local = normalizeProgress(readProgress(nextStorage));
       const hydrated = mergeProgress(baseline, local, initialResponse.progress);
@@ -161,27 +177,31 @@ export async function mountPlayerStorage({ prepareStorage, mount, send = request
       if (sequence !== switchSequence) { nextStorage.dispose?.(); return; }
     }
     accountId = nextId;
-    if (accountId) device.setItem(ACTIVE, accountId);
-    else device.removeItem(ACTIVE);
+    device.setItem(ACTIVE, accountId);
     storage = nextStorage;
     storage.accountId = accountId;
     const listeners = new Set();
-    let status = nextId ? { state: "syncing", message: "Syncing progress…" } : { state: "guest", message: "Progress is saved on this device." };
+    let status = { state: "syncing", message: "Syncing progress…" };
     storage.getSyncStatus = () => status;
     storage.subscribeSync = fn => { listeners.add(fn); return () => listeners.delete(fn); };
-    controller = nextId ? createAccountSync({ storage, accountId, send, initialResponse,
-      identityChanged: signedOut => void identify({ signedOut }), notifyStatus(state, message) {
+    controller = createAccountSync({ storage, accountId, send, initialResponse,
+      identityChanged: result => void identify([401, 403].includes(result.status) ? { response: result } : {}), notifyStatus(state, message) {
       status = { state, message };
       for (const listener of listeners) listener(status);
-    } }) : null;
+    } });
     storage.syncNow = () => controller?.sync();
-    mount(storage, nextId ?? "guest");
+    mount(storage, nextId, notice);
     void controller?.sync();
   }
   await identify();
-  window.addEventListener("searealm-account-changed", () => void identify({ signedOut: true }));
+  const signOut = () => void identify({ response: { status: 401 } });
+  window.addEventListener("searealm-account-changed", signOut);
+  window.addEventListener("searealm-recheck-account", () => void identify());
   window.addEventListener("storage", event => {
-    if (event.key === ACTIVE && event.newValue !== accountId) void identify({ signedOut: !event.newValue });
+    if (event.key === ACTIVE && event.newValue !== accountId) {
+      if (!event.newValue) signOut();
+      else void identify();
+    }
   });
   const refresh = () => { if (!document.hidden) { if (controller) void controller.sync(); else void identify(); } };
   document.addEventListener("visibilitychange", refresh);

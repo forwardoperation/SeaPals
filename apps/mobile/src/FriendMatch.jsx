@@ -3,6 +3,7 @@ import { cardsById, getCardImage } from "@/data/cards";
 import MatchRewards from "@/app/simulator/MatchRewards.jsx";
 import { deckArtwork } from "./PlayLobby.jsx";
 import { Icon } from "./Icon.jsx";
+import { playerRequest } from "./playerRequest.mjs";
 import "./friend-match.css";
 
 function DeckSelection({ decks, ready, ownDeck, busy, onLock }) {
@@ -125,7 +126,6 @@ function MatchSession({ matchId, decks, runtime }) {
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmConcede, setConfirmConcede] = useState(false);
-  const [needsLogin, setNeedsLogin] = useState(false);
   const controller = useRef(null);
   const writing = useRef(false);
   const account = useRef(null);
@@ -135,7 +135,6 @@ function MatchSession({ matchId, decks, runtime }) {
     if (!mounted.current) return;
     account.current = data.accountId;
     setSnapshot(old => old?.accountId === data.accountId && old.match.revision > data.match.revision ? old : data);
-    setNeedsLogin(false);
   }, []);
 
   const refresh = useCallback(async () => {
@@ -144,7 +143,7 @@ function MatchSession({ matchId, decks, runtime }) {
     const read = new AbortController();
     controller.current = read;
     try {
-      const response = await fetch(`/api/players/matches?id=${encodeURIComponent(matchId)}`, {
+      const response = await playerRequest(`/api/players/matches?id=${encodeURIComponent(matchId)}`, {
         cache: "no-store", credentials: "same-origin", signal: read.signal,
         headers: account.current ? { "X-SeaRealm-Player": account.current } : {},
       });
@@ -153,7 +152,6 @@ function MatchSession({ matchId, decks, runtime }) {
       if (read.signal.aborted) return;
       if ([401,403,404,409].includes(response.status)) {
         setSnapshot(null); account.current = null;
-        setNeedsLogin(response.status === 401 || response.status === 403);
       }
       if (!response.ok) throw new Error(data.error || "Couldn’t open the match.");
       receive(data);
@@ -186,7 +184,7 @@ function MatchSession({ matchId, decks, runtime }) {
     if (writing.current || !snapshot) return;
     writing.current = true; setBusy(true); setActionError(""); controller.current?.abort();
     try {
-      const response = await fetch("/api/players/matches", { method: "POST", credentials: "same-origin",
+      const response = await playerRequest("/api/players/matches", { method: "POST", credentials: "same-origin",
         headers: { "Content-Type": "application/json", "X-SeaRealm-Player": snapshot.accountId },
         body: JSON.stringify({ action, id: matchId, revision: snapshot.match.revision, ...details }) });
       const data = await response.json();
@@ -217,7 +215,6 @@ function MatchSession({ matchId, decks, runtime }) {
     <header className="library-heading"><h1>{peer ? `Match with ${peer}` : "Friend match"}</h1></header>
     {error && <p className="friend-error" role="alert">{error} <button onClick={refresh}>Refresh</button></p>}
     {actionError && match && <p className="friend-error" role="alert">{actionError}</p>}
-    {needsLogin && <a className="primary-button" href="/app/account">Sign in or create account</a>}
     {!match && !error && <p role="status">Opening match…</p>}
     {match?.status === "invited" && <section className="friend-match-panel">
       <h2>{match.seat === 1 ? "Match invitation" : "Invitation sent"}</h2>

@@ -1,6 +1,6 @@
 # SeaRealm for iPhone and iPad
 
-First standalone preview, built with Capacitor and Vite around the existing SeaRealm simulator. The iOS project bundles the game and artwork and does not load searealm.com. Website and app share the same rules, opponent, cards, and lesson components.
+The iOS app bundles the SeaRealm simulator and artwork with Capacitor and Vite. It connects to SeaRealm for sign-in, synced progress, profiles and friend matches. Website and app share the same rules, opponent, cards and lesson components.
 
 ## Included
 
@@ -11,19 +11,24 @@ First standalone preview, built with Capacitor and Vite around the existing SeaR
 - A searchable Card Dex with Owned and Missing filters, offline creature field notes, three-card pack reveals, and controls for motion and reading speed.
 - An iPhone/iPad Xcode project, app icon, launch artwork, and required-reason privacy declaration for Preferences.
 
-Signed-in players on the hosted app can use their collection and custom decks across devices. Guests can play and save on their device. The digital Shop accepts credits earned by playing. Every match win awards 20 credits. One-time challenges award 30 for completing a guided lesson, 60 for finishing three matches, and 100 for winning three Ranked matches. The Shop applies rewards to existing progress. Discovery packs cost 40 credits and individual cards cost 20–60. Purchased packs appear in Collect, and purchased cards are available in the deck editor.
+An adult-managed SeaRealm account is required to play. Players can use their collection and custom decks across devices. The digital Shop accepts credits earned by playing. Every match win awards 20 credits. One-time challenges award 30 for completing a guided lesson, 60 for finishing three matches, and 100 for winning three Ranked matches. The Shop applies rewards to existing progress. Discovery packs cost 40 credits and individual cards cost 20–60. Purchased packs appear in Collect, and purchased cards are available in the deck editor.
 
 ## Lobby and navigation
 
-On a fresh install, Home opens with **Build Your First Reef** and then remembers your chosen mode. Tap the featured animal to inspect its card and read about its habitat and diet. The counters open your owned cards, Collect, and Shop. The bottom bar links to Home, Decks, Card Dex, Shop, and Profile. The menu on Profile opens Inbox, Settings, and the Rulebook.
+After the first sign-in, Home opens with **Build Your First Reef** and then remembers your chosen mode. Tap the featured animal to inspect its card and read about its habitat and diet. The counters open your owned cards, Collect, and Shop. The bottom bar links to Home, Decks, Card Dex, Shop, and Profile. The menu on Profile opens Inbox, Settings, and the Rulebook.
 
-**Play a friend** opens Profile. Signed-in players also see invitations, pending deck selections, and games they can resume on the hosted Home screen. In a friend match, an aqua outline and a play symbol mark cards with available moves. Tap any card to inspect it.
+**Play a friend** opens Profile. Home also shows invitations, pending deck selections, and games you can resume. In a friend match, an aqua outline and a play symbol mark cards with available moves. Tap any card to inspect it.
 
 ### Player accounts and friends
 
-The hosted app opens sign-in at `/app/account`, within its installed web app scope, and returns to Profile after the account is verified. It reuses the site's Google and email sign-in and family approval. Players choose a display name and exchange friend codes. Requests require acceptance. The native offline build opens hosted account play in the browser. The browser and the bundled offline game each keep their own save.
+1. Connect to the internet. An adult enters their email address, confirms account approval and taps **Send code**. Players under 13 should ask a parent or legal guardian to manage the account.
+2. Enter the one-time code from Supabase in SeaRealm and tap **Verify code**. The app keeps the signed-in session. On the web, **Other sign-in options** opens `/app/account` for Google or an email link and returns to the web app’s Profile screen.
+3. For a new account, the adult chooses **Create account & join the newsletter** or **Create account only**. Both unlock play. The first requests a separate confirmation email from Kit. Every newsletter includes an unsubscribe link. Signing in again preserves the existing choice.
+4. To play a friend, open **Profile**, choose a player name and share your friend code. The other player must accept the friend request. **Sign out** returns to the account screen.
 
 For release, apply the [player schema](../../supabase/players-social.sql) first, followed by [account progress](../../supabase/player-game-progress.sql) and [friend matches](../../supabase/players-matches.sql). The account routes use the website’s existing Supabase and account-approval configuration. Profile shows the sync status and offers a retry if a save is interrupted.
+
+Before distributing a build, deploy the matching `/api/players` routes, including `/api/players/access`. In Supabase Authentication, include the numeric code `{{ .Token }}` in both the **Confirm signup** and **Magic Link** email templates. Keep the existing `{{ .ConfirmationURL }}` links for web sign-in. Check both new and returning accounts with a test mailbox. For an in-app sign-in, use the code in the app that requested it.
 
 On **Profile**, select **Challenge** beside an accepted friend. The recipient opens the invitation on Home or Profile. After accepting, each player picks a starter or a synced, legal custom deck. The server deals private hands and saves each move. For an attack, the player chooses a target and taps **Roll**. The server rolls the defense and applies the outcome even if the other player has closed the app. Either player can reopen the match from Profile to see the last attack and the updated board. Private matches currently use a preview of the rules. Some printed abilities are still being added.
 
@@ -57,6 +62,8 @@ npm --prefix apps/mobile ci
 npm run mobile:dev
 ```
 
+The Vite server alone serves the app shell. To exercise sign-in against a configured local Next.js backend, run `npm run mobile:web`, then `npm run dev` from the repository root and open `/app/index.html` on that server. The Playwright suite uses simulated accounts and isolated saves.
+
 Build the actual offline bundle and check that every canonical card image is present:
 
 ```sh
@@ -72,7 +79,7 @@ After building, start `npm --prefix apps/mobile run preview -- --port 4173 --str
 1. Install Xcode 26 or newer and its command-line tools. The app's deployment target is iOS/iPadOS **16.4**, matching the shared Tailwind 4 interface's browser requirements.
 2. Clone/copy this whole repository, install both sets of dependencies as above, and run `npm run mobile:ios` from the root. This rebuilds the bundle and syncs it into the checked-in Xcode project and its Swift Package Manager dependencies.
 3. Run `npm --prefix apps/mobile run ios:open`. In Xcode select the App target and your development Team under Signing & Capabilities. The initial bundle identifier is `com.searealm.simulator`; change it in both `capacitor.config.json` and the target if your Apple account needs a different identifier, then sync again.
-4. Run on an iPhone/iPad simulator and physical devices. Check rotation, card gestures, app switching/locking, force-quit and resume, native-save failure recovery, and a fresh launch in airplane mode.
+4. Test on an iPhone, an iPad and the simulator. Check first sign-in, email AutoFill, both newsletter choices, profile sync, friend challenges, sign-out, rotation, card gestures, app switching and save recovery. In airplane mode, check that a fresh install stays at sign-in and a previously synced player can resume solo play.
 
 ### Upload a beta from Windows
 
@@ -98,7 +105,7 @@ To distribute a beta, open **Window → Organizer → Archives** in Xcode, selec
 
 ## Cloud Mac build
 
-The `iOS Simulator Build` GitHub Actions workflow uses a standard `macos-26` hosted Mac with Xcode. It installs the locked dependencies, runs the app and simulator checks, bundles the offline game, compiles the shared `App` scheme, and launches the native app on an iPhone and an iPad simulator. Local Apple Vision text recognition waits for the actual home screen to render and rejects captures that still show the loading message. One artifact contains the simulator `.app` as a ZIP and the Xcode build log; a smaller preview artifact contains screenshots, recognized text, and launch details. Artifacts expire after three days. Fresh hosted simulators can spend several minutes on initial iOS data migration.
+The `iOS Simulator Build` GitHub Actions workflow uses a standard `macos-26` hosted Mac with Xcode. It installs the locked dependencies, runs the app and simulator checks, bundles the game, compiles the shared `App` scheme, and launches the native app on an iPhone and an iPad simulator. Local Apple Vision text recognition checks for the first-launch sign-in screen and rejects captures showing the loading message or game navigation. One artifact contains the simulator `.app` as a ZIP and the Xcode build log. A smaller preview artifact contains screenshots, recognized text and launch details. Artifacts expire after three days. Fresh hosted simulators can spend several minutes on initial iOS data migration.
 
 It runs on relevant pushes to `main` and the initial `codex/searealm-ios-cloud` branch, or manually once the workflow is present on the default branch. Standard Mac runner compute is free while this repository is public; the workflow skips private repositories pending a billing review. Artifact storage has separate account allowances. No Apple credentials or application secrets are used by this job.
 
@@ -110,7 +117,7 @@ References: [GitHub Mac runners](https://docs.github.com/en/actions/reference/ru
 
 `src/native.mjs` hydrates a synchronous game-storage adapter before mounting React. On iOS it persists serialized writes through Capacitor Preferences (UserDefaults); the browser preview uses its own namespaced localStorage entry. Writes are serialized, coalesced when unchanged, and retained for retry on failure. The game continually saves at its existing stable checkpoints. A force-quit during an animation can resume from the previous stable checkpoint. Lessons save their completion; an interrupted lesson restarts.
 
-The first approved account on a browser adopts its existing guest save. Each account then gets a separate cache. The hosted app syncs custom decks, card and pack ownership, credit purchases, completed lessons, and match results. The solo match currently on the board, the selected deck and accessibility settings stay on that device. The app keeps offline edits for the next connection.
+The first approved account in each app or browser adopts any guest save from earlier builds. Each account then gets a separate cache. The app syncs custom decks, cards and packs, purchases made with earned credits, completed lessons and match results. The solo match currently on the board, the selected deck and accessibility settings stay on that device. A previously synced player can continue solo play during an outage. The app keeps offline edits for the next connection. First sign-in and friend matches need a connection.
 
 Two devices opening the same pack keep the first synced draw. Each receipt and finished match counts once. Concurrent changes to the same custom deck keep both versions, with a **(device copy)** suffix on the second. If two offline devices spend the same credits, the first synced purchase is kept and Profile explains the adjustment.
 
@@ -118,11 +125,11 @@ A pack reveals its cards after the device confirms the save. If saving fails, ke
 
 Synced rewards come from device-originated solo game progress. Paid packs or physical-product redemptions would need separately verified transactions and eligibility records.
 
-The app's Xcode privacy manifest declares no app data collection and the UserDefaults required-reason API. Revisit that declaration, App Store disclosures, age/consent flows, and parental purchase controls whenever adding network services or SDKs. Pokémon's own controls differ across Pocket, Live, and child account types; the intended product principle is direct access to play with account/purchase controls where needed, not a blanket claim of identical compliance.
+The [iOS privacy manifest](ios/App/App/PrivacyInfo.xcprivacy) covers account email, player identifiers, in-game friendships, gameplay saves, earned-credit purchases and approval records. Its Contacts entry describes SeaRealm friendships. The app does not read the device’s address book. The email entry covers authentication and optional newsletter delivery. Before release, review the Xcode privacy report and [App Store Connect disclosures](https://developer.apple.com/app-store/app-privacy-details/) together.
 
 ## Shared-source boundary
 
-`SimulatorV2Experience` and `Simulator` accept an optional `appRuntime` containing storage, home navigation, accessibility preferences, and a lesson-completion callback. The website's default behavior remains intact. The app disables simulator telemetry and bug reporting, and substitutes small Vite adapters for Next's image/link APIs. Its content security policy permits local resources only. The app does not import the website layout or its Google Analytics component.
+`SimulatorV2Experience` and `Simulator` accept an optional `appRuntime` containing storage, home navigation, accessibility preferences, and a lesson-completion callback. The website's default behavior remains intact. The app disables simulator telemetry and bug reporting, and substitutes small Vite adapters for Next's image/link APIs. The native app loads bundled resources and sends player requests through Capacitor HTTP to specific HTTPS endpoints on searealm.com. The web app uses same-origin requests. The app does not import the website layout or its Google Analytics component.
 
 `scripts/mobile-assets.mjs` includes game images and portraits while excluding site-only pages and videos. `scripts/check-bundle.mjs` checks offline completeness and obvious analytics/server-secret leakage. The original logo is exported into native catalogs by `node apps/mobile/scripts/native-assets.mjs` (uses the repository's installed Sharp dependency).
 

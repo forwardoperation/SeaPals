@@ -11,6 +11,7 @@ test("a deck saved on one signed-in device opens in another device's lobby and l
     await tab.route("**/api/players/profile", route => route.fulfill(session.user
       ? { json: { account: session.user, profile: { displayName: "Reef", friendCode: "ABC123ABC123" } } } : { status: 401, json: {} }));
     await tab.route("**/api/players/friends", route => route.fulfill({ json: { friends: [] } }));
+    await tab.route("**/api/players/matches", route => route.fulfill({ json: { matches: [] } }));
     await tab.route("**/api/players/signout", route => { session.user = null; return route.fulfill({ json: { ok: true } }); });
     await tab.route("**/api/players/progress", route => {
       if (session.offline) return route.fulfill({ status: 503, json: {} });
@@ -49,8 +50,9 @@ test("a deck saved on one signed-in device opens in another device's lobby and l
     await expect(option).toHaveCount(1);
     await tablet.goto(new URL("/app/index.html#profile", baseURL).href);
     await tablet.getByRole("button", { name: "Sign out" }).click();
-    await expect(tablet.getByRole("heading", { name: "Guest player" })).toBeVisible();
+    await expect(tablet.getByRole("button", { name: "Send code", exact: true })).toBeVisible();
     await tablet.goto(new URL("/app/index.html#lobby", baseURL).href);
+    await expect(tablet.getByRole("navigation", { name: "Main navigation" })).toHaveCount(0);
     await expect(option).toHaveCount(0);
     tabletSession.user = second;
     await tablet.reload();

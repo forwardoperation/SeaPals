@@ -9,6 +9,7 @@ import { PlayLobby, DeckPicker, LessonLibrary } from "./PlayLobby.jsx";
 import HomeScreen, { HOME_MODES, HomeBalances } from "./HomeScreen.jsx";
 import { HomeDestinations } from "./HomeDestinations.jsx";
 import { FriendMatchInvites } from "@/components/player/FriendMatchInvites";
+import { playerRequest } from "./playerRequest.mjs";
 import CustomDeckEditor from "./CustomDeckEditor.jsx";
 import { readCustomDecks, saveCustomDeck, customDeckSnapshot, validateCustomDeck } from "./customDecks.mjs";
 import { getMatchRewards, getShopWallet, purchaseShopItem } from "./digitalShop.mjs";
@@ -104,7 +105,7 @@ function Modal({ title, onClose, children, className = "" }) {
   </dialog>;
 }
 
-export default function App({ storage }) {
+export default function App({ storage, notice }) {
   const [route, setRoute] = useState(currentRoute);
   const [customSetupVisible, setCustomSetupVisible] = useState(() => currentRoute() === "setup");
   const [customDecks, setCustomDecks] = useState(() => readCustomDecks(storage, prebuiltDecks));
@@ -188,7 +189,7 @@ export default function App({ storage }) {
     } catch { return { reducedMotion: false, textSpeed: "normal" }; }
   });
   const [saveError, setSaveError] = useState(storage.getError());
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(notice ?? "");
   const [revealed, setRevealed] = useState(null);
   const [inspected, setInspected] = useState(null);
   const [dexFilter, setDexFilter] = useState("All cards");
@@ -363,7 +364,7 @@ export default function App({ storage }) {
           : <button className="icon-button" onClick={() => navigate("settings")} aria-label="Settings"><Icon name="settings" /></button>}
       </header>
       <main className={`app-content${route === "settings" ? " settings-content" : ""}`}>
-        {home && window.location.pathname.startsWith("/app/") && <FriendMatchInvites activeOnly />}
+        {home && <FriendMatchInvites activeOnly accountId={storage.accountId} requestPlayer={playerRequest} />}
         {route.startsWith("friend-match/") && <Suspense fallback={<p role="status">Opening friend match…</p>}>
           <FriendMatch key={route} matchId={route.slice("friend-match/".length)} decks={[...prebuiltDecks, ...playableCustomDecks]} runtime={runtime} />
         </Suspense>}
@@ -403,7 +404,7 @@ export default function App({ storage }) {
           <section className="settings-panel"><label className="setting-row"><span><strong>Reduce motion</strong><small>Quieter celebrations and less movement.</small></span><input type="checkbox" checked={settings.reducedMotion} onChange={(event) => setSettings({ ...settings, reducedMotion: event.target.checked })} /></label>
             <label className="setting-row"><span><strong>Reading speed</strong><small>How quickly lesson dialogue appears.</small></span><select value={settings.textSpeed} onChange={(event) => setSettings({ ...settings, textSpeed: event.target.value })}><option value="normal">Normal</option><option value="fast">Fast</option><option value="instant">Instant</option></select></label>
           </section>
-          <section className="settings-panel"><h2>Player progress</h2><p>{import.meta.env.BASE_URL === "/" ? "Solo play saves on this device. Open your online profile in Safari for account play." : "Sign in through Profile to sync decks, cards, credits, and match results across devices. Guest progress saves on this device."}</p><p>Win matches and complete challenges to earn credits. Spend them on digital cards and packs in the Shop.</p><button className="secondary-button" onClick={() => navigate("rules")}>Read the rules</button><p className="version-label">SeaRealm · Preview 0.1.0</p></section>
+          <section className="settings-panel"><h2>Player progress</h2><p>Your decks, cards, credits, and match results sync across devices when you’re online. Check Profile for your sync status.</p><p>Win matches and complete challenges to earn credits. Spend them on digital cards and packs in the Shop.</p><button className="secondary-button" onClick={() => navigate("rules")}>Read the rules</button><p className="version-label">SeaRealm · Preview 0.1.0</p></section>
         </> : null}
         {route === "rules" ? <>
           <div className="page-heading"><h1>Rulebook</h1><button className="primary-button" onClick={() => navigate("learn")}>Try a guided lesson<Icon name="arrow" /></button></div>

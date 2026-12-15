@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { PGlite } from "@electric-sql/pglite";
 import { createFriendsHandler } from "../../../src/app/api/players/friends/handler.mjs";
+import { mockPlayerProgress } from "./signed-in-player.mjs";
 
 test("two signed-in players can create profiles, exchange a friend request, and remove the friendship", async ({ page, browser, baseURL }) => {
   const db = await PGlite.create();
@@ -19,6 +20,8 @@ test("two signed-in players can create profiles, exchange a friend request, and 
       // synthetic account sessions and this disposable database are used.
       await tab.route("**/app/index.html", async (route) =>
         route.fulfill({ response: await tab.request.get(new URL("/", baseURL).href) }));
+      await mockPlayerProgress(tab, account.id);
+      await tab.route("**/api/players/matches", route => route.fulfill({ json: { matches: [] } }));
       await tab.route("**/api/players/profile", async (route) => {
         if (route.request().method() === "POST") {
           expect(route.request().headers()["x-searealm-player"]).toBe(account.id);

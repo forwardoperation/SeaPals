@@ -11,6 +11,9 @@ import {
 
 export const ADVENTURE_PENDING_AUTH_COOKIE_NAME =
   "seapals-adventure-pending-auth-v1";
+// An email code can also arrive with a browser link. This marker occupies
+// the same pending-flow slot as OAuth but carries no approval or consent.
+export const PLAYER_CODE_RETURN_MARKER = "player-email-code";
 export const ADVENTURE_PENDING_AUTH_MAX_AGE_SECONDS = 60 * 60;
 
 const TOKEN_FORMAT = "seapals-adventure-pending-auth";

@@ -3,11 +3,11 @@
 import { useEffect, useState } from "react";
 
 export function friendMatchLink(id) {
-  const insideApp = /^\/app\/(?:index\.html)?$/.test(window.location.pathname);
-  return `${insideApp ? "" : "/app/"}#friend-match/${id}`;
+  const insideApp = window.location.protocol === "capacitor:" || /^\/app\/(?:index\.html)?$/.test(window.location.pathname);
+  return `${insideApp ? "" : "/app/"}#friend-match/${encodeURIComponent(id)}`;
 }
 
-export function FriendMatchInvites({ accountId, activeOnly = false }) {
+export function FriendMatchInvites({ accountId, activeOnly = false, requestPlayer = fetch }) {
   const [matches, setMatches] = useState([]);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -20,7 +20,7 @@ export function FriendMatchInvites({ accountId, activeOnly = false }) {
       loading = true;
       let delay = 8000;
       try {
-        const reply = await fetch("/api/players/matches", { credentials: "same-origin", cache: "no-store",
+        const reply = await requestPlayer("/api/players/matches", { credentials: "same-origin", cache: "no-store",
           headers: accountId ? { "X-SeaRealm-Player": accountId } : {}, signal: controller.signal });
         if ([401,403,409].includes(reply.status)) {
           setMatches([]);
@@ -50,7 +50,7 @@ export function FriendMatchInvites({ accountId, activeOnly = false }) {
       window.removeEventListener("online", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [accountId]);
+  }, [accountId, requestPlayer]);
   const visible = activeOnly ? matches.filter(row => (row.status === "invited" && row.seat === 1)
     || row.status === "playing" || row.status === "selecting") : matches;
   if (!visible.length) return error && !activeOnly ? <p role="status">{error}</p> : null;

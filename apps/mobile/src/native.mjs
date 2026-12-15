@@ -4,6 +4,15 @@ import { App } from "@capacitor/app";
 import { MOBILE_STORAGE_KEY, parseStoredValues, createDurableStorage } from "./storage.mjs";
 import { mergeCachedValues, mergeProgress, normalizeProgress, readProgress, sameProgress, storeProgress } from "./accountProgress.mjs";
 
+// Build 1 stored its unscoped iOS save in Preferences, separate from Safari.
+export function deviceSaves() {
+  return Capacitor.isNativePlatform() ? {
+    async getItem(key) { return (await Preferences.get({ key })).value; },
+    setItem(key, value) { return Preferences.set({ key, value }); },
+    removeItem(key) { return Preferences.remove({ key }); },
+  } : window.localStorage;
+}
+
 export async function prepareDeviceStorage(storageKey = MOBILE_STORAGE_KEY) {
   const native = Capacitor.isNativePlatform();
   const raw = native

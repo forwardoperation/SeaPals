@@ -1,9 +1,10 @@
-// Vision can split a heading across observations or miss text over artwork.
-// Require the mode selector, navigation and one of the first lesson's labels.
+// A fresh installation must stop at the account screen. Vision may split
+// the heading, input label or button across observations.
 export function isFirstLaunchHome(screenText) {
   const text = screenText.join(" ").toLowerCase().replace(/[^a-z0-9]/g, "");
-  return text.includes("ranked")
-    && text.includes("carddex")
-    && (text.includes("buildyourfirstreef") || text.includes("startlesson"))
+  return text.includes("welcometosearealm")
+    && text.includes("emailaddress")
+    && text.includes("sendcode")
+    && !text.includes("carddex")
     && !text.includes("preparingyourreef");
 }

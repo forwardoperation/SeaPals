@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./signed-in-player.mjs";
 
 test("create, filter and edit a named draft using real set printings and quantities", async ({ page }) => {
   await page.goto("/#decks");

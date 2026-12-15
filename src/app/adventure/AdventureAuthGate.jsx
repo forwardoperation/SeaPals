@@ -499,7 +499,7 @@ export default function AdventureAuthGate({
             </p>
           ) : (
             <p id={descriptionId} className={styles.intro}>
-              {playerAccount ? "Sign in or create a free SeaRealm account to add friends." : "Sign in or create a free SeaRealm account to play."}
+              {playerAccount ? "Sign in or create a free SeaRealm account to play, sync your collection and challenge friends." : "Sign in or create a free SeaRealm account to play."}
             </p>
           )}
         </header>
@@ -518,7 +518,7 @@ export default function AdventureAuthGate({
           <span>
             <strong>{playerAccount ? "Your player profile" : "Your saves follow your family account."}</strong>
             <small>
-              {playerAccount ? "Your player name and friends follow your account. Your decks, collection and matches stay on this device."
+              {playerAccount ? "Your custom decks, collection, lesson progress and match results sync across devices. Unfinished solo matches stay on this device."
                 : "Reefbound saves on this device first, then syncs progress when you are online so you can continue on another device."}
             </small>
           </span>
@@ -530,7 +530,7 @@ export default function AdventureAuthGate({
             Sea Realm, LLC uses Supabase to handle the adult account email and
             secure sign-in. Google receives sign-in information only if Google
             is selected. {playerAccount
-              ? "SeaRealm stores the account approval, player name, friend code and friend requests. Players find each other by exchanging codes."
+              ? "SeaRealm uses Supabase to store account approval, synced progress, player names, friend codes, requests and friend matches. Players find each other by exchanging codes."
               : "Account approval is recorded, and Reefbound keeps local saves while synchronizing the account’s three slots through Supabase. Saves can include player-entered names and game progress."}
             Kit receives the adult email only when the optional updates box is
             checked. Google Analytics is not loaded on account or adventure
@@ -801,7 +801,7 @@ export default function AdventureAuthGate({
         )}
 
         <a className={styles.exitLink} href={playerAccount ? "/app/index.html#profile" : "/"}>
-          {playerAccount ? "Back to profile" : "Return to SeaRealm"}
+          {playerAccount ? "Back to the app" : "Return to SeaRealm"}
         </a>
       </section>
     </main>

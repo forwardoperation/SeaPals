@@ -58,7 +58,10 @@ export function createProgressHandler({ authorize, createAdmin }) {
       if (error) throw error;
       return json({ accountId, revision: data?.revision ?? 0, progress: data?.progress ?? null }, write ? 409 : 200);
     } catch (error) {
-      if (!accountId && [401, 403].includes(error?.status)) return json({ error: error.message }, error.status);
+      if (!accountId && [401, 403].includes(error?.status)) {
+        // Only a signed-in adult finishing setup needs to see which email was verified.
+        return json({ error: error.message, ...(error.status === 403 && { email: error.email }) }, error.status);
+      }
       return json({ error: "Account saves are temporarily unavailable.", accountId }, 503);
     }
   };

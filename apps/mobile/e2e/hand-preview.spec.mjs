@@ -1,11 +1,8 @@
-import { expect, test } from "@playwright/test";
+import { expect, readPlayerValue, test } from "./signed-in-player.mjs";
 
 async function matchState(page) {
-  return page.evaluate(() => {
-    const device = JSON.parse(localStorage.getItem("searealm.mobile.v1"));
-    const { hand, rp } = JSON.parse(device.values["seapals.simulator-v2.resume.v1"]).state;
-    return { hand, rp };
-  });
+  const { hand, rp } = (await readPlayerValue(page, "seapals.simulator-v2.resume.v1")).state;
+  return { hand, rp };
 }
 
 async function inspectCard(page, card, input) {

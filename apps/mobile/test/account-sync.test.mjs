@@ -60,17 +60,17 @@ test("concurrent edits to a saved deck keep both versions and retry idempotently
   assert.deepEqual(mergeProgress(base, base, phone).customDecks, phone.customDecks);
 });
 
-test("guest adoption cannot copy a signed-in save into a second player's storage", () => {
+test("guest adoption cannot copy a signed-in save into a second player's storage", async () => {
   const data = storage();
   data.setItem(MOBILE_STORAGE_KEY, "guest records");
-  adoptGuestSave(data, "alice");
+  await adoptGuestSave(data, "alice");
   assert.equal(data.getItem(MOBILE_STORAGE_KEY), null);
   assert.equal(data.getItem(storageKeyForPlayer("alice")), "guest records");
-  adoptGuestSave(data, "ben");
+  await adoptGuestSave(data, "ben");
   assert.equal(data.getItem(storageKeyForPlayer("ben")), null);
 });
 
-test("first-account adoption recovers both versions after an interrupted transfer", () => {
+test("first-account adoption recovers both versions after an interrupted transfer", async () => {
   const data = storage();
   const guest = fresh(), cached = fresh();
   guest.customDecks.push(deck("custom-pocket", "Pocket reef"));
@@ -84,7 +84,7 @@ test("first-account adoption recovers both versions after an interrupted transfe
   }
   data.setItem(MOBILE_STORAGE_KEY, save(guest));
   data.setItem(storageKeyForPlayer("alice"), save(cached));
-  adoptGuestSave(data, "alice");
+  await adoptGuestSave(data, "alice");
   const { values } = JSON.parse(data.getItem(storageKeyForPlayer("alice")));
   const restored = readProgress({ getItem: key => values[key] ?? null });
   assert.deepEqual(restored.customDecks.map(row => row.name), ["Away", "Pocket reef"]);

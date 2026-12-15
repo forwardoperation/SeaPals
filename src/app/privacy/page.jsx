@@ -26,7 +26,7 @@ export const metadata = {
 const providerRows = [
   [
     "Supabase",
-    "Account authentication, adult account email, authorization records, player names, friend codes and connections, synchronized Reefbound saves, surveys, private bug reports, anonymous simulator match counters, and order records.",
+    "Account authentication, adult account email, authorization records, player names, friend codes and connections, friend matches, synchronized SeaRealm and Reefbound saves, surveys, private bug reports, anonymous simulator match counters, and order records.",
     "Account access, cross-device save synchronization and recovery, database hosting, security, and administration.",
   ],
   [
@@ -42,7 +42,7 @@ const providerRows = [
   [
     "Cloudflare",
     "IP address, request, device/browser, security, and delivery information.",
-    "Hosting, delivering, protecting, and troubleshooting the website.",
+    "Hosting, delivering, protecting, and troubleshooting the website and app services.",
   ],
   [
     "Stripe",
@@ -78,6 +78,12 @@ export default function PrivacyPage() {
     >
       <LegalNotice title="The short version for parents">
         <p>
+          The SeaRealm app requires an adult-managed account. Use the adult’s
+          email address to receive a one-time sign-in code and enter it in the
+          app. SeaRealm saves progress to that account and lets players connect
+          by exchanging friend codes. Joining the newsletter is optional.
+        </p>
+        <p>
           The Reefbound adventure requires an adult-managed account. Children
           should not enter their own email address. The adventure keeps a local
           copy of game progress and synchronizes its three save slots through
@@ -102,7 +108,7 @@ export default function PrivacyPage() {
       <LegalSection id="scope" title="1. Who operates SeaRealm">
         <p>
           {SEAPALS_OPERATOR.legalName} (“Sea Realm,” “we,” “us,” or “our”)
-          operates the SeaRealm TCG website, online tools, store preview,
+          operates the SeaRealm app, SeaRealm TCG website, online tools, store preview,
           surveys, and the Reefbound adventure at{" "}
           <a href={CANONICAL_SITE_ORIGIN}>{CANONICAL_SITE_HOSTNAME}</a>. This policy
           applies to information handled through those services.
@@ -129,14 +135,23 @@ export default function PrivacyPage() {
           access, prevent abuse, and answer account requests.
         </p>
 
-        <h3>SeaRealm player profiles and friends</h3>
+        <h3>SeaRealm app progress, profiles and friends</h3>
+        <p>
+          The app keeps a local save for each account. To let players continue
+          across devices, Supabase also stores custom decks, cards and packs,
+          purchases made with earned game credits, completed lessons and match
+          results. Unfinished solo matches and accessibility settings stay on
+          the device. If an earlier version has a guest save, the first
+          approved account on that installation or browser takes it over.
+        </p>
         <p>
           If you create a simulator player profile, Supabase stores your chosen
           display name, a friend code, and the friend requests you send or
           receive. When you send a request, the other player sees your display
           name. Accepting connects both players’ profiles. Either player can
-          remove the connection. Your account email stays private. Simulator
-          decks, collection, and match progress are stored on the device.
+          remove the connection. Other players cannot see your account email.
+          Supabase stores match invitations, deck selections and moves so
+          friends can play at different times and resume their matches.
         </p>
 
         <h3>Adventure progress, sync, and device storage</h3>
@@ -163,11 +178,14 @@ export default function PrivacyPage() {
           If an adult requests updates, we send the email address to Kit. The
           homepage signup may also collect an optional first name and referral
           answer. We use this information only for requested SeaRealm news,
-          product announcements, card updates, and parent resources. After a
+          product announcements, card updates, and parent resources. In the
+          app, the adult chooses <strong>Create account &amp; join the newsletter</strong>{" "}
+          to request updates or <strong>Create account only</strong> to skip
+          them. Signing in again does not change that choice. After a
           completed game session, the adventure may separately invite the adult
-          account holder to request a confirmation email. Both the adult-account
-          and marketing confirmations begin unchecked, and Kit&apos;s
-          confirmation must still be completed. Account creation and continued
+          account holder to request a confirmation email. Where we use
+          checkboxes, adult approval and marketing consent start unchecked.
+          Kit requires a separate email confirmation. Account creation and continued
           play do not require marketing consent, and every marketing message
           must provide an unsubscribe option.
         </p>
@@ -215,16 +233,17 @@ export default function PrivacyPage() {
 
         <h3>Website analytics, logs, and support</h3>
         <p>
-          Completed Simulator V2 matches contribute anonymous game counters to
-          public, combined statistics about cards, decks, abilities, resources,
+          Completed matches in the website’s standalone Simulator V2 contribute
+          anonymous game counters to public, combined statistics about cards,
+          decks, abilities, resources,
           and outcomes. Match reports contain a random match identifier, timing,
           deck identifiers, AI difficulty, and game totals. They do not contain
           player names, account identifiers, or replay logs. Pending reports are
           kept in local browser storage for retry. Submission limits use a
           separate, daily rotating hash of the request address, which is not
           linked to match reports; expired limit records are cleared during
-          subsequent submissions. Tutorials and Reefbound adventure games do
-          not contribute to these reports.
+          subsequent submissions. The SeaRealm app, tutorials and Reefbound
+          adventure games do not contribute to these reports.
         </p>
         <p>
           On general site pages, Google Analytics may receive page, device,
@@ -239,16 +258,22 @@ export default function PrivacyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection id="cookies" title="3. Cookies and local browser storage">
+      <LegalSection id="cookies" title="3. Cookies and local storage">
         <ul>
           <li>
             <strong>Essential authentication cookies</strong> keep an adult
             account signed in and refresh its secure session.
           </li>
           <li>
-            <strong>A one-hour approval cookie</strong> securely carries the
-            adult’s account and optional email choices through sign-in. It is
-            cleared after account setup.
+            <strong>A one-hour approval cookie</strong> on the web sign-in
+            page securely carries the adult’s account and optional email
+            choices through sign-in. It is cleared after account setup.
+          </li>
+          <li>
+            <strong>SeaRealm app saves</strong> use device storage on iOS and
+            browser storage on the web. A previously synced account can use
+            its local save during a connection outage. Signing out keeps the
+            local save separate from other accounts.
           </li>
           <li>
             <strong>Adventure saves and settings</strong> remain in local
@@ -359,9 +384,9 @@ export default function PrivacyPage() {
         <p>
           Children should not submit their own email address, full legal name,
           home address, phone number, school information, or other contact
-          details through SeaRealm. The adventure instructs players under 13 to
+          details through SeaRealm. The app and adventure instruct players under 13 to
           ask a parent or guardian to create and manage the family account.
-          Adventure access is not conditioned on joining the marketing list.
+          Players can use the app and adventure without joining the marketing list.
         </p>
         <p>
           If you believe a child submitted personal information without
