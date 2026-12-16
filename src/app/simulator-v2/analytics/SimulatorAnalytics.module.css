@@ -107,3 +107,44 @@
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 @media (max-width: 800px) { .metricGrid, .resourceGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .heroFoot > span { max-width: 230px; line-height: 1.6; } .rankHeader { flex-wrap: wrap; } }
 @media (max-width: 520px) { .hero { padding: 21px 21px 0; border-radius: 18px; } .heroTop { align-items: start; gap: 9px; } .heroTop > a { font-size: 10px; white-space: nowrap; padding-top: 7px; } .badge { font-size: 9px; gap: 5px; padding: 7px; } .heroEyebrow { margin-top: 29px; font-size: 9px; } .heroDescription { font-size: 13px; } .heroFoot { align-items: start; font-size: 10px; gap: 10px; } .heroFoot > span { max-width: 175px; } .controls { padding: 14px; } .controlTop { flex-wrap: wrap; gap: 11px; } .tabs { width: 100%; } .tabs button { flex: 1; padding: 11px 9px; font-size: 12px; } .exportButton { margin-left: auto; padding: 8px 11px; } .filters { display: grid; grid-template-columns: 1fr 1fr; margin-top: 13px; gap: 13px; } .filters label:nth-child(2) { grid-column: 1 / 3; grid-row: 2; } .filters .refreshButton { grid-column: 1 / 3; } .filterNote { font-size: 10px; } .sectionNav { gap: 17px; } .metric { padding: 16px 12px; } .metric strong { font-size: 23px; } .panel { padding: 16px; } .rankTools { flex-wrap: wrap; gap: 9px; } .search { flex-basis: 100%; max-width: none; } .distributionRow { grid-template-columns: 1fr 45px; gap: 7px; } .distributionRow > div:first-child { grid-column: 1 / 3; display: flex; justify-content: space-between; } .distributionRow p { grid-column: 1 / 3; } .resourceCard { padding: 13px; } .resourceCard > strong { font-size: 23px; } .methodGrid { grid-template-columns: 1fr; gap: 17px; } .emptyState h2 { font-size: 21px; } }
+.reportActions { display: flex; gap: 8px; margin-left: auto; }
+.outcomeKey, .outcomeKey span { display: flex; align-items: center; gap: 7px; }
+.outcomeKey { gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.outcomeKey span::before { content: ""; width: 10px; height: 10px; border-radius: 50%; }
+.outcomeBar { display: flex; margin-top: 14px; height: 14px; overflow: hidden; border-radius: 6px; }
+.outcomeBar i:first-child, .outcomeKey span:first-child::before { background: #147f80; }
+.outcomeBar i:nth-child(2), .outcomeKey span:nth-child(2)::before { background: #73becb; }
+.outcomeBar i:last-child, .outcomeKey span:last-child::before { background: #e4a64f; }
+.matchupList { list-style: none; margin: 0; padding: 0; }
+.matchupList li { padding: 16px 0; border-bottom: 1px solid var(--line); }
+.matchupList li:first-child { padding-top: 0; }
+.matchupList li:last-child { border: 0; }
+.matchupScores { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; }
+.matchupScores > div:last-child { text-align: right; }
+.matchupScores strong { display: block; font-size: 14px; overflow-wrap: anywhere; }
+.matchupScores span, .matchupScores small { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+.matchupScores span { display: block; margin-top: 4px; }
+.matchupBar { display: flex; height: 9px; margin-top: 10px; border-radius: 6px; overflow: hidden; }
+.matchupBar i:first-child { background: #147f80; }
+.matchupBar i:last-child { background: #64bacb; }
+.unanswered { margin-top: 21px; padding: 16px 18px; background: #eef6f7; border-radius: 12px; }
+.unanswered p { font-size: 14px; line-height: 1.55; margin: 6px 0 0; }
+.unanswered strong { color: #126566; }
+@media (min-width: 641px) {
+  .dashboard .rankedDecks small { display: none; }
+}
+@media (max-width: 640px) {
+  .rankedDecks tr > :not(:first-child, :last-child) { display: none; }
+  .rankedDecks tr > :first-child { white-space: normal; }
+  .rankedDecks tr > :last-child { padding-left: 0; }
+}
+@media (max-width: 760px) {
+  .controlTop { flex-wrap: wrap; gap: 12px; }
+  .tabs { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tabs button { padding: 9px 2px; font-size: clamp(10px, 3vw, 13px); min-height: 44px; }
+  .outcomeKey { gap: 10px; font-size: 11px; }
+  .matchupScores { gap: 6px; }
+  .matchupScores small { text-align: center; max-width: 54px; }
+  .matchupScores strong { font-size: 13px; }
+  .matchupScores span { font-size: 11px; }
+}

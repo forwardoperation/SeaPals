@@ -15,7 +15,7 @@ export function getShopWallet(collection, matchSummary, completedLessonIds) {
   const challenges = [
     { id: "lesson", label: "Complete a guided lesson", current: Math.min(1, completedLessonIds.length), target: 1, reward: 30, route: "learn" },
     { id: "matches", label: "Finish three matches", current: Math.min(3, matchSummary.played), target: 3, reward: 60, route: "home" },
-    { id: "ranked-wins", label: "Win three Ranked matches", current: Math.min(3, matchSummary.rankedWins), target: 3, reward: 100, route: "home" },
+    { id: "wins", label: "Win three matches", current: Math.min(3, matchSummary.wins), target: 3, reward: 100, route: "home" },
   ];
   const challengeCredits = challenges.reduce((sum, challenge) => sum + (challenge.current === challenge.target ? challenge.reward : 0), 0);
   const earned = matchSummary.wins * WIN_CREDITS + challengeCredits;
@@ -37,7 +37,7 @@ export function getMatchRewards(matches, id) {
   return {
     credits: current.earned - previous.earned,
     challenges,
-    rank: matches[index].mode === "ranked" ? { points: after.points, change: after.points - before.points, name: after.rank } : null,
+    rank: null,
   };
 }
 

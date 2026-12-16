@@ -65,6 +65,8 @@ test("verified players can request, accept, rename and remove friends across acc
   const id = sent.friends[0].id;
   assert.deepEqual(sent.friends[0], { id, name: "Ben", status: "sent" });
   assert.deepEqual(await call(alice, input), sent);
+  assert.deepEqual(await call(alice, { ...input, code: input.code.replaceAll("-", "‑") }), sent);
+  assert.equal((await call(alice, { ...input, code: input.code.replaceAll("-", "!") })).status, 400);
   assert.deepEqual((await call(ben)).friends, [{ id, name: "Alice", status: "received" }]);
   assert.deepEqual((await call(chris)).friends, []);
   await call(alice, { action: "accept", id });

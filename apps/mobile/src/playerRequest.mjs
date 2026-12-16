@@ -1,7 +1,8 @@
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import { CANONICAL_SITE_ORIGIN } from "../../../src/lib/siteIdentity.mjs";
 
-const PLAYER_PATH = /^\/api\/players\/(?:access|progress|profile|friends|signout|matches(?:\?id=[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12})?)$/;
+const PLAYER_PATH = /^\/api\/players\/(?:access|progress|profile|friends|signout|rankings|matches(?:\?id=[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12})?)$/;
+const RANKED_REPORT = "/api/simulator/multiplayer";
 const TIMEOUT_MS = 15000;
 
 async function nativeRequest(http, path, options) {
@@ -54,7 +55,9 @@ export function createPlayerRequest({
   recheck = () => window.dispatchEvent(new Event("searealm-recheck-account")),
 } = {}) {
   return async function playerRequest(path, options = {}) {
-    if (typeof path !== "string" || !PLAYER_PATH.test(path)) throw new TypeError("Invalid player endpoint.");
+    const report = path === RANKED_REPORT || path === "/api/players/rankings";
+    if (typeof path !== "string" || (!PLAYER_PATH.test(path) && path !== RANKED_REPORT)
+      || (report && (options.method ?? "GET").toUpperCase() !== "GET")) throw new TypeError("Invalid player endpoint.");
     options.signal?.throwIfAborted();
     const response = nativeHttp
       ? await nativeRequest(nativeHttp, path, options)

@@ -3,6 +3,16 @@ import { expect, readPlayerValue as readSave, test, writePlayerValue } from "./s
 const checkpointKey = "seapals.simulator-v2.resume.v1";
 const resultsKey = "searealm.match-results.v1";
 
+async function chooseComputer(page, difficulty) {
+  await page.getByRole("button", { name: "Casual", exact: true }).click();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(page).toHaveURL(/#casual$/);
+  await page.getByRole("button", { name: difficulty, exact: true }).click();
+  await page.getByRole("button", { name: "Play computer", exact: true }).click();
+  await expect(page).toHaveURL(/#lobby$/);
+  await expect(page.locator(".opponent-row")).toContainText(`Vs. computer · ${difficulty}`);
+}
+
 function finishStarterReef(won) {
   const board = won.state;
   // Move cards from the real opening deck to a 31 VP reef. The simulator
@@ -18,29 +28,33 @@ function finishStarterReef(won) {
   return won;
 }
 
-test("a ranked win updates Home once after resuming the match", async ({ page }) => {
+test("resuming a CPU win awards credits once and never awards rank points", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Ranked", exact: true }).click();
-  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await chooseComputer(page, "Hard");
+  await page.reload();
+  await expect(page.locator(".opponent-row")).toContainText("Vs. computer · Hard");
   await page.getByRole("button", { name: "Choose opponent", exact: true }).click();
   await page.getByRole("button", { name: "Play match", exact: true }).click();
-  await expect.poll(async () => (await readSave(page, checkpointKey))?.state.localMatch?.mode).toBe("ranked");
+  await expect.poll(async () => (await readSave(page, checkpointKey))?.state).toMatchObject({
+    opponentDifficulty: "hard", localMatch: { mode: "casual" },
+  });
   const won = finishStarterReef(await readSave(page, checkpointKey));
   const board = won.state;
-  // Replay the same last checkpoint a second time to model an interrupted
-  // session. Each pass uses the real Home resume and result screens.
-  for (let attempt = 0; attempt < 2; attempt++) {
+  // Restore a pre-upgrade CPU ladder save, then replay the same result from
+  // its migrated checkpoint. Both must keep the original result ID.
+  for (const mode of ["ranked", "casual"]) {
+    board.localMatch.mode = mode;
     await page.goto("/#home");
-    await expect(page.getByRole("button", { name: "Ranked", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Casual", exact: true })).toBeVisible();
     await writePlayerValue(page, checkpointKey, won);
     await page.reload();
     await page.getByRole("button", { name: "Resume match", exact: true }).click();
     await expect(page.getByRole("button", { name: "Play Again", exact: true })).toBeVisible();
     const rewards = page.getByRole("region", { name: "Match rewards" });
     await expect(rewards).toContainText("Credits earned+20");
-    await expect(rewards).toContainText("Rank points+10");
+    await expect(rewards).not.toContainText("Rank points");
     await expect.poll(() => readSave(page, resultsKey)).toEqual([{
-      id: board.localMatch.id, mode: "ranked", outcome: "win",
+      id: board.localMatch.id, mode: "casual", outcome: "win",
       playerDeckId: board.selectedDeckId, opponentDeckId: board.selectedOpponentDeckId,
     }]);
   }
@@ -51,9 +65,10 @@ test("a ranked win updates Home once after resuming the match", async ({ page })
   await expect(page.getByRole("heading", { name: "Coral Garden · Custom" })).toBeVisible();
   expect((await readSave(page, "searealm.custom-decks.v1"))[0].id).toMatch(/^custom-/);
   await page.goto("/#home");
-  await expect(page.getByRole("button", { name: "10 rank points", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "20 credits", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Casual", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Resume match", exact: true })).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Shop", exact: true }).click();
+  await expect(page.locator(".shop-wallet")).toContainText("20 credits");
 });
 
 test("a saved custom deck can be picked, resumed and replayed after leaving the library", async ({ page }) => {
@@ -83,8 +98,12 @@ test("a saved custom deck can be picked, resumed and replayed after leaving the 
   await expect(page.getByRole("heading", { name: "Pelican reef" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Pelican reef" })).toBeVisible();
+  await page.goto("/#home");
+  await chooseComputer(page, "Easy");
+  await expect(page.getByRole("heading", { name: "Pelican reef" })).toBeVisible();
   await page.getByRole("button", { name: "Match setup", exact: true }).click();
   const setup = page.getByRole("dialog", { name: "Custom match" });
+  await expect(setup.getByRole("slider", { name: "Opponent difficulty" })).toHaveAttribute("aria-valuetext", "Easy");
   await expect(setup.getByRole("combobox", { name: "Your deck" })).toHaveValue(/^custom-/);
   await expect(setup.getByRole("combobox", { name: "Opponent deck" }).getByRole("option", { name: "Pelican reef" })).toHaveCount(0);
   await setup.getByRole("button", { name: /Back to lobby/ }).click();
@@ -95,7 +114,8 @@ test("a saved custom deck can be picked, resumed and replayed after leaving the 
   const { state } = checkpoint;
   const snapshot = state.localMatch.playerDeckSnapshot;
   expect(snapshot.id).toBe(state.selectedDeckId);
-  expect(state.localMatch.mode).toBe("ranked");
+  expect(state.localMatch.mode).toBe("casual");
+  expect(state.opponentDifficulty).toBe("easy");
   const expected = snapshot.cards.flatMap(({ cardId, quantity }) => Array(quantity).fill(cardId)).sort();
   expect(expected).toHaveLength(60);
   expect(snapshot.cards).toEqual(expect.arrayContaining([
@@ -106,6 +126,12 @@ test("a saved custom deck can be picked, resumed and replayed after leaving the 
   // The board and the subsequent rematch must use the captured composition.
   await page.goto("/#home");
   await expect(page.getByRole("button", { name: "Resume match", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Ranked", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Resume match", exact: true })).toHaveCount(0);
+  // A new preference must not rewrite an existing board or its rematch.
+  await chooseComputer(page, "Hard");
+  await page.goto("/#home");
+  await expect(page.getByRole("button", { name: "Resume match", exact: true })).toBeVisible();
   await page.route("**/api/players/progress", route => route.fulfill({ status: 503, json: {} }));
   await writePlayerValue(page, "searealm.custom-decks.v1", []);
   await page.reload();
@@ -114,6 +140,7 @@ test("a saved custom deck can be picked, resumed and replayed after leaving the 
   await expect(page.getByRole("button", { name: /^Flip the opening coin/ })).toBeVisible();
   const restored = (await readSave(page, checkpointKey)).state;
   expect(restored.localMatch).toEqual(state.localMatch);
+  expect(restored.opponentDifficulty).toBe("easy");
   expect(restored.hand).toEqual(state.hand);
   expect(restored.palsDeck).toEqual(state.palsDeck);
   expect(restored.foundationDeck).toEqual(state.foundationDeck);
@@ -126,7 +153,8 @@ test("a saved custom deck can be picked, resumed and replayed after leaving the 
   await expect.poll(async () => (await readSave(page, checkpointKey))?.state.localMatch?.playerDeckSnapshot).toEqual(snapshot);
   const rematch = (await readSave(page, checkpointKey)).state;
   expect(rematch.localMatch.id).not.toBe(state.localMatch.id);
-  expect(rematch.localMatch.mode).toBe("ranked");
+  expect(rematch.localMatch.mode).toBe("casual");
+  expect(rematch.opponentDifficulty).toBe("easy");
   expect([...rematch.palsDeck, ...rematch.foundationDeck, ...rematch.hand].sort()).toEqual(expected);
   await page.goto("/#home");
   await expect(page.getByRole("button", { name: "Resume match", exact: true })).toBeVisible();

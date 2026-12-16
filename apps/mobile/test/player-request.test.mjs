@@ -31,6 +31,12 @@ test("native requests use the SeaRealm cookie jar and fixed first-party destinat
   assert.equal(calls[1].method, "GET");
   assert.equal(calls[1].url, "https://searealm.com" + matchPath);
   assert.equal(calls[1].headers.Origin, undefined);
+  for (const path of ["/api/players/rankings", "/api/simulator/multiplayer"]) {
+    await request(path);
+    assert.equal(calls.at(-1).url,"https://searealm.com" + path);
+    await assert.rejects(request(path, { method: "POST" }), /Invalid player endpoint/);
+    await assert.rejects(request(path + "?player=another"), /Invalid player endpoint/);
+  }
 });
 
 test("unrecognized routes, malformed match queries and redirects are rejected", async () => {

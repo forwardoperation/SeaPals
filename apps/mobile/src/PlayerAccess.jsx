@@ -93,7 +93,6 @@ export default function PlayerAccess({ pendingEmail, unavailable, onRefresh }) {
 
   return <main className="player-access" aria-labelledby="access-title">
     <div className="access-scene" aria-hidden="true">
-      <img src="/images/promo/reef-manta-scene.webp" alt="" fetchPriority="high" />
       <OceanFilm reducedMotion={document.documentElement.dataset.reducedMotion === "true"} />
     </div>
     <section className="access-sheet" aria-busy={!!busy}>

@@ -516,10 +516,12 @@ test("cosmetic board-stat flights save the canonical completed play before a ref
 test("victory waits for readable card feedback after the stat-token sequence", () => {
   const victoryCheck = sourceSection(
     simulatorSource,
-    "useEffect(() => {\n    if ([\"setup\", \"opponent\", \"transition\"].includes(gamePhase)",
+    "useEffect(() => {\n    if (online) return;\n    if ([\"setup\", \"opponent\", \"transition\"].includes(gamePhase)",
     "useEffect(() => {\n    if (!isStoryMode || embeddedLesson || storyResultRecordedRef.current || !gameResult)",
   );
   assert.match(victoryCheck, /const eventRequiresResolution = Boolean\(eventOverlay\)/);
+  assert.match(victoryCheck, /if \(online\) return;\s*if \(!gameResult \|\| !localMatch \|\| isStoryMode\) return;[\s\S]*?appRuntime\?\.onLocalMatchResult/,
+    "a server result must never be scored again as a local match");
   assert.match(
     victoryCheck,
     /boardStatPresentationActive \|\| eventRequiresResolution/,
@@ -528,7 +530,7 @@ test("victory waits for readable card feedback after the stat-token sequence", (
 });
 
 test("Simulator gates normal V2 hydration, restores durable state, and derives only the mandatory draw UI", () => {
-  assert.match(simulatorSource, /const simulatorResumeEnabled = Boolean\(previewExperience && !isStoryMode && !tutorialRuntime\)/);
+  assert.match(simulatorSource, /const simulatorResumeEnabled = Boolean\(!online && previewExperience && !isStoryMode && !tutorialRuntime\)/);
   const hydration = sourceSection(
     simulatorSource,
     "useEffect(() => {\n    if (!simulatorResumeEnabled || matchEntryHandledRef.current) return;",

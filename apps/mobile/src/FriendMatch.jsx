@@ -1,10 +1,68 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { cardsById, getCardImage } from "@/data/cards";
+import Simulator from "@/app/simulator/SimulatorV2Experience.jsx";
 import MatchRewards from "@/app/simulator/MatchRewards.jsx";
 import { deckArtwork } from "./PlayLobby.jsx";
-import { Icon } from "./Icon.jsx";
 import { playerRequest } from "./playerRequest.mjs";
 import "./friend-match.css";
+
+// This device remembers the animation only. The actual result lives on the
+// server and remains the same even when this list is empty on a new device.
+const SEEN_TOSSES = "searealm.match.opening-toss.v1";
+const SEEN_TURNS = "searealm.match.seen-turns.v1";
+
+// Keep the last acknowledged turn for each recent match on this device.
+// Reading a condition is local and must never advance the other player's game.
+function turnHistory(storage, matchId) {
+  const entries = () => (storage.getItem(SEEN_TURNS) ?? "").split(",").filter(Boolean);
+  const prefix = `${matchId}/`;
+  return {
+    lastSeenTurn() {
+      const entry = entries().find(value => value.startsWith(prefix));
+      if (!entry) return null;
+      const [, round, owner] = entry.split("/");
+      return { round: Number(round), owner };
+    },
+    acknowledgeTurn(round, owner) {
+      const other = entries().filter(value => !value.startsWith(prefix));
+      storage.setItem(SEEN_TURNS, [`${prefix}${round}/${owner}`, ...other].slice(0, 32).join(","));
+    },
+  };
+}
+
+function RankedClock({ deadline, mine, setup }) {
+  const expires = Date.parse(deadline);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    let timer;
+    function update() {
+      window.clearTimeout(timer);
+      if (document.hidden) return;
+      const current = Date.now();
+      setNow(current);
+      const left = expires - current;
+      if (left > 0) {
+        // Count whole minutes until the final minute, even across app suspension.
+        const unit = left > 60000 ? 60000 : 1000;
+        timer = window.setTimeout(update, left % unit || unit);
+      }
+    }
+    update();
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [expires]);
+  const seconds = Math.ceil((expires - now) / 1000);
+  if (!Number.isFinite(seconds)) return null;
+  const minutes = Math.ceil(seconds / 60);
+  const time = seconds <= 0 ? "Time’s up" : seconds <= 60 ? `${seconds}s` : minutes < 60 ? `${minutes}m`
+    : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  return <span className="ranked-clock" role="timer" data-urgent={seconds <= 3600 || undefined}>
+    <span className="sr-only">{setup ? "Shared setup time left" : mine ? "Your time left" : "Opponent’s time left"}</span>
+    <strong>{time}</strong>
+  </span>;
+}
 
 function DeckSelection({ decks, ready, ownDeck, busy, onLock }) {
   const [id, setId] = useState(decks[0]?.id);
@@ -22,119 +80,20 @@ function DeckSelection({ decks, ready, ownDeck, busy, onLock }) {
   </section>;
 }
 
-function CardFace({ cardId, onSelect, detail, actionable = false }) {
-  const card = cardsById[cardId];
-  if (!card) return null;
-  const description = [detail, actionable ? "Actions available" : "Preview only"].filter(Boolean).join(". ");
-  return <button className="friend-card" onClick={onSelect} aria-label={card.name}
-    aria-description={description} aria-haspopup="dialog" data-actionable={actionable || undefined}>
-    <img src={getCardImage(card)} alt="" draggable={false} />
-    {actionable && <Icon name="play" className="friend-action-marker" />}
-    {detail && <small>{detail}</small>}
-  </button>;
-}
-
-function CardPreview({ selection, actions, busy, onAction, onClose }) {
-  const ref = useRef(null);
-  const card = cardsById[selection.id];
-  useEffect(() => {
-    const previous = document.activeElement;
-    const dialog = ref.current;
-    dialog.showModal();
-    return () => { dialog.close(); if (previous?.isConnected) previous.focus({ preventScroll: true }); };
-  }, []);
-  return <dialog ref={ref} className="app-modal friend-card-preview" aria-label={`${card.name} preview`}
-    onCancel={event => { event.preventDefault(); onClose(); }}>
-    <img src={getCardImage(card)} alt={card.name} />
-    <div><h2>{card.name}</h2>
-      {actions.map(item => <button className="primary-button" key={JSON.stringify(item.action)}
-        disabled={busy} onClick={() => onAction(item.action)}>{item.label}</button>)}
-      <button className="secondary-button" onClick={onClose}>Close preview</button>
-    </div>
-  </dialog>;
-}
-
-function LastRoll({ roll }) {
-  if (!roll) return null;
-  const attacker = cardsById[roll.attackerId]?.name ?? "Attacker";
-  const target = cardsById[roll.targetId]?.name ?? "Defender";
-  return <section className="friend-last-roll" aria-label="Last attack" aria-live="polite">
-    <small>Last attack</small>
-    <strong>{attacker}{roll.attackTotal != null && ` ${roll.attackTotal}`} <span>vs.</span> {target}{roll.defenseTotal != null && ` ${roll.defenseTotal}`}</strong>
-    <p>{roll.outcome}</p>
-  </section>;
-}
-
-function Board({ match, busy, move }) {
-  const [selected, setSelected] = useState(null);
-  const { game, seat, names } = match;
-  const actions = game.actions ?? [];
-  const hand = game.players[seat].hand;
-  const sources = new Set(game.players[seat].board.map(entry => entry.id));
-  const inspect = (cardId, mine, sourceId = null) => setSelected({ id: cardId, mine, sourceId, revision: match.revision });
-  const actionsFor = (cardId, sourceId = null) =>
-    actions.filter(item => item.cardId === cardId && (item.sourceId ?? null) === sourceId);
-  const selectable = selected?.mine && selected.revision === match.revision
-    ? actionsFor(selected.id, selected.sourceId) : [];
-  const onCard = item => item.sourceId ? sources.has(item.sourceId) : hand.includes(item.cardId);
-  const general = actions.filter(item => item.action.type === "effect" || !onCard(item));
-  return <>
-    <header className="friend-match-turn">
-      <div aria-live="polite" aria-atomic="true"><small>{game.phase === "Setup" ? "Match setup" : `Round ${game.round} · ${game.phase}`}</small>
-        <h2>{game.turn === seat ? "Your turn" : `${names[1 - seat]}’s turn`}</h2>
-        {actions.some(onCard) && <p className="friend-turn-hint">Choose a highlighted card to see your moves.</p>}
-      </div>
-      {game.conditionId && <button className="secondary-button" onClick={() => inspect(game.conditionId, false)}>
-        {cardsById[game.conditionId]?.name ?? "Condition"}</button>}
-    </header>
-    <LastRoll roll={game.lastRoll} />
-    {[1 - seat, seat].map(index => {
-      const player = game.players[index];
-      return <section key={index} className="friend-reef" aria-label={index === seat ? "Your ecosystem" : "Opponent ecosystem"}>
-        <header><h3>{index === seat ? "Your ecosystem" : names[index]}</h3>
-          <small>{player.vp} VP · {player.rp} RP · {player.handCount} in hand</small></header>
-        <div className="friend-card-row">
-          {player.board.map(entry => <CardFace key={entry.id} cardId={entry.cardId}
-            actionable={index === seat && actionsFor(entry.cardId, entry.id).length > 0}
-            detail={entry.health != null ? `${entry.health} HP` : null} onSelect={() => inspect(entry.cardId, index === seat, entry.id)} />)}
-        </div>
-      </section>;
-    })}
-    <section className="friend-hand" aria-label="Your hand">
-      <h3>Your hand</h3><div className="friend-card-row">{hand.map((cardId, i) =>
-        <CardFace key={`${i}-${cardId}`} cardId={cardId} actionable={actionsFor(cardId).length > 0}
-          onSelect={() => inspect(cardId, true)} />)}</div>
-    </section>
-    {game.deckPeek && <section aria-label="Your deck preview">
-      <h3>Top of {game.deckPeek.pile === "foundation" ? "Foundation" : "Pals"}</h3>
-      <div className="friend-card-row">{game.deckPeek.cardIds.map((id, index) =>
-        <CardFace key={`${index}-${id}`} cardId={id} detail={`#${index + 1}`} onSelect={() => inspect(id, false)} />)}</div>
-    </section>}
-    <div className="friend-actions">{general.map(item =>
-      <button key={JSON.stringify(item.action)} className="primary-button" disabled={busy} onClick={() => move(item.action)}>{item.label}</button>)}</div>
-    {Boolean(game.log?.length) && <details className="friend-log"><summary>Match log</summary><ol>
-      {game.log.map((line, i) => <li key={i}>{line}</li>)}
-    </ol></details>}
-    {selected && <CardPreview selection={selected} actions={selectable} busy={busy} onClose={() => setSelected(null)}
-      onAction={action => { setSelected(null); move(action); }} />}
-  </>;
-}
-
 function MatchSession({ matchId, decks, runtime }) {
   const [snapshot, setSnapshot] = useState(null);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [confirmConcede, setConfirmConcede] = useState(false);
   const controller = useRef(null);
   const writing = useRef(false);
-  const account = useRef(null);
+  const account = useRef(runtime?.storage?.accountId ?? null);
   const mounted = useRef(false);
 
   const receive = useCallback(data => {
     if (!mounted.current) return;
     account.current = data.accountId;
-    setSnapshot(old => old?.accountId === data.accountId && old.match.revision > data.match.revision ? old : data);
+    setSnapshot(old => old?.accountId === data.accountId && old.match.revision >= data.match.revision ? old : data);
   }, []);
 
   const refresh = useCallback(async () => {
@@ -201,20 +160,64 @@ function MatchSession({ matchId, decks, runtime }) {
   }
 
   const match = snapshot?.match;
+  const ranked = match?.kind === "ranked";
   const peer = match && match.names[1 - match.seat];
   const resultId = `friend-${matchId}`;
   const recordResult = runtime?.onLocalMatchResult;
   const storageOwner = runtime?.storage?.accountId;
   useEffect(() => {
-    if (match?.status !== "finished" || snapshot.accountId !== account.current || storageOwner !== snapshot.accountId) return;
+    if (ranked || match?.status !== "finished" || snapshot.accountId !== account.current || storageOwner !== snapshot.accountId) return;
     recordResult?.({ id: resultId, mode: "casual", outcome: match.winner === match.seat ? "win" : "loss",
       playerDeckId: match.deckIds[match.seat], opponentDeckId: match.deckIds[1 - match.seat] });
-  }, [recordResult, match, resultId, snapshot?.accountId, storageOwner]);
-  return <section className="friend-match" aria-label="Private match">
-    <a href="#profile" className="text-button">← Profile</a>
-    <header className="library-heading"><h1>{peer ? `Match with ${peer}` : "Friend match"}</h1></header>
+  }, [recordResult, match, ranked, resultId, snapshot?.accountId, storageOwner]);
+  const back = !match ? "#home" : ranked ? "#ranked" : "#friends";
+  const goBack = () => { window.location.hash = back; };
+  if (match?.game && ["playing", "finished"].includes(match.status)) {
+    const mine = match.game.turn === match.seat;
+    const setup = match.game.phase === "Setup";
+    const seenTosses = () => (runtime.storage.getItem(SEEN_TOSSES) ?? "").split(",").filter(Boolean);
+    const online = {
+      match, busy, peer, error: error || actionError,
+      ...turnHistory(runtime.storage, matchId),
+      hasSeenToss: () => seenTosses().includes(matchId),
+      acknowledgeToss: () => {
+        const seen = seenTosses().filter(id => id !== matchId);
+        runtime.storage.setItem(SEEN_TOSSES, [matchId, ...seen].slice(0, 32).join(","));
+      },
+      retry: () => { setActionError(""); void refresh(); },
+      move: move => send("move", { move, ...(setup && { setupCount: match.game.players[match.seat].board.length }) }),
+      concede: () => send("concede"),
+      clock: ranked && !ended && match.deadline && <RankedClock deadline={match.deadline} mine={mine} setup={setup} />,
+      resultSummary: ended && <>
+        {ranked && match.timedOut && <p>{match.winner === match.seat ? "Your opponent ran out of time." : "You ran out of time."}</p>}
+        {ranked && Number.isInteger(match.ratingChange) && <strong className="ranked-change">
+          {match.ratingChange === 0 ? "Rating unchanged" : `Rating ${match.ratingChange > 0 ? "+" : ""}${match.ratingChange}`}
+        </strong>}
+        <p>{match.names.map((name, i) => `${name}: ${match.game.players[i].vp} VP`).join(" · ")}</p>
+        {!ranked && storageOwner === snapshot.accountId && <MatchRewards rewards={runtime?.getMatchRewards(resultId)} />}
+      </>,
+      resultActions: <>
+        <button className="primary-button" onClick={goBack} data-victory-primary-action={match.winner === match.seat || undefined}
+          data-defeat-primary-action={match.winner !== match.seat || undefined}>{ranked ? "Back to ranked" : "Back to friends"}</button>
+        {storageOwner === snapshot.accountId && <button className="secondary-button"
+          onClick={() => runtime.onEditMatchDeck(match.deckIds[match.seat], match.ownDeckSnapshot)}>Edit Deck</button>}
+      </>,
+    };
+    return <div className="app-game-viewport">
+      <Simulator directMatch initialDeckId={match.deckIds?.[match.seat]} appRuntime={{ ...runtime, online, onHome: goBack }} />
+    </div>;
+  }
+  return <div className="mobile-app library-screen" data-page="friend-match"><main className="app-content">
+    <section className="friend-match" aria-label={ranked ? "Ranked match" : match ? "Private match" : "Online match"}>
+    <a href={back} className="text-button">← {!match ? "Home" : ranked ? "Ranked" : "Friends"}</a>
+    <header className="library-heading">
+      <div>
+        <h1>{ranked ? "Ranked match" : peer ? `Match with ${peer}` : "Online match"}</h1>
+        {ranked && <p className="ranked-opponent">vs. {peer}</p>}
+      </div>
+    </header>
     {error && <p className="friend-error" role="alert">{error} <button onClick={refresh}>Refresh</button></p>}
-    {actionError && match && <p className="friend-error" role="alert">{actionError}</p>}
+    {actionError && match && !ended && <p className="friend-error" role="alert">{actionError}</p>}
     {!match && !error && <p role="status">Opening match…</p>}
     {match?.status === "invited" && <section className="friend-match-panel">
       <h2>{match.seat === 1 ? "Match invitation" : "Invitation sent"}</h2>
@@ -223,24 +226,17 @@ function MatchSession({ matchId, decks, runtime }) {
       {match.seat === 1 && <button className="primary-button" disabled={busy} onClick={() => send("accept")}>Accept challenge</button>}
       <button className="secondary-button" disabled={busy} onClick={() => send("close")}>{match.seat === 1 ? "Decline" : "Cancel invitation"}</button>
     </section>}
-    {match?.status === "selecting" && <>
+    {!ranked && match?.status === "selecting" && <>
       <DeckSelection decks={decks} ownDeck={match.ownDeck} ready={match.ready[1-match.seat]}
         busy={busy} onLock={deckId => send("deck", { deckId })} />
       <button className="text-button" disabled={busy} onClick={() => send("close")}>Cancel match</button>
     </>}
-    {match?.status === "playing" && <>
-      <Board match={match} busy={busy} move={move => send("move", { move })} />
-      {confirmConcede ? <div className="friend-actions"><button className="secondary-button" onClick={() => setConfirmConcede(false)}>Keep playing</button>
-        <button className="secondary-button" disabled={busy} onClick={() => send("concede")}>Confirm concession</button></div>
-        : <button className="text-button" onClick={() => setConfirmConcede(true)}>Concede match</button>}
-    </>}
-    {ended && <section className="friend-match-panel"><h2>{match.status === "closed" ? "Invitation closed" : match.winner === match.seat ? "Victory" : "Defeat"}</h2>
-      <LastRoll roll={match.game?.lastRoll} />
-      {match.game && <p>{match.names.map((name, i) => `${name}: ${match.game.players[i].vp} VP`).join(" · ")}</p>}
-      {match.status === "finished" && storageOwner === snapshot.accountId && <><MatchRewards rewards={runtime?.getMatchRewards(resultId)} />
-        <button className="secondary-button" onClick={() => runtime?.onEditMatchDeck(match.deckIds[match.seat], match.ownDeckSnapshot)}>Edit Deck</button></>}
-      <a href="#profile" className="primary-button">Back to friends</a></section>}
-  </section>;
+    {ended && <section className="friend-match-panel">
+      <h2 aria-live="polite">{ranked ? (match.timedOut ? "Match expired" : "Match canceled") : "Invitation closed"}</h2>
+      {ranked && <p>{match.timedOut && "Setup time ran out. "}Your rating didn’t change.</p>}
+      <a href={back} className="primary-button">{ranked ? "Back to ranked" : "Back to friends"}</a></section>}
+    </section>
+  </main></div>;
 }
 
 export default function FriendMatch(props) { return <MatchSession key={props.matchId} {...props} />; }

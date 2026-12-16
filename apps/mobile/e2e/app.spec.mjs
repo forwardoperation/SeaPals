@@ -42,9 +42,10 @@ test.beforeEach(async ({ context }) => {
   });
 });
 
-test("Home opens offline field notes, the missing card filter and friend play", async ({ page }, testInfo) => {
+test("Card Dex opens offline field notes and filters missing cards", async ({ page }, testInfo) => {
   await page.goto("/");
-  const discover = page.getByRole("button", { name: "Discover French Angelfish" });
+  await page.getByRole("button", { name: "Card Dex", exact: true }).click();
+  const discover = page.getByRole("button", { name: /^Inspect French Angelfish,/ });
   await discover.click();
   const notes = page.getByRole("region", { name: "Field notes" });
   await expect(notes).toContainText("Pomacanthus paru");
@@ -53,11 +54,6 @@ test("Home opens offline field notes, the missing card filter and friend play", 
   await page.screenshot({ path: testInfo.outputPath("field-notes.png") });
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(discover).toBeVisible();
-  await page.getByRole("button", { name: "Play a friend" }).click();
-  await expect(page).toHaveURL(/#profile$/);
-  await expect(page.getByLabel("Your friend code", { exact: true })).toHaveValue("ABCD-1234-EF56");
-  await expect(page.getByRole("heading", { name: "Friends", exact: true })).toBeVisible();
-  await page.getByRole("navigation", { name: "Main navigation" }).getByText("Card Dex").click();
   const cards = page.locator(".collection-card");
   const progress = page.getByRole("progressbar", { name: "Collection progress" });
   const { total, owned } = await progress.evaluate(node => ({ total: node.max, owned: node.value }));
@@ -72,10 +68,10 @@ test("Home opens offline field notes, the missing card filter and friend play", 
   await expect(cards).toHaveCount(total);
 });
 
-test("Menu habitats load without horizontal scrolling on narrow phones", async ({ page }) => {
+test("Full-screen ocean loads without horizontal scrolling on narrow phones", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto("/");
-  for (const route of ["home", "collection", "decks", "deck/new", "shop", "profile", "learn", "settings", "menu", "inbox", "rules", "collect", "lobby"]) {
+  for (const route of ["home", "collection", "decks", "deck/new", "shop", "profile", "learn", "settings", "menu", "inbox", "rules", "collect", "lobby", "casual", "ranked", "friends"]) {
     await page.goto("/#" + route);
     const view = page.locator(`[data-page="${route.split("/")[0]}"]`);
     await expect(view).toBeVisible();
@@ -87,14 +83,28 @@ test("Menu habitats load without horizontal scrolling on narrow phones", async (
 test("Home features the first reef lesson, then remembers the player’s mode", async ({ page }, testInfo) => {
   await page.goto("/");
   const modes = page.getByRole("group", { name: "Game mode" });
-  const library = page.getByRole("navigation", { name: "Cards and decks" });
+  const welcome = page.getByRole("heading", { level: 1, name: /welcome to searealm trading card game/i });
+  await expect(welcome).toBeInViewport();
+  const logo = welcome.getByRole("img");
+  await expect.poll(() => logo.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+  const { width, height } = page.viewportSize();
+  const bounds = await logo.boundingBox();
+  expect(Math.abs(bounds.x + bounds.width / 2 - width / 2)).toBeLessThan(2);
+  expect(bounds.y + bounds.height).toBeLessThan(height * (width < height ? .30 : .16));
+  if (width < height) expect(bounds.width).toBeGreaterThan(width * .6);
+  await expect(page.locator(".app-header img")).toHaveCount(1);
+  await expect(page.getByRole("navigation", { name: "Cards and decks" })).toHaveCount(0);
   const dock = page.getByRole("navigation", { name: "Main navigation" });
   const home = page.getByRole("button", { name: "SeaRealm home", exact: true });
   await expect(modes.getByRole("button", { name: "Learn" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("heading", { name: "Build Your First Reef", exact: true })).toBeVisible();
+  await expect(page.getByText(/Build Your First Reef/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Start lesson", exact: true })).toBeInViewport();
-  await page.getByRole("button", { name: "Jump into a match" }).click();
+  await modes.getByRole("button", { name: "Casual" }).click();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Play a friend" })).toBeVisible();
+  await page.getByRole("button", { name: "Play computer" }).click();
   await expect(page).toHaveURL(/#lobby$/);
+  await expect(welcome).toHaveCount(0);
   await home.click();
   await page.reload();
   await expect(modes.getByRole("button", { name: "Casual" })).toHaveAttribute("aria-pressed", "true");
@@ -105,44 +115,25 @@ test("Home features the first reef lesson, then remembers the player’s mode", 
   await expect(page.locator('img[src*="green-sea-turtle" i], img[alt*="green sea turtle" i]')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
-  for (const [label, image, action] of [
-    ["Ranked", "tiger-shark", "Play"], ["Casual", "reef-manta", "Play"],
-    ["Learn", "french-angelfish", "Start lesson"],
-  ]) {
+  for (const [label, action] of [["Ranked", "Play"], ["Casual", "Play"], ["Learn", "Start lesson"]]) {
     const mode = modes.getByRole("button", { name: label, exact: true });
     await mode.click();
     await expect(mode).toHaveAttribute("aria-pressed", "true");
     await expect(modes.locator('[aria-pressed="true"]')).toHaveCount(1);
     await expect(page.getByRole("button", { name: action, exact: true })).toBeVisible();
-    const art = page.locator(`img[src="/images/promo/${image}-scene.webp"]`);
-    await expect.poll(() => art.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+    await expect(page.locator(".home-screen main img, .home-balances, .home-tile")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Play a friend" })).toHaveCount(0);
     await expect(page.locator(".menu-ocean img")).toBeVisible();
   }
   await modes.getByRole("button", { name: "Ranked" }).click();
   await page.screenshot({ path: testInfo.outputPath("home.png"), fullPage: true });
 
-  const cardsBalance = page.getByRole("button", { name: /^\d+ cards$/i });
-  const cardCount = Number.parseInt(await cardsBalance.getAttribute("aria-label"), 10);
-  expect(cardCount).toBeGreaterThan(0);
-  await cardsBalance.click();
-  await expect(page).toHaveURL(/#collection$/);
-  await page.getByRole("button", { name: "Owned", exact: true }).click();
-  await expect(page.locator(".collection-card")).toHaveCount(cardCount);
-  await home.click();
-  await page.getByRole("button", { name: /^1 packs?$/i }).click();
+  await dock.getByRole("button", { name: "Shop", exact: true }).click();
+  await page.getByRole("link", { name: /Collect.*1 pack ready/ }).click();
   await expect(page).toHaveURL(/#collect$/);
   await expect(page.getByRole("button", { name: /Open a pack/ })).toBeVisible();
+  await expect(dock.getByRole("button", { name: "Shop" })).toHaveAttribute("aria-current", "page");
   await home.click();
-  await page.getByRole("button", { name: "0 rank points", exact: true }).click();
-  await expect(page).toHaveURL(/#profile$/);
-  await expect(page.getByText("Ranked wins", { exact: true })).toBeVisible();
-  await home.click();
-
-  for (const [label, route] of [["Card Dex", "collection"], ["Decks", "decks"], ["Collect", "collect"]]) {
-    await library.getByRole("button", { name: new RegExp(`^${label}`) }).click();
-    await expect(page).toHaveURL(new RegExp(`#${route}$`));
-    await home.click();
-  }
   for (const label of ["Profile", "Menu", "Inbox", "Shop"]) {
     if (label === "Menu" || label === "Inbox") {
       await dock.getByRole("button", { name: "Profile", exact: true }).click();
@@ -154,8 +145,8 @@ test("Home features the first reef lesson, then remembers the player’s mode", 
     await home.click();
   }
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  await expect(page).toHaveURL(/#lobby$/);
-  await expect(page.getByRole("button", { name: "Choose opponent", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/#ranked$/);
+  await expect(page.getByRole("button", { name: "Find opponent" })).toBeVisible();
 });
 
 test("one muted ocean loop follows menu navigation, orientation and motion preferences", async ({ page }, info) => {
@@ -179,8 +170,7 @@ test("one muted ocean loop follows menu navigation, orientation and motion prefe
     await expect(movie).toHaveCSS("opacity", "1");
     await expect(page.locator(".ocean-shoal")).toBeHidden();
     await page.screenshot({ path: info.outputPath("ocean-home.png") });
-    // Seek the shared movie itself. The crop must track playback even after
-    // a pause, with enough clear water for both animals above the mode tabs.
+    // The same centered shot fills the viewport throughout both animal passes.
     expect(await movie.evaluate(video => video.duration)).toBeCloseTo(30, 1);
     for (const time of [6.67, 19.92]) {
       await movie.evaluate(async (video, time) => {
@@ -190,14 +180,13 @@ test("one muted ocean loop follows menu navigation, orientation and motion prefe
           video.currentTime = time;
         });
       }, time);
-      await expect.poll(() => movie.evaluate(video => {
-        const film = video.getBoundingClientRect();
-        // WebKit can report the displayed width as videoWidth. Scale the
-        // master-space fin depth by the actual crop selected by OceanFilm.
-        const cropWidth = video.currentSrc.includes("ocean-sunset-portrait") ? 1440 : 1920;
-        const bottom = film.top + film.height / 2 + film.width * 310 / cropWidth;
-        return bottom <= document.querySelector(".home-modes").getBoundingClientRect().top;
-      })).toBe(true);
+      await expect(movie).toHaveCSS("object-fit", "cover");
+      expect(await movie.boundingBox()).toMatchObject({ x: 0, y: 0, width, height });
+      await expect(page.locator(".home-modes")).toBeInViewport();
+      if (width < height) {
+        const top = (await page.locator(".home-modes").boundingBox()).y;
+        expect(top).toBeGreaterThan(height * .665);
+      }
     }
     await movie.evaluate(video => video.play());
   }
@@ -219,7 +208,7 @@ test("one muted ocean loop follows menu navigation, orientation and motion prefe
   await expect(page.locator(".menu-ocean img")).toBeVisible();
 });
 
-test("menu habitats use bundled images, honor reduced motion and leave the match board clear", async ({ page }) => {
+test("menus share the film still, honor reduced motion and leave the match board clear", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const mediaRequests = [];
   page.on("request", (request) => {
@@ -228,12 +217,10 @@ test("menu habitats use bundled images, honor reduced motion and leave the match
   await page.goto("/#lobby");
   const ocean = page.locator(".menu-ocean");
   const image = ocean.locator("img");
-  const size = page.viewportSize().width <= 700 ? "-mobile" : "";
-  const artwork = new URL(`/images/backgrounds/ocean-dive-floor${size}.webp`, page.url()).href;
-  async function expectHabitat(expected = artwork) {
+  async function expectHabitat() {
     await expect(image).toBeVisible();
-    await expect.poll(() => image.evaluate((img) => img.complete && img.naturalWidth > 0 && img.currentSrc))
-      .toBe(expected);
+    await expect(image).toHaveAttribute("src", /ocean-still-.*\.webp/);
+    await expect.poll(() => image.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
     await expect(page.locator("video")).toHaveCount(0);
   }
   await expect(ocean).toHaveAttribute("aria-hidden", "true");
@@ -243,13 +230,14 @@ test("menu habitats use bundled images, honor reduced motion and leave the match
   await expectHabitat();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
-  const openWater = new URL("/images/adventure/aquarium-oceanic-apex-v1.webp", page.url()).href;
-  await expectHabitat(openWater);
+  await expectHabitat();
   await page.getByRole("checkbox", { name: "Reduce motion" }).check();
-  await expectHabitat(openWater);
-  await expect(ocean.locator(".ocean-shoal")).toHaveCSS("animation-name", "none");
+  await expectHabitat();
+  await expect(ocean.locator(".ocean-shoal")).toHaveCount(0);
   await page.getByRole("button", { name: "SeaRealm home" }).click();
+  await page.getByRole("button", { name: "Casual", exact: true }).click();
   await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.getByRole("button", { name: "Play computer" }).click();
   await page.getByRole("button", { name: "Match setup", exact: true }).click();
   const shell = page.locator(".seapals-game-shell");
   const setup = page.getByRole("dialog", { name: "Custom match" });
@@ -338,7 +326,8 @@ test("deck picker, pack opening, card inspection and settings survive a reload",
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("deck-picker.png"), fullPage: true });
   await page.getByRole("button", { name: "Home", exact: true }).click();
-  await page.getByRole("navigation", { name: "Cards and decks" }).getByRole("button", { name: /^Collect/ }).click();
+  await page.getByRole("button", { name: "Shop", exact: true }).click();
+  await page.getByRole("link", { name: /^Collect/ }).click();
   await page.getByRole("button", { name: "Open a pack" }).click();
   await expect(page.getByRole("dialog", { name: "Your discovery pack" })).toBeVisible();
   await expect(page.locator(".pack-reveal-cards img")).toHaveCount(3);
@@ -367,6 +356,8 @@ test("deck picker, pack opening, card inspection and settings survive a reload",
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("checkbox", { name: "Reduce motion" }).check();
   await page.getByRole("combobox", { name: "Reading speed" }).selectOption("instant");
+  // Preferences writes are asynchronous on both iOS and WebKit with Web Locks.
+  await expect.poll(async () => (await readPlayerValue(page, "searealm.settings.v1"))?.textSpeed).toBe("instant");
   await page.reload();
   await expect(page.getByRole("checkbox", { name: "Reduce motion" })).toBeChecked();
   await expect(page.getByRole("combobox", { name: "Reading speed" })).toHaveValue("instant");
@@ -579,7 +570,9 @@ test("rating bars persist and reverse direction from their current widths", asyn
   await page.getByRole("button", { name: "Settings", exact: true }).dispatchEvent("click");
   await page.getByRole("checkbox", { name: "Reduce motion" }).dispatchEvent("click");
   await page.getByRole("button", { name: "SeaRealm home" }).dispatchEvent("click");
+  await page.getByRole("button", { name: "Casual", exact: true }).dispatchEvent("click");
   await page.getByRole("button", { name: "Play", exact: true }).dispatchEvent("click");
+  await page.getByRole("button", { name: "Play computer" }).dispatchEvent("click");
   await expect(score).toHaveText("18%");
   await page.getByRole("button", { name: "Previous deck" }).dispatchEvent("click");
   await expect(score).toHaveText("48%");

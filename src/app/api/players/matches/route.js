@@ -7,7 +7,7 @@ import { createMatchesHandler, matchError } from "./handler.mjs";
 import { resolveFriendDeck } from "./deck.mjs";
 
 export const runtime = "nodejs";
-const summaryColumns = "id,host_id,guest_id,host_name,guest_name,status,revision,winner";
+const summaryColumns = "id,host_id,guest_id,host_name,guest_name,status,revision,winner,kind,friendship_id,deadline,timed_out,rating_delta,active_seat,host_acted,guest_acted";
 const columns = summaryColumns + ",decks,game";
 function checked({ data, error }) {
   if (error) throw error;
@@ -18,18 +18,31 @@ function store() {
   const db = createSupabaseAdmin();
   const membership = id => `host_id.eq.${id},guest_id.eq.${id}`;
   return {
+    async ranked(actor, action, deck, ticketId) {
+      const result = await db.rpc("player_ranked", { p_actor: actor, p_action: action, p_deck: deck ?? null, p_ticket: ticketId ?? null });
+      if (result.error?.message === "profile_required") throw matchError(409, "Choose a player name in Profile before joining Ranked.");
+      if (result.error?.message === "ranked_full") throw matchError(409, "You already have three Ranked matches. Finish one before searching again.");
+      return checked(result);
+    },
+    async expire(actor, id) {
+      checked(await db.rpc("expire_ranked_match", { p_actor: actor, p_id: id }));
+    },
     async invite(actor, id) {
       const result = await db.rpc("invite_player_match", { p_actor: actor, p_friendship: id });
       if (result.error?.message === "friend_required") throw matchError(403, "You can only challenge an accepted friend.");
       return checked(result);
     },
     async list(actor) {
-      const byPlayer = () => db.from("player_matches").select(summaryColumns).or(membership(actor))
+      const byPlayer = () => db.from("player_matches")
+        .select(summaryColumns + ",host_deck:decks->0->>name,guest_deck:decks->1->>name"
+          + ",phase:game->>phase,setup_done:game->setupDone,first_seat:game->first,game_turn:game->turn").or(membership(actor))
         .order("updated_at", { ascending: false });
-      const [open, recent] = await Promise.all([
-        byPlayer().in("status", ["invited","selecting","playing"]), byPlayer().eq("status", "finished").limit(5),
+      const [open, ranked, friends] = await Promise.all([
+        byPlayer().in("status", ["invited","selecting","playing"]),
+        byPlayer().eq("kind", "ranked").in("status", ["finished","closed"]).limit(5),
+        byPlayer().eq("kind", "friend").eq("status", "finished").limit(5),
       ]);
-      return [...checked(open), ...checked(recent)];
+      return [...checked(open), ...checked(ranked), ...checked(friends)];
     },
     async read(actor, id) {
       return checked(await db.from("player_matches").select(columns).eq("id", id).or(membership(actor)).maybeSingle());

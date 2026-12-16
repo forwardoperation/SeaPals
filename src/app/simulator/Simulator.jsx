@@ -1,6 +1,11 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  onlineSimulatorState, onlineTurnPresentation, onlineInstance, onlineInspectionId,
+  applyOnlineLayout, pendingOnlineAttack, onlineUpgrades, onlineSearchContext,
+} from "./onlineSimulatorState.mjs";
+import { OnlineMatchMenu, OnlineMatchStatus, OnlineDecision } from "./OnlineMatchControls.jsx";
 import Image from "next/image";
 import { flushSync } from "react-dom";
 import { suppressStunnedAbilityCards, abilityInstanceId, creatureAbilitiesAreStunned, stunCreatureAbilities, clearCreatureAbilityStuns, creatureAbilityCard, onPlayAttackIsAvailable, collectReefAbilityCreatures, getNeurotoxicDefenseFlips, getOpportunistTriggers } from "./reefAbilityRules.mjs";
@@ -119,6 +124,7 @@ import {
   createOpeningCoinResultOverlay,
   formatOpeningCoinSide,
   getOpeningCoinFlipRevealDelay,
+  onlineOpeningCoin,
   resolveOpeningCoinFlip,
 } from "./openingCoinFlip.mjs";
 import {
@@ -4631,6 +4637,14 @@ function getSlotConnectorStyle(position) {
   };
 }
 
+// Online fields come from one seat-scoped revision. A local animation or a
+// simulator effect must never mutate a pile, resolve a roll or advance a turn.
+function useMatchField(remote, field, initialValue) {
+  const local = useState(initialValue);
+  return remote ? [remote[field], ignoreLocalWrite] : local;
+}
+function ignoreLocalWrite() {}
+
 export default function Simulator({
   storyMode = null,
   initialDeckId = null,
@@ -4643,6 +4657,17 @@ export default function Simulator({
   directMatch = false,
 } = {}) {
   const simulatorStorage = appRuntime?.storage ?? (typeof window !== "undefined" ? window.localStorage : null);
+  const online = appRuntime?.online;
+  const onlineMatch = online?.match;
+  const [onlineLayout, setOnlineLayout] = useState(null);
+  const projection = useMemo(() => onlineSimulatorState(onlineMatch, cardsById), [onlineMatch]);
+  const remote = useMemo(() => applyOnlineLayout(projection, onlineLayout, cardsById), [projection, onlineLayout]);
+  const onlineActions = onlineMatch?.game.actions ?? [];
+  const onlineEnd = onlineActions.find(item => item.action.type === "finishSetup" || item.action.type === "endTurn")
+    ?? onlineActions.find(item => item.action.type === "beginAttack");
+  const [onlineChoices, setOnlineChoices] = useState(null);
+  const previousRemote = useRef(remote);
+  const previousRoll = useRef(onlineMatch?.game.lastRoll);
   const isStoryMode = Boolean(storyMode);
   const tutorialRuntime = storyMode?.tutorial ?? null;
   const embeddedLesson = previewExperience ? tutorialRuntime?.lesson ?? null : null;
@@ -4679,9 +4704,9 @@ export default function Simulator({
     (isStoryMode ? storyPlayerDeckSnapshot?.name : initialCustomDeck?.name) ??
     getPlayableDeckById(initialPlayerDeckId)?.name ??
     initialPlayerDeckId;
-  const initialVictoryTarget = isStoryMode ? storyVictoryTarget : 30;
-  const initialOpponentDifficulty = isStoryMode ? storyDifficulty : OpponentDifficulty.MEDIUM;
-  const opponentHudLabel = isStoryMode ? storyOpponentName : "Rival Reef";
+  const initialVictoryTarget = remote?.victoryTarget ?? (isStoryMode ? storyVictoryTarget : 30);
+  const initialOpponentDifficulty = isStoryMode ? storyDifficulty : normalizeOpponentDifficulty(appRuntime?.opponentDifficulty);
+  const opponentHudLabel = online ? online.peer : isStoryMode ? storyOpponentName : "Rival Reef";
   const [tutorialContract] = useState(() => tutorialRuntime
     ? createSimulatorTutorialContract(tutorialRuntime.contract ?? tutorialRuntime)
     : null);
@@ -4689,7 +4714,7 @@ export default function Simulator({
   const tutorialGameplayRandomSeed = Number.isInteger(embeddedLesson?.randomSeed)
     ? embeddedLesson.randomSeed >>> 0
     : 0x5EA9A15;
-  const simulatorResumeEnabled = Boolean(previewExperience && !isStoryMode && !tutorialRuntime);
+  const simulatorResumeEnabled = Boolean(!online && previewExperience && !isStoryMode && !tutorialRuntime);
   const simulatorAnalyticsEnabled = Boolean(previewExperience && !isStoryMode && !tutorialRuntime && !appRuntime);
   const simulatorAnalyticsRef = useRef(null);
   const simulatorAnalyticsLegacyResumeRef = useRef(false);
@@ -4755,7 +4780,7 @@ export default function Simulator({
   const tutorialEventIdRef = useRef(0);
   const tutorialCallbacksRef = useRef(tutorialRuntime);
   tutorialCallbacksRef.current = tutorialRuntime;
-  const [initialGame] = useState(() => createInitialGameState(
+  const [initialGame] = useState(() => remote ?? createInitialGameState(
     initialPlayerDeckId,
     initialOpponentDeckId,
     createSeededRandom(tutorialGameplayRandomSeed),
@@ -4796,9 +4821,9 @@ export default function Simulator({
   const [pendingOpponentDifficulty, setPendingOpponentDifficulty] = useState(initialOpponentDifficulty);
   const [victoryTarget, setVictoryTarget] = useState(initialVictoryTarget);
   const [pendingVictoryTarget, setPendingVictoryTarget] = useState(initialVictoryTarget);
-  const [foundationDeck, setFoundationDeck] = useState(initialGame.foundationDeck);
-  const [palsDeck, setPalsDeck] = useState(initialGame.palsDeck);
-  const [hand, setHand] = useState(initialGame.hand);
+  const [foundationDeck, setFoundationDeck] = useMatchField(remote, "foundationDeck", initialGame.foundationDeck);
+  const [palsDeck, setPalsDeck] = useMatchField(remote, "palsDeck", initialGame.palsDeck);
+  const [hand, setHand] = useMatchField(remote, "hand", initialGame.hand);
   useEffect(() => {
     const previousHand = tutorialPreviousHandRef.current;
     tutorialPreviousHandRef.current = [...hand];
@@ -4819,15 +4844,15 @@ export default function Simulator({
     tutorialContract,
     tutorialSeenCardIds,
   ]);
-  const [playerCorals, setPlayerCorals] = useState(initialGame.playerCorals ?? []);
-  const [playerHabitatInstances, setPlayerHabitatInstances] = useState(initialGame.playerHabitatInstances ?? []);
-  const [playerReefCreatureInstances, setPlayerReefCreatureInstances] = useState(initialGame.playerReefCreatureInstances ?? []);
-  const [playerOrphanCreatureInstances, setPlayerOrphanCreatureInstances] = useState(initialGame.playerOrphanCreatureInstances ?? []);
+  const [playerCorals, setPlayerCorals] = useMatchField(remote, "playerCorals", initialGame.playerCorals ?? []);
+  const [playerHabitatInstances, setPlayerHabitatInstances] = useMatchField(remote, "playerHabitatInstances", initialGame.playerHabitatInstances ?? []);
+  const [playerReefCreatureInstances, setPlayerReefCreatureInstances] = useMatchField(remote, "playerReefCreatureInstances", initialGame.playerReefCreatureInstances ?? []);
+  const [playerOrphanCreatureInstances, setPlayerOrphanCreatureInstances] = useMatchField(remote, "playerOrphanCreatureInstances", initialGame.playerOrphanCreatureInstances ?? []);
   const [bubbleBursts, setBubbleBursts] = useState([]);
   const [coralUpgradeCelebrations, setCoralUpgradeCelebrations] = useState([]);
   const [coralUpgradeAnnouncement, setCoralUpgradeAnnouncement] = useState(null);
   const [ecosystemPerimeterFlash, setEcosystemPerimeterFlash] = useState(null);
-  const [opponent, setOpponentState] = useState(() => reconcileOpponentInstances(initialGame.opponent, initialGame.opponent));
+  const [opponent, setOpponentState] = useMatchField(remote, "opponent", () => reconcileOpponentInstances(initialGame.opponent, initialGame.opponent));
   const [opponentThinking, setOpponentThinking] = useState(false);
   const opponentThinkingTimerRef = useRef(null);
   const resolveOpponentTurnRef = useRef(null);
@@ -4874,23 +4899,23 @@ export default function Simulator({
   const [panStart, setPanStart] = useState(null);
   const [isOpponentPanning, setIsOpponentPanning] = useState(false);
   const [opponentPanStart, setOpponentPanStart] = useState(null);
-  const [discardPile, setDiscardPile] = useState([]);
-  const [lostZone, setLostZone] = useState([]);
-  const [conditionDeck, setConditionDeck] = useState(initialGame.conditionDeck);
-  const [activeConditionId, setActiveConditionId] = useState(initialGame.activeConditionId ?? null);
-  const [persistentConditionIds, setPersistentConditionIds] = useState([]);
-  const [conditionDensityUses, setConditionDensityUses] = useState({});
-  const [schoolDensityCommitmentsByInstanceId, setSchoolDensityCommitmentsByInstanceId] = useState({});
+  const [discardPile, setDiscardPile] = useMatchField(remote, "discardPile", []);
+  const [lostZone, setLostZone] = useMatchField(remote, "lostZone", []);
+  const [conditionDeck, setConditionDeck] = useMatchField(remote, "conditionDeck", initialGame.conditionDeck);
+  const [activeConditionId, setActiveConditionId] = useMatchField(remote, "activeConditionId", initialGame.activeConditionId ?? null);
+  const [persistentConditionIds, setPersistentConditionIds] = useMatchField(remote, "persistentConditionIds", []);
+  const [conditionDensityUses, setConditionDensityUses] = useMatchField(remote, "conditionDensityUses", {});
+  const [schoolDensityCommitmentsByInstanceId, setSchoolDensityCommitmentsByInstanceId] = useMatchField(remote, "schoolDensityCommitmentsByInstanceId", {});
   const [blueCrabRecycleUsedTurn, setBlueCrabRecycleUsedTurn] = useState(null);
   const [resilienceUsedCardIds, setResilienceUsedCardIds] = useState([]);
-  const [round, setRound] = useState(initialGame.round ?? 0);
-  const [gamePhase, setGamePhase] = useState(initialGame.gamePhase ?? "setup");
-  const [startingPlayer, setStartingPlayer] = useState(initialGame.startingPlayer ?? null);
-  const [openingOpponentTurn, setOpeningOpponentTurn] = useState(false);
+  const [round, setRound] = useMatchField(remote, "round", initialGame.round ?? 0);
+  const [gamePhase, setGamePhase] = useMatchField(remote, "gamePhase", initialGame.gamePhase ?? "setup");
+  const [startingPlayer, setStartingPlayer] = useMatchField(remote, "startingPlayer", initialGame.startingPlayer ?? null);
+  const [openingOpponentTurn, setOpeningOpponentTurn] = useMatchField(remote, "openingOpponentTurn", false);
   const [roundFlash, setRoundFlash] = useState(false);
-  const [turn, setTurn] = useState(initialGame.turn ?? 1);
-  const [rp, setRpState] = useState(initialGame.rp ?? 3);
-  const [hasDrawnThisTurn, setHasDrawnThisTurn] = useState(initialGame.hasDrawnThisTurn ?? false);
+  const [turn, setTurn] = useMatchField(remote, "turn", initialGame.turn ?? 1);
+  const [rp, setRpState] = useMatchField(remote, "rp", initialGame.rp ?? 3);
+  const [hasDrawnThisTurn, setHasDrawnThisTurn] = useMatchField(remote, "hasDrawnThisTurn", initialGame.hasDrawnThisTurn ?? false);
   const [turnDrawSelection, setTurnDrawSelection] = useState(initialGame.turnDrawSelection ?? null);
   const [turnDrawResult, setTurnDrawResult] = useState(null);
   const [compactDrawViewport, setCompactDrawViewport] = useState(true);
@@ -4983,19 +5008,23 @@ export default function Simulator({
   const [actionCooldowns, setActionCooldowns] = useState({});
   const [usedCreatureActions, setUsedCreatureActions] = useState([]);
   const [pendingCreatureAction, setPendingCreatureAction] = useState(null);
-  const [creatureStatuses, setCreatureStatuses] = useState({});
+  const [creatureStatuses, setCreatureStatuses] = useMatchField(remote, "creatureStatuses", {});
   const [poisonImmunityNextPredatorAttack, setPoisonImmunityNextPredatorAttack] = useState(false);
   const [nextOnPlayAttackBonus, setNextOnPlayAttackBonus] = useState(null);
-  const [flashingAlarmAttackBonus, setFlashingAlarmAttackBonus] = useState(null);
+  const [flashingAlarmAttackBonus, setFlashingAlarmAttackBonus] = useMatchField(remote, "flashingAlarmAttackBonus", null);
   const [supportLockSourceId, setSupportLockSourceId] = useState(null);
   const [supportBlockedUntilRound, setSupportBlockedUntilRound] = useState(0);
   const [aideBlockedUntilRound, setAideBlockedUntilRound] = useState(0);
   const playerReefPostCombatRef = useRef(null);
   const reefAbilityStatesRef = useRef(null);
   const [cardsBlockedFromPlayThisTurn, setCardsBlockedFromPlayThisTurn] = useState([]);
-  const [attackContext, setAttackContext] = useState(null);
+  const [selectedAttack, setAttackContext] = useState(null);
+  const queuedAttack = useMemo(() => pendingOnlineAttack(projection, onlineMatch?.game.actions), [projection, onlineMatch]);
+  const attackContext = queuedAttack ?? selectedAttack;
   const [searchContext, setSearchContext] = useState(null);
-  const [gameResult, setGameResult] = useState(null);
+  const [localResult, setGameResult] = useState(null);
+  const gameResult = !online ? localResult : onlineMatch.status !== "finished" ? null
+    : onlineMatch.winner === onlineMatch.seat ? `Victory against ${online.peer}` : `Defeat against ${online.peer}`;
   const [bugReportOpen, setBugReportOpen] = useState(false);
   const [simulatorExitConfirmationOpen, setSimulatorExitConfirmationOpen] = useState(false);
   const [tutorialExitConfirmationOpen, setTutorialExitConfirmationOpen] = useState(false);
@@ -5014,7 +5043,10 @@ export default function Simulator({
   const [inspectedCard, setInspectedCard] = useState(null);
   const handLimitChoiceIdRef = useRef(0);
   const [handLimitDiscardSelection, setHandLimitDiscardSelection] = useState([]);
-  const [eventOverlay, setEventOverlay] = useState(() => embeddedLesson ? null : ({
+  const [eventOverlay, setEventOverlay] = useState(() => online
+    ? (remote.gamePhase === "setup" && remote.startingPlayer && !remote.playerCorals.length && !online.hasSeenToss()
+        ? createOpeningCoinReadyOverlay() : null)
+    : embeddedLesson ? null : ({
     type: "new-game-setup",
     initial: true,
     title: previewExperience && tutorialUsesScriptedScenario
@@ -5037,25 +5069,12 @@ export default function Simulator({
     const flipId = eventOverlay.flipId;
     const systemReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
     const revealTimer = window.setTimeout(() => {
-      if (openingCoinFlipIdRef.current !== flipId) return;
-      openingCoinFlipActiveRef.current = false;
-      setEventOverlay((currentOverlay) => {
-        if (currentOverlay?.type !== OpeningCoinPhase.FLIPPING || currentOverlay.flipId !== flipId) {
-          return currentOverlay;
-        }
-        return createOpeningCoinResultOverlay({
-          result: {
-            landed: currentOverlay.coinLanded,
-            winner: currentOverlay.coinWinner,
-          },
-          opponentName: isStoryMode ? storyOpponentName : "The opponent",
-        });
-      });
+      completeOpeningCoinFlip(flipId);
     }, getOpeningCoinFlipRevealDelay({
       reducedMotion: accessibilityReducedMotion || systemReducedMotion,
     }));
     return () => window.clearTimeout(revealTimer);
-  }, [accessibilityReducedMotion, eventOverlay?.flipId, eventOverlay?.type, isStoryMode, storyOpponentName]);
+  }, [accessibilityReducedMotion, eventOverlay?.flipId, eventOverlay?.type, isStoryMode, storyOpponentName, online?.peer]);
   useEffect(() => {
     if (cardCoinFlip?.phase !== CardCoinPhase.FLIPPING) return undefined;
     const flipId = cardCoinFlip.id;
@@ -5090,10 +5109,77 @@ export default function Simulator({
   const effectRollLockTimerRef = useRef(null);
   const opponentCombatCheckpointIdRef = useRef(0);
   const playerCombatCheckpointIdRef = useRef(0);
-  const [log, setLog] = useState([
+  const [log, setLog] = useMatchField(remote, "log", [
     `New ${initialPlayerDeckName} game started. Setup: play a base Coral or Creature School using your 3 RP.`,
   ]);
-  const [turnLog, setTurnLog] = useState(["Setup began with 3 RP and an eight-card hand."]);
+  const [turnLog, setTurnLog] = useMatchField(remote, "turnLog", ["Setup began with 3 RP and an eight-card hand."]);
+
+  // Polls with the same revision keep the same object. Only a committed move
+  // can invalidate a selection or start an animation for a newly drawn hand.
+  useLayoutEffect(() => {
+    const before = previousRemote.current;
+    previousRemote.current = projection;
+    if (!projection || before === projection) return;
+    // The other reef stays private until Round 1. A poll about the opponent
+    // must not cancel this seat's coin animation, preview, drag or placement.
+    if (before?.gamePhase === "setup" && projection.gamePhase === "setup"
+        && before.isPlayerTurn === projection.isPlayerTurn
+        && before.playerCorals.length === projection.playerCorals.length) return;
+    setTurnDrawSelection(remote.turnDrawSelection);
+    setModal(null);
+    setMobileDrawTrayOpen(false);
+    setPlayingCardId(null);
+    setPlayError("");
+    setSelectedHandCard(null);
+    setAttackContext(null);
+    setInspectedCard(null);
+    // Let a player finish reading the rule while the other reef changes.
+    setEventOverlay(current => current?.type === "condition-detail" && !gameResult
+      && before.round === projection.round ? current : null);
+    setOnlineChoices(null);
+    setSearchContext(null);
+    setPendingCreatureAction(null);
+    const roll = onlineMatch.game.lastRoll;
+    const changedRoll = roll && (roll.sequence != null
+      ? roll.sequence !== previousRoll.current?.sequence
+      : JSON.stringify(roll) !== JSON.stringify(previousRoll.current));
+    previousRoll.current = roll;
+    if (gameResult) {
+      combatResultCheckpointRef.current = null;
+      setCombatResultCheckpoint(null);
+      return;
+    }
+    for (const event of onlineUpgrades(before, projection, cardsById)) {
+      if (!queueCoralUpgradeCelebration(event)) continue;
+      // A polling gap can cover several plays. Don't attribute the entire
+      // change in points to one card across multiple revisions.
+      if (projection.revision === before.revision + 1) {
+        beginBoardStatPresentation(event);
+        queueRpSpendPresentation({ ...event, amount: event.cost, sourceCardId: event.toCardId, label: event.cardName });
+      }
+    }
+    if (changedRoll) {
+      const attacking = roll.attackerSeat === onlineMatch.seat;
+      const damage = roll.outcome.match(/^(\d+) damage$/);
+      const landed = roll.successful ?? (Boolean(damage) || roll.outcome === "Destroyed");
+      beginCombatResultCheckpoint({
+        type: "faceoff-result", sourceCardId: roll.attackerId, defenderCardId: roll.targetId,
+        title: roll.outcome, resultNote: roll.outcome, success: attacking ? landed : !landed,
+        primaryAttackRoll: roll.attackNatural, primaryDefenseRoll: roll.defenseNatural,
+        attackTotal: roll.attackTotal, defenseTotal: roll.defenseTotal,
+        damage: damage ? Number(damage[1]) : undefined,
+      }, { playerRole: attacking ? "attacker" : "defender" });
+    }
+    for (const coral of remote.playerCorals) {
+      if (!before.playerCorals.some(previous => previous.id === coral.id)) queueBubbleBurst(coral.x, coral.y);
+    }
+    if (before?.turnDrawSelection && remote.hand.length > before.hand.length) {
+      const foundations = before.foundationDeck.length - remote.foundationDeck.length;
+      startMobileDrawFlights(remote.hand.slice(before.hand.length).map((cardId, index) => ({
+        cardId, source: index < foundations ? "Foundation" : "Pals", discarded: false,
+      })), before.hand.length);
+    }
+  }, [projection]);
 
   function trackSimulatorAnalytics(event) {
     if (!simulatorAnalyticsEnabled) return;
@@ -6078,14 +6164,17 @@ export default function Simulator({
   const activeCondition = activeConditionId ? cardsById[activeConditionId] : null;
   const activeHandLimit = Number((activeCondition?.effects ?? []).find((effect) => effect.type === "setHandLimit")?.amount ?? Infinity);
   const persistentConditions = persistentConditionIds.map((conditionId) => cardsById[conditionId]).filter(Boolean);
+  const continuingConditions = persistentConditions.filter(card => card.id !== activeConditionId);
   const unsupportedConditionEffects = getUnsupportedConditionEffects(activeCondition);
   const isSetup = gamePhase === "setup";
   const opponentSetupConcealed = previewExperience && isSetup;
   const isStartOfTurn = gamePhase === "draw" && !hasDrawnThisTurn;
   const hasCoralInPlay = playerCorals.length > 0;
-  const opponentTurnInProgress = opponentThinking || gamePhase === "transition" || gamePhase === "opponent";
+  const opponentTurnInProgress = (remote && !remote.isPlayerTurn) || opponentThinking || gamePhase === "transition" || gamePhase === "opponent";
   const turnControlPhaseLocked = gamePhase !== "setup" && gamePhase !== "main";
-  const turnControlDisabled = Boolean(gameResult)
+  const turnControlDisabled = online
+    ? !onlineEnd || online.busy || Boolean(playingCardId || attackContext || eventOverlay || onlineChoices || compactTurnSequence || mobileDrawFlights.length)
+    : Boolean(gameResult)
     || opponentTurnInProgress
     || turnControlPhaseLocked
     || Boolean(pendingHandArrivalFlight)
@@ -6095,14 +6184,19 @@ export default function Simulator({
     || compactOpponentPlaybackLocked
     || (isSetup && !hasCoralInPlay)
     || isStartOfTurn;
-  const turnControlLabel = opponentTurnInProgress
+  const turnControlLabel = online && !remote.isPlayerTurn ? "Waiting"
+    : online && isSetup ? "Finish setup"
+    : onlineEnd?.action.type === "beginAttack" ? "Attack"
+    : opponentTurnInProgress
     ? "Opponent Turn"
     : isSetup
       ? "Begin Round"
       : isStartOfTurn
         ? "Draw First"
         : previewExperience ? "End Turn" : "Next Round";
-  const turnControlDescription = opponentTurnInProgress
+  const turnControlDescription = online ? (opponentTurnInProgress ? `Waiting for ${online.peer}`
+    : isSetup ? (hasCoralInPlay ? "Finish setting up your reef." : "Play a starting Foundation first.") : "Pass to your opponent.")
+    : opponentTurnInProgress
     ? "The opponent turn is in progress."
     : isSetup
       ? "Begin the first round."
@@ -6110,9 +6204,9 @@ export default function Simulator({
         ? "Complete your mandatory draw before taking another action."
         : "End your actions, resolve the opponent turn, and begin the next round.";
   const startTurnRp = getEcosystemStartTurnRp(playerCorals, activeCondition, creatureStatuses);
-  const playerRpCap = getEcosystemRpCap(playerCorals, [...playerHabitats, ...playerReefCreatures, ...getLocallyControlledOrphans(playerOrphanCreatures, "player").flatMap((entry) => [entry.cardId, ...(entry.hostedCardIds ?? [])])], activeCondition, { creatureStatuses, reefCreatureInstances: playerReefCreatureInstances, orphanCreatureInstances: playerOrphanCreatures }, opponent.habitats);
-  const opponentRpCap = getEcosystemRpCap(opponent.corals, [...opponent.habitats, ...opponent.reefCreatures, ...getLocallyControlledOrphans(opponent.orphanCreatures, "opponent").flatMap((entry) => [entry.cardId, ...(entry.hostedCardIds ?? [])])], activeCondition, opponent, playerHabitats);
-  const playerVp = getEcosystemVictoryPoints(playerCorals, playerHabitats, playerReefCreatures, { abilityState: { creatureStatuses, reefCreatureInstances: playerReefCreatureInstances },
+  const playerRpCap = remote?.rpCap ?? getEcosystemRpCap(playerCorals, [...playerHabitats, ...playerReefCreatures, ...getLocallyControlledOrphans(playerOrphanCreatures, "player").flatMap((entry) => [entry.cardId, ...(entry.hostedCardIds ?? [])])], activeCondition, { creatureStatuses, reefCreatureInstances: playerReefCreatureInstances, orphanCreatureInstances: playerOrphanCreatures }, opponent.habitats);
+  const opponentRpCap = remote?.opponent.rpCap ?? getEcosystemRpCap(opponent.corals, [...opponent.habitats, ...opponent.reefCreatures, ...getLocallyControlledOrphans(opponent.orphanCreatures, "opponent").flatMap((entry) => [entry.cardId, ...(entry.hostedCardIds ?? [])])], activeCondition, opponent, playerHabitats);
+  const playerVp = remote?.vp ?? getEcosystemVictoryPoints(playerCorals, playerHabitats, playerReefCreatures, { abilityState: { creatureStatuses, reefCreatureInstances: playerReefCreatureInstances },
     controller: "player",
     localOrphans: playerOrphanCreatures,
     rivalCorals: opponent.corals,
@@ -6141,7 +6235,7 @@ export default function Simulator({
         ...(opponent.reefCreatureInstances ?? []).map((instance) => `reef:${instance.instanceId}`),
         ...(opponent.orphanCreatures ?? []).map((instance) => `orphan:${instance.instanceId}:${(instance.hostedCardIds ?? []).filter(Boolean).join(",")}`),
       ].join("|");
-  const opponentVp = getEcosystemVictoryPoints(opponentCorals, opponent.habitats, opponent.reefCreatures, { abilityState: opponent,
+  const opponentVp = remote?.opponent.vp ?? getEcosystemVictoryPoints(opponentCorals, opponent.habitats, opponent.reefCreatures, { abilityState: opponent,
     controller: "opponent",
     localOrphans: opponent.orphanCreatures,
     rivalCorals: playerCorals,
@@ -6227,6 +6321,7 @@ export default function Simulator({
   );
 
   useEffect(() => {
+    if (online) return;
     if (gameResult || !["draw", "main"].includes(gamePhase) || !Number.isFinite(activeHandLimit)) return;
     if (pendingHandArrivalFlight || mobileDrawFlights.length) return;
     if (
@@ -6578,6 +6673,7 @@ export default function Simulator({
     if (!sequence) return;
     const stage = sequence.stages[sequence.stageIndex];
     if (stage?.kind !== CompactTurnStage.CONDITION) return;
+    if (online) online.acknowledgeTurn(sequence.roundNumber, sequence.owner);
     advanceCompactTurnSequence(sequence.id);
   }
 
@@ -7130,7 +7226,8 @@ export default function Simulator({
     if (!stage) return undefined;
 
     if (stage.kind === CompactTurnStage.TURN) {
-      setCompactTurnAnnouncement(sequence.turnLabel ?? "Turn changed");
+      setCompactTurnAnnouncement(online && sequence.roundNumber
+        ? `Round ${sequence.roundNumber}. ${sequence.turnLabel}` : sequence.turnLabel ?? "Turn changed");
       scheduleCompactTurnTimer(sequence.id, () => advanceCompactTurnSequence(sequence.id), 920);
       return undefined;
     }
@@ -7208,6 +7305,54 @@ export default function Simulator({
     clearCompactTurnAsyncHandles();
     compactTurnSequenceIdRef.current += 1;
   }, []);
+
+  // Online openings use V2's existing banner, condition reader and RP flights.
+  // Start from a committed server turn, including one joined asynchronously.
+  // Never run startRound() or the computer's turn-completion callbacks here.
+  useLayoutEffect(() => {
+    if (!online || !compactTurnPresentationEnabled || !round) return;
+    const active = compactTurnSequenceRef.current;
+    if (gameResult) {
+      if (active) clearCompactTurnPresentation();
+      return;
+    }
+    if (eventOverlay || combatResultCheckpoint) return;
+    if (active && active.id === compactTurnSequenceIdRef.current) {
+      // An opponent may have spent RP or passed while this reader was open.
+      // Keep the card until Continue, then skip any obsolete bank animation.
+      const { turnIncome, turnOwner, turn: actor } = onlineMatch.game;
+      const owner = (turnOwner ?? actor) === onlineMatch.seat ? "player" : "opponent";
+      if (active.stages[active.stageIndex]?.kind !== CompactTurnStage.RP
+          || (turnIncome && active.roundNumber === round && active.owner === owner)) return;
+      online.acknowledgeTurn(active.roundNumber, active.owner);
+      clearCompactTurnPresentation();
+    }
+    const opening = onlineTurnPresentation(onlineMatch, cardsById, online.lastSeenTurn());
+    if (opening) beginCompactTurnSequence(opening, () => {
+      online.acknowledgeTurn(opening.roundNumber, opening.owner);
+    });
+  }, [projection, compactTurnSequence, eventOverlay, combatResultCheckpoint, gameResult, compactTurnPresentationEnabled, round]);
+
+  // Resuming a pending search and playing the source card both enter the
+  // original simulator picker. Let the turn or upgrade finish presenting first.
+  const pendingSearch = onlineMatch?.game.search;
+  const pendingOrder = onlineMatch?.game.deckOrder;
+  const inspectDeck = onlineActions.find(({ action }) => action.type === "effect" && action.pile);
+  const committedSearch = searchContext?.onlineSearch && !searchContext.play;
+  useLayoutEffect(() => {
+    if ((!pendingSearch && !pendingOrder && !inspectDeck) || gameResult || searchContext || eventOverlay || combatResultCheckpoint
+        || compactTurnSequenceRef.current || boardStatPresentationActive || boardStatSequenceRef.current
+        || coralUpgradeCelebrations.length || coralUpgradeCelebrationTimersRef.current.size) return;
+    if (pendingSearch) return openOnlineSearch(pendingSearch);
+    if (pendingOrder) {
+      const { sourceCardId, pile, cardIds } = pendingOrder;
+      setSearchContext({ mode: "reorder-deck", supportCardId: sourceCardId, deckType: pile, topCards: cardIds });
+      setEventOverlay({ type: "reorder-deck", sourceCardId });
+      return;
+    }
+    setEventOverlay({ type: "choose-inspection-deck", sourceCardId: inspectDeck.cardId,
+      title: cardsById[inspectDeck.cardId]?.name, message: "Choose which personal deck to inspect." });
+  }, [pendingSearch, pendingOrder, inspectDeck, gameResult, searchContext, eventOverlay, combatResultCheckpoint, compactTurnSequence, boardStatPresentationActive, coralUpgradeCelebrations]);
 
   useEffect(() => () => {
     clearCompactOpponentPlayback({ updateState: false });
@@ -8632,10 +8777,12 @@ export default function Simulator({
   }, [simulatorAnalyticsEnabled]);
 
   useEffect(() => {
+    if (online) return;
     setRp((current) => Math.min(current, playerRpCap));
   }, [playerRpCap]);
 
   useEffect(() => {
+    if (online) return;
     setOpponent((current) => current.rp > opponentRpCap ? { ...current, rp: opponentRpCap } : current);
   }, [opponentRpCap]);
 
@@ -8804,6 +8951,7 @@ export default function Simulator({
   }, [previewExperience, mobileReefSplit, tutorialBoardCardFocusActive, autoFitPlayerIncludesAllSlots]);
 
   useEffect(() => {
+    if (online) return;
     const result = reconcileFoundationHealthToFixedPoint(playerCorals, playerReefCreatureInstances, playerOrphanCreatures, creatureStatuses);
     if (!result.changed) return;
     setPlayerCorals(result.corals);
@@ -8820,6 +8968,7 @@ export default function Simulator({
   }, [playerCorals, playerReefCreatures, creatureStatuses]);
 
   useEffect(() => {
+    if (online) return;
     const result = reconcileFoundationHealthToFixedPoint(opponent.corals, opponent.reefCreatureInstances ?? opponent.reefCreatures, opponent.orphanCreatures, opponent.creatureStatuses);
     if (!result.changed) return;
     setOpponent((current) => {
@@ -8832,6 +8981,7 @@ export default function Simulator({
   }, [opponent.corals, opponent.reefCreatures, opponent.creatureStatuses]);
 
   useEffect(() => {
+    if (online) return;
     if (["setup", "opponent", "transition"].includes(gamePhase) || opponentThinking || eventOverlay?.opponentSequence || pendingEvents.some((event) => event.opponentSequence)) return;
     if (eventOverlay?.type === "choose-regenerate" || pendingEvents.some((event) => event.type === "choose-regenerate")) return;
     const eventRequiresResolution = Boolean(eventOverlay)
@@ -8848,6 +8998,7 @@ export default function Simulator({
   }, [gamePhase, playerVp, opponentVp, victoryTarget, opponentThinking, eventOverlay?.type, eventOverlay?.opponentSequence, pendingEvents, playingCardId, attackContext, searchContext, pendingCreatureAction, faceoffRolling, effectRollRolling, consumedAttackFlight, combatResultCheckpoint, boardStatPresentationActive, embeddedLessonVictoryGateOpen]);
 
   useEffect(() => {
+    if (online) return;
     if (!gameResult || !localMatch || isStoryMode) return;
     const outcome = /^Victory\b/i.test(gameResult) ? "win" : /^Defeat\b/i.test(gameResult) ? "loss" : "draw";
     appRuntime?.onLocalMatchResult?.({
@@ -8917,7 +9068,7 @@ export default function Simulator({
         : eventOverlay.defenseDice;
       faceoffCommittedPacketRef.current = {
         key: presentationKey,
-        packet: createCombatRollPacket(
+        packet: online ? null : createCombatRollPacket(
           eventOverlay.attackDice,
           defenseExpression,
           nextGameplayRandom,
@@ -9028,6 +9179,9 @@ export default function Simulator({
   }, [modal, hand]);
 
   useEffect(() => {
+    // A peer's private setup move sends a fresh copy of the same hand.
+    // Keep the preview if this exact slot is still being inspected.
+    if (online && isSetup && !playingCardId && handPopoverCardId && mobileSelectedHandCardId === handPopoverCardId) return;
     setMobileSelectedHandIndex(null);
     if (handPopoverCardId) {
       handPopoverReturnFocusRef.current = null;
@@ -9041,7 +9195,60 @@ export default function Simulator({
     if (modal) setMobileHudPanel(null);
   }, [modal]);
 
+  function onlinePlays(cardId) {
+    return onlineActions.filter(({ action }) => action.type === "play" && action.cardId === cardId);
+  }
+
+  function openOnlineSearch(search, play = null) {
+    const context = onlineSearchContext(search, cardsById, play);
+    setSearchContext(context);
+    if (!context.event) return setModal("search");
+    if (["choose-action-search-card", "choose-creature-action-search"].includes(context.event)) {
+      setPendingCreatureAction(context);
+    }
+    setEventOverlay({ type: context.event, sourceCardId: context.sourceCardId });
+  }
+
+  function submitOnlineSearch(cardIds) {
+    if (online.busy || !searchContext?.onlineSearch) return;
+    // Keep the selection intact until the server acknowledges the move.
+    void online.move(searchContext.play
+      ? { ...searchContext.play, searchCardIds: cardIds }
+      : { type: "effect", option: "select", cardIds });
+  }
+
+  function searchCopies(cardId) {
+    const pool = searchContext?.onlineSearch?.cardIds ?? [...foundationDeck, ...palsDeck];
+    return pool.filter(id => id === cardId).length;
+  }
+
+  function onlineSlotPlay(slot, cardId) {
+    const coral = slot && findCoralBySlotId(slot.id);
+    if (!coral) return null;
+    const index = coral.slots.findIndex(candidate => candidate.id === slot.id);
+    return onlinePlays(cardId).find(({ action }) => slot.cardId
+      ? action.host === slot.cardInstanceId && action.slot == null
+      : action.host === coral.id && (action.slot === index || action.slot == null));
+  }
+
+  function submitOnlinePlay(option, position) {
+    if (online.busy) return;
+    if (!option) return setPlayError("Choose a highlighted location for this card.");
+    const { action } = option;
+    const placed = position && onlineMatch.game.first != null ? { ...action, position } : action;
+    setPlayError("");
+    setPlayingCardId(null);
+    setSelectedHandCard(null);
+    setOnlineChoices(null);
+    setModal(null);
+    void online.move(placed);
+  }
+
   function getPlayerCardPlayCost(card) {
+    if (online) {
+      const price = onlinePlays(card?.id)[0]?.cost;
+      if (price != null) return price;
+    }
     return Math.max(0, getCardPlayCost(card, activeCondition) + getOpposingPlayCostModifier(card, opponentCorals, opponent.reefCreatures, opponent.orphanCreatures, opponent));
   }
 
@@ -9138,6 +9345,23 @@ export default function Simulator({
   }
 
   function getPlayError(card, { allowUpcomingMain = false } = {}) {
+    if (online) {
+      if (!card) return "Select a card first.";
+      if (!remote.isPlayerTurn) return `Waiting for ${online.peer}.`;
+      if (remote.turnDrawSelection) return "Draw before playing a card.";
+      if (isSetup && (!isFoundationCard(card) || Number(card.stage ?? 0) > 0)) return "Setup allows base Corals and Creature Schools.";
+      if (isFoundationCard(card) && Number(card.stage ?? 0) > 0) {
+        const matches = playerCorals.filter(coral => cardsById[coral.cardId]?.upgrade?.nextCardId === card.id);
+        if (!matches.length) return `You do not have the previous stage of ${card.name} in your ecosystem.`;
+        if (matches.every(coralIsStunned)) return "A Stunned Coral cannot be upgraded.";
+        if (matches.every(coral => coralIsStunned(coral) || turn <= coral.stageEnteredTurn)) {
+          return `${card.name} must remain in your ecosystem for a full turn before it can be upgraded.`;
+        }
+      }
+      if (onlinePlays(card.id).length) return "";
+      if (getPlayerCardPlayCost(card) > rp) return "Not enough Reef Points.";
+      return "This card has no legal play on the current reef.";
+    }
     if (!card) return "Select a card first.";
     if (gameResult) return "This game has ended. Start a new game to continue playing.";
     if (boardStatSequenceRef.current) return "Wait for the score tokens to finish before playing another card.";
@@ -9508,12 +9732,14 @@ export default function Simulator({
   }
 
   function canUseSlotWithCard(slot, cardId) {
+    if (online) return !slot?.cardId && Boolean(onlineSlotPlay(slot, cardId));
     const card = cardsById[cardId];
     if (!slot || !card) return false;
     return canCardOccupySlot(card, slot) && !slot.cardId;
   }
 
   function canHostCardInSlot(slot, cardId) {
+    if (online) return Boolean(slot?.cardId && onlineSlotPlay(slot, cardId));
     const hostCard = cardsById[slot?.cardId];
     const candidateCard = cardsById[cardId];
     return Boolean(hostCard && candidateCard && canHostSpecialPlacement(hostCard, candidateCard, slot.hostedCardIds));
@@ -9985,6 +10211,7 @@ export default function Simulator({
   }
 
   function attackWithCreature(coralId, slotId) {
+    if (online) return;
     const attackerSlot = playerCorals.find((coral) => coral.id === coralId)?.slots.find((slot) => slot.id === slotId);
     if (attackerSlot?.invasiveOwner === "opponent") {
       pushLog(`${cardsById[attackerSlot.cardId]?.name ?? "That invader"} belongs to the opponent, so you cannot use its actions.`);
@@ -10071,13 +10298,33 @@ export default function Simulator({
     return true;
   }
 
-  function resolvePlayerAttack(targetCoralId, targetSlotId, rollNow = false, stoppedRoll = null) {
+  function resolvePlayerAttack(targetCoralId, targetSlotId, rollNow = false, stoppedRoll = null, chosenMove = null) {
     const selectedTarget = attackContext?.targets.find((target) => target.coralId === targetCoralId && target.slotId === targetSlotId);
     if (!selectedTarget || !canTargetInAttackSequence(attackContext.sequence, selectedTarget.instanceId)) return;
     const attackerCoral = playerCorals.find((coral) => coral.id === attackContext.attackerCoralId);
     const attackerSlot = attackerCoral?.slots.find((slot) => slot.id === attackContext.attackerSlotId);
     const attacker = cardsById[attackContext.attackerCardId ?? attackerSlot?.cardId];
     let attack = attackContext.attackOverride ?? getBasicAttackEffect(attacker);
+    if (online) {
+      const defender = cardsById[selectedTarget.cardId];
+      if (!attacker || !defender || !selectedTarget.onlineMove || online.busy) return;
+      if (!chosenMove && selectedTarget.alternatives?.length > 1) {
+        setOnlineChoices({ options: selectedTarget.alternatives, targetCoralId, targetSlotId });
+        return;
+      }
+      setOnlineChoices(null);
+      const defenseDice = defender.defense?.dice ?? defender.defense;
+      setEventOverlay({
+        type: defenseDice ? "faceoff-ready" : "school-attack-ready",
+        sourceCardId: attacker.id, defenderCardId: defender.id, targetCoralId, targetSlotId,
+        attackerName: attacker.name, defenderName: defender.name, attackerOwner: "player", defenderOwner: "opponent",
+        attackerInstanceId: attackContext.attackerInstanceId, targetInstanceId: selectedTarget.instanceId,
+        attackerBoardOwner: "player", targetBoardOwner: "opponent", attackDice: attack.attackDice, defenseDice,
+        title: `${attacker.name} vs ${defender.name}`, message: `Roll ${attack.attackDice} to attack.`,
+        onlineMove: chosenMove ?? selectedTarget.onlineMove, rollCheckpointId: `online-${onlineMatch.revision}-${++playerCombatCheckpointIdRef.current}`,
+      });
+      return;
+    }
     const combatRandom = stoppedRoll ? createCombatResolutionRandom(stoppedRoll) : nextGameplayRandom;
     let ensnareSummary = "";
     if (rollNow && attack?.ensnare) {
@@ -10949,6 +11196,7 @@ export default function Simulator({
     if (!coral) return;
     const slot = coral.slots.find((s) => s.id === slotId);
     if (!slot) return;
+    if (online) return submitOnlinePlay(onlineSlotPlay(slot, cardId));
     const embeddedLessonPlacementBlock = getEmbeddedLessonPlacementBlock(slot, cardId);
     const academyPlacementBlock = getAcademyPlacementBlock({
       route: scriptedFinishRoute,
@@ -11132,6 +11380,7 @@ export default function Simulator({
     if (!cardId) return;
     const card = cardsById[cardId];
     if (!isFoundationCard(card) || Number(card.stage ?? 0) > 0) return;
+    if (online) return submitOnlinePlay(onlinePlays(cardId)[0], { x, y });
     const coralId = createCoralId(cardId);
     const slots = createCoralSlots(card, coralId);
     const redistributed = redistributeOrphanCreatures([
@@ -11182,6 +11431,7 @@ export default function Simulator({
   function upgradeCoral(coralId, cardId = playingCardId) {
     const nextCard = cardId ? cardsById[cardId] : null;
     if (!nextCard || !isFoundationCard(nextCard) || Number(nextCard.stage ?? 0) <= 0) return;
+    if (online) return submitOnlinePlay(onlinePlays(cardId).find(({ action }) => action.host === coralId));
     const coral = playerCorals.find((candidate) => candidate.id === coralId);
     if (!coral || coralIsStunned(coral)) return;
 
@@ -11864,6 +12114,15 @@ export default function Simulator({
     }
   }
 
+  function repositionPlayerCorals(update) {
+    if (!online) return setPlayerCorals(update);
+    const moved = update(playerCorals);
+    setOnlineLayout(Object.fromEntries(moved.map(coral => [coral.id, {
+      cardId: coral.cardId, x: coral.x, y: coral.y,
+      positions: Object.fromEntries(coral.slots.map(slot => [slot.id, slot.position])),
+    }])));
+  }
+
   function handleEcosystemPointerMove(event) {
     const activeSlotDrag = slotDragStartRef.current;
     if (activeSlotDrag) {
@@ -11875,7 +12134,7 @@ export default function Simulator({
       slotWasDraggedRef.current = true;
       const left = ((event.clientX - rect.left) / rect.width) * 100;
       const top = ((event.clientY - rect.top) / rect.height) * 100;
-      setPlayerCorals((current) =>
+      repositionPlayerCorals((current) =>
         current.map((coral) =>
           coral.id === activeSlotDrag.coralId
             ? {
@@ -11897,7 +12156,7 @@ export default function Simulator({
       const safeZoom = Math.max(0.01, ecosystemZoom);
       const x = ((coralDragStart.startX / 100) * rect.width + dx / safeZoom) / rect.width * 100;
       const y = ((coralDragStart.startY / 100) * rect.height + dy / safeZoom) / rect.height * 100;
-      setPlayerCorals((current) =>
+      repositionPlayerCorals((current) =>
         current.map((coral) =>
           coral.id === coralDragStart.coralId
             ? { ...coral, x, y }
@@ -12165,6 +12424,7 @@ export default function Simulator({
   }
 
   function commitEventState(event) {
+    if (online) return;
     trackCommittedSimulatorEvent(event);
     if (embeddedLesson && event?.type === "faceoff-result" && event.combatAttackerOwner === "opponent") {
       emitTutorialEvent(SIMULATOR_TUTORIAL_ACTION_TYPES.ATTACK_RESOLVED, {
@@ -12236,6 +12496,7 @@ export default function Simulator({
   }
 
   function continueAfterPresentedEvent(event, remainingEvents = []) {
+    if (online) return;
     if (event?.type === "faceoff-result" && playerReefPostCombatRef.current) {
       const combat = playerReefPostCombatRef.current;
       playerReefPostCombatRef.current = null;
@@ -12635,6 +12896,7 @@ export default function Simulator({
     opponentStateOverride = null,
     skipLionfish = false,
   } = {}) {
+    if (online) return;
     const opponentAtBoundary = opponentStateOverride ?? opponent;
     const playerAtBoundary = normalizeProjectedPlayerState({
       corals: playerCorals,
@@ -13401,6 +13663,16 @@ export default function Simulator({
 
   function confirmTurnDraw() {
     if (!turnDrawSelection || turnDrawSelection.foundation + turnDrawSelection.pals !== turnDrawSelection.target) return;
+    if (online) {
+      const { foundation, pals } = turnDrawSelection;
+      const choice = onlineActions.find(({ action, drawCount }) => action.type === "effect" && drawCount
+        && action.foundation === foundation)
+        ?? onlineActions.find(({ action }) => action.type === "drawCards"
+        && action.foundation === foundation && action.pals === pals)
+        ?? onlineActions.find(({ action }) => action.type === "draw" && action.pile === (foundation ? "foundation" : "pals"));
+      if (choice && !online.busy) void online.move(choice.action);
+      return;
+    }
     const authoredDraw = embeddedLesson
       ? getSimulatorV2ExpectedDraw(embeddedLesson, tutorialCurrentCheckpoint)
       : tutorialUsesScriptedScenario && !turnDrawSelection.mode
@@ -13693,6 +13965,22 @@ export default function Simulator({
     const card = cardsById[cardId];
     if (!card) {
       setPlayError("Select a card first.");
+      return;
+    }
+    if (online) {
+      const error = getPlayError(card);
+      if (error) return setPlayError(error);
+      const options = onlinePlays(cardId);
+      setPlayError("");
+      setModal(null);
+      if (options[0]?.search) return openOnlineSearch(options[0].search, options[0].action);
+      if (isFoundationCard(card) || options.some(item => item.action.host != null)) {
+        setPlayingCardId(cardId);
+      } else if (options.some(item => item.action.sacrifice)) {
+        setOnlineChoices({ options, placementPosition });
+      } else {
+        submitOnlinePlay(options[0], card.zone === CreatureZone.OCEAN ? placementPosition : null);
+      }
       return;
     }
     if (playingCardId === cardId) {
@@ -14113,6 +14401,7 @@ export default function Simulator({
   }
 
   function completeEmptySchoolMomentumSearch() {
+    if (online) return submitOnlineSearch([]);
     if (eventOverlay?.type !== "choose-school-momentum") return;
     const sourceCard = cardsById[searchContext?.sourceCardId ?? eventOverlay.sourceCardId];
     const message = `${sourceCard?.name ?? "Momentum"} found no Creature School remaining in your personal decks.`;
@@ -14128,6 +14417,7 @@ export default function Simulator({
   }
 
   function completeSchoolMomentum(cardId) {
+    if (online) return submitOnlineSearch([cardId]);
     if (searchContext?.mode !== "school-momentum" || !searchContext.candidates?.includes(cardId)) return;
     const expectedTutorialTarget = embeddedLesson?.schoolMomentumTargets?.[tutorialCurrentCheckpoint?.id] ?? null;
     if (expectedTutorialTarget && cardId !== expectedTutorialTarget) return;
@@ -14163,6 +14453,11 @@ export default function Simulator({
   }
 
   function chooseInspectionDeck(deckType) {
+    if (online) {
+      const option = onlineActions.find(({ action }) => action.type === "effect" && action.pile === deckType);
+      if (option && !online.busy) void online.move(option.action);
+      return;
+    }
     if (searchContext?.mode !== "choose-inspection-deck" || !["foundation", "pals"].includes(deckType)) return;
     const deck = deckType === "foundation" ? foundationDeck : palsDeck;
     if (!deck.length) return;
@@ -14188,6 +14483,11 @@ export default function Simulator({
   }
 
   function commitDeckInspection(selectedCardId = null) {
+    if (online && pendingOrder) {
+      if (!online.busy) void online.move({ type: "effect", option: "reorder", cardIds: searchContext.topCards });
+      return;
+    }
+    if (online) return submitOnlineSearch(selectedCardId ? [selectedCardId] : []);
     if (!searchContext || !["reorder-deck", "explorer-top-five"].includes(searchContext.mode)) return;
     const supportCard = cardsById[searchContext.supportCardId];
     if (!supportCard || !hand.includes(supportCard.id)) return;
@@ -14217,6 +14517,7 @@ export default function Simulator({
   }
 
   function completeSupportSearch(cardId) {
+    if (online) return submitOnlineSearch([cardId]);
     if (!searchContext?.candidates.includes(cardId)) return;
     const authoredSearchTarget = tutorialUsesScriptedScenario
       ? getScriptedTutorialSearchTargetCardId({
@@ -14261,7 +14562,7 @@ export default function Simulator({
 
   function toggleSupportSearchCard(cardId) {
     if (searchContext?.mode !== "deck" || !searchContext.candidates.includes(cardId) || searchContext.maxSelect <= 1) return;
-    const availableCopies = [...foundationDeck, ...palsDeck].filter((candidateId) => candidateId === cardId).length;
+    const availableCopies = searchCopies(cardId);
     setSearchContext((current) => {
       const selectedCopies = current.selected.filter((selectedId) => selectedId === cardId).length;
       return {
@@ -14274,6 +14575,7 @@ export default function Simulator({
   }
 
   function completeMultipleSupportSearch() {
+    if (online) return submitOnlineSearch(searchContext.selected);
     if (searchContext?.mode !== "deck" || searchContext.maxSelect <= 1 || !searchContext.selected.length) return;
     const supportCard = cardsById[searchContext.supportCardId];
     if (!supportCard || !hand.includes(supportCard.id)) return;
@@ -14301,6 +14603,12 @@ export default function Simulator({
   }
 
   function cancelSupportSearch() {
+    if (online) {
+      if (!searchContext?.play) return;
+      setSearchContext(null);
+      setModal(null);
+      return;
+    }
     setSearchContext(null);
     setTurnDrawSelection(null);
     returnFromSupportFlowToBoard();
@@ -14927,6 +15235,7 @@ export default function Simulator({
   }
 
   function beginCreatureUtilityAction(action, sourceOverride = null) {
+    if (online) return;
     const inspection = sourceOverride?.inspection ?? inspectedCard;
     if (!inspection || inspection.owner !== "player") return;
     const sourceCard = cardsById[inspection.cardId];
@@ -15203,6 +15512,7 @@ export default function Simulator({
   }
 
   function completeCreatureActionSearch(cardId) {
+    if (online) return submitOnlineSearch([cardId]);
     if (!pendingCreatureAction?.candidates?.includes(cardId)) return;
     const sourceCard = cardsById[pendingCreatureAction.sourceCardId];
     if (!sourceCard) return;
@@ -15321,6 +15631,7 @@ export default function Simulator({
   }
 
   function completeActionDeckSearch(cardId) {
+    if (online) return submitOnlineSearch([cardId]);
     if (!pendingCreatureAction?.searchCandidates?.includes(cardId)) return;
     const sourceCard = cardsById[pendingCreatureAction.sourceCardId];
     if (!sourceCard) return;
@@ -15349,6 +15660,7 @@ export default function Simulator({
   }
 
   function completeEmptyCommittedActionSearch() {
+    if (online) return submitOnlineSearch([]);
     if (eventOverlay?.type !== "choose-action-search-card") return;
     const sourceCard = cardsById[pendingCreatureAction?.sourceCardId ?? eventOverlay.sourceCardId];
     const actionName = pendingCreatureAction?.actionName ?? getActionName(pendingCreatureAction?.action) ?? "Search";
@@ -15607,7 +15919,7 @@ export default function Simulator({
   function toggleOnPlaySearchCard(cardId) {
     if (searchContext?.mode !== "onplay-multi-search" || !searchContext.candidates.includes(cardId)) return;
     setSearchContext((current) => {
-      const availableCopies = [...foundationDeck, ...palsDeck].filter((candidateId) => candidateId === cardId).length;
+      const availableCopies = searchCopies(cardId);
       const selectedCopies = current.selected.filter((selectedId) => selectedId === cardId).length;
       const selected = selectedCopies < availableCopies && current.selected.length < current.max
         ? [...current.selected, cardId]
@@ -15617,6 +15929,7 @@ export default function Simulator({
   }
 
   function completeOnPlayMultiSearch(selectedOverride = null) {
+    if (online) return submitOnlineSearch(selectedOverride ?? searchContext.selected);
     if (searchContext?.mode !== "onplay-multi-search") {
       if (eventOverlay?.type === "choose-onplay-multi-search") setEventOverlay(null);
       return;
@@ -20485,6 +20798,10 @@ export default function Simulator({
   }
 
   function endTurn() {
+    if (online) {
+      if (!turnControlDisabled) void online.move(onlineEnd.action);
+      return;
+    }
     if (gamePhase !== "setup" && gamePhase !== "main") return;
     if (turnAdvanceRequestedRef.current) return;
     if (compactTurnSequenceRef.current || compactOpponentPresentationRef.current || boardStatSequenceRef.current) return;
@@ -20579,6 +20896,7 @@ export default function Simulator({
     lionfishSummaryParts = [],
     forcePresentQueuedEvents = false,
   } = {}) {
+    if (online) return;
     setOpponentThinking(false);
     setEventOverlay(null);
     if ((embeddedLesson?.seed?.opponentTurnMode ?? scriptedTutorialScenario?.opponentTurnMode) === "observe") {
@@ -21200,7 +21518,7 @@ export default function Simulator({
     openingCoinFlipActiveRef.current = true;
     const flipId = openingCoinFlipIdRef.current + 1;
     openingCoinFlipIdRef.current = flipId;
-    const result = resolveOpeningCoinFlip({
+    const result = online ? onlineOpeningCoin(onlineMatch.game.first, onlineMatch.seat) : resolveOpeningCoinFlip({
       random: nextGameplayRandom,
       forcedWinner: tutorialUsesScriptedScenario ? OpeningPlayer.PLAYER : null,
     });
@@ -21223,13 +21541,15 @@ export default function Simulator({
           landed: currentOverlay.coinLanded,
           winner: currentOverlay.coinWinner,
         },
-        opponentName: isStoryMode ? storyOpponentName : "The opponent",
+        opponentName: online ? online.peer : isStoryMode ? storyOpponentName : "The opponent",
+        online: Boolean(online),
       });
     });
   }
 
   function chooseOpeningTurn() {
     cancelOpeningCoinFlip();
+    if (online) online.acknowledgeToss();
     const chosenStarter = chooseOpeningPlayer({
       winner: eventOverlay?.coinWinner,
       tutorial: tutorialUsesScriptedScenario,
@@ -21414,10 +21734,11 @@ export default function Simulator({
         try {
           const playerDeckSnapshot = session.playerDeckSnapshot || session.mode === "build"
             ? resolveBuildDeckSnapshot(session.playerDeckSnapshot, saved.selectedDeckId, cardsById) : null;
-          restoredSession = { id: session.id, mode: session.mode, playerDeckSnapshot };
+          // The old CPU ladder is retired. Keep the result ID and deck for resumed games.
+          restoredSession = { id: session.id, mode: session.mode === "ranked" ? "casual" : session.mode, playerDeckSnapshot };
         } catch { /* The board itself can still be resumed as a casual match. */ }
       }
-      // Older checkpoints predate local ranked play and count as casual.
+      // Older checkpoints without match metadata also count as casual.
       setLocalMatch(restoredSession ?? appRuntime.startLocalMatch({
         kind: "custom", playerDeckId: saved.selectedDeckId, opponentDeckId: saved.selectedOpponentDeckId,
       }));
@@ -21831,6 +22152,7 @@ export default function Simulator({
   }
 
   function requestSimulatorExit() {
+    if (online) return appRuntime.onHome();
     if (appRuntime && embeddedLesson && !gameResult) {
       setTutorialExitConfirmationOpen(true);
       return;
@@ -21886,6 +22208,7 @@ export default function Simulator({
   }
 
   function openNewGameSetup() {
+    if (online) return;
     if (isStoryMode) {
       restartStoryGame();
       return;
@@ -22011,7 +22334,7 @@ export default function Simulator({
     : [];
   const compactDeckOrderSourceCard = compactDeckOrderEvent ? cardsById[eventOverlay?.sourceCardId] : null;
   const compactDeckOrderActionName = compactDeckOrderEvent
-    ? pendingCreatureAction?.actionName
+    ? pendingOrder?.actionName ?? pendingCreatureAction?.actionName
       ?? pendingCreatureAction?.action?.name
       ?? (compactDeckOrderSourceCard?.id === "robotic-survey" ? "Survey" : "Reorder")
     : null;
@@ -22037,6 +22360,7 @@ export default function Simulator({
     && !boardInteractionOverlayActive && !faceoffRolling && !effectRollRolling;
   const v2TopChromeHidden = Boolean(previewExperience && (
     fullPageModalOpen
+    || (attackContext && !attackContext.costCommitted && !attackContext.onPlay)
     || mobileHudPanel
     || inspectedCardData
     || handPopoverCardId
@@ -22415,6 +22739,45 @@ export default function Simulator({
       || inspectedCard?.owner !== "player"
       || inspectedCard.reference
     ) return [];
+    if (online) {
+      const source = onlineInspectionId(remote, inspectedCard);
+      if (!source || playingCardId || attackContext || eventOverlay) return [];
+      const groups = new Map();
+      for (const item of onlineActions) {
+        if (item.sourceId !== source || !["attack", "ability"].includes(item.action.type)) continue;
+        const key = `${item.action.type}:${item.action.ability}`;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(item);
+      }
+      return [...groups].map(([id, items]) => {
+        const { action, cost, label } = items[0];
+        const ability = inspectedCardData.actions?.[action.ability];
+        const attack = action.type === "attack" && (parseLegacyAttackAction(ability)
+          || getActionEffects(ability).find(effect => effect.type === EffectType.ATTACK)
+          || getBasicAttackEffect(inspectedCardData));
+        const name = (ability && getActionName(ability)) || attack?.actionName || label.split(" → ")[0];
+        return {
+          id, label: name, text: ability?.text ?? label, cost: cost ?? attack?.actionCost ?? 0,
+          kind: attack ? "attack" : "utility", attackDice: attack?.attackDice,
+          availability: { ready: !online.busy, status: online.busy ? "Sending move" : "Ready" },
+          onActivate: () => {
+            if (online.busy) return;
+            setInspectedCard(null);
+            if (!attack) return void online.move(action);
+            const targets = items.flatMap(item => {
+              const target = onlineInstance(remote, "opponent", item.action.target);
+              return target ? [{ ...target, onlineMove: item.action }] : [];
+            });
+            if (!targets.length) return;
+            setAttackContext(createPlayerAttackContext({
+              attackerCoralId: inspectedCard.coralId, attackerSlotId: inspectedCard.slotId,
+              attackerCardId: inspectedCardData.id, attackerInstanceId: source, attackerActionKey: source,
+              attackOverride: { ...attack, actionName: name },
+            }, inspectedCardData, attack, targets));
+          },
+        };
+      });
+    }
 
     const proxies = [];
     const interactionBlocked = Boolean(
@@ -22689,6 +23052,15 @@ export default function Simulator({
   }
 
   function stopBoardFaceoff() {
+    if (online) {
+      if (!eventOverlay?.onlineMove || online.busy || faceoffRollCommitRef.current) return;
+      faceoffRollCommitRef.current = true;
+      setFaceoffRolling(false);
+      setAttackContext(null);
+      setEventOverlay(null);
+      void online.move(eventOverlay.onlineMove);
+      return;
+    }
     const committedRoll = faceoffCommittedPacketRef.current;
     if (
       !combatBoardFaceoffActive
@@ -22726,7 +23098,17 @@ export default function Simulator({
   ) : null;
   return (
     <main data-app-match-setup={appRuntime && v2NewGameSetupActive ? "" : undefined}
+      data-online-match={onlineMatch?.kind} data-online-turn={remote ? (remote.isPlayerTurn ? "mine" : "theirs") : undefined}
       className={`seapals-game-shell fixed inset-0 z-30 overflow-hidden bg-[#061522] p-2 text-slate-100 sm:p-3${previewExperience ? " seapals-simulator-preview" : ""}${embeddedLesson ? " seapals-embedded-lesson" : ""}${embeddedCompactConditionPanelTeaching ? " seapals-condition-teaching" : ""}${compactRpSourcePresentationActive ? " seapals-rp-source-focus" : ""}${tutorialHelpFloating ? " seapals-tutorial-help-floating" : ""}${tutorialHelpInline ? " seapals-tutorial-help-inline" : ""}${accessibilityReducedMotion ? " seapals-reduced-motion" : ""}${accessibilityHighContrast ? " seapals-high-contrast" : ""}`}>
+      {online && !gameResult && !openingCoinBoardActive && <>
+        <OnlineMatchStatus online={online} placing={Boolean(playingCardId || compactTurnSequence)} />
+        {!pendingSearch && !inspectDeck && !pendingOrder && !remote?.turnDrawSelection?.target && !compactTurnSequence && !eventOverlay && !inspectedCard && !combatResultCheckpoint && (!queuedAttack || onlineChoices) && <OnlineDecision online={online} selection={onlineChoices}
+          onCancel={() => setOnlineChoices(null)}
+          onSelect={option => onlineChoices?.targetSlotId
+            ? resolvePlayerAttack(onlineChoices.targetCoralId, onlineChoices.targetSlotId, false, null, option.action)
+            : onlineChoices ? submitOnlinePlay(option, onlineChoices.placementPosition) : online.move(option.action)}
+          onInspect={cardId => setInspectedCard({ owner: "reference", cardId, reference: true })} />}
+      </>}
       <style jsx global>{`
         .seapals-weakness-camera-focus {
           transition: transform 480ms cubic-bezier(.2, .8, .2, 1);
@@ -26252,6 +26634,17 @@ export default function Simulator({
             text-overflow: ellipsis;
             white-space: nowrap;
           }
+          .seapals-reef-divider-condition:has(.seapals-condition-count) {
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: .25rem;
+          }
+          .seapals-condition-count {
+            padding: .18rem .28rem;
+            border-radius: 1rem;
+            background: #ede9fe;
+            color: #4c1d95;
+            font-size: .62rem;
+          }
           .seapals-reef-divider-condition:hover:not(:disabled) {
             border-color: rgba(224, 231, 255, .9);
             background: linear-gradient(135deg, #4338ca, #7e22ce);
@@ -26871,7 +27264,7 @@ export default function Simulator({
                     <span className="text-lg font-black transition group-hover:-translate-x-0.5">←</span><span className="hidden text-[10px] font-black uppercase tracking-wider sm:inline">{storyReturnLabel}</span>
                   </button>
                 ) : (
-                  <button type="button" onClick={requestSimulatorExit} aria-label="Exit simulator and return home" data-simulator-back-control className="seapals-back-control group flex h-10 items-center gap-2 rounded-xl border border-cyan-300/25 bg-cyan-400/10 px-3 text-cyan-200 shadow-[0_0_24px_rgba(34,211,238,.12)] transition hover:border-cyan-200/50 hover:bg-cyan-300/15">
+                  <button type="button" onClick={requestSimulatorExit} aria-label={online ? (onlineMatch.kind === "ranked" ? "Back to ranked" : "Back to friends") : "Exit simulator and return home"} data-simulator-back-control className="seapals-back-control group flex h-10 items-center gap-2 rounded-xl border border-cyan-300/25 bg-cyan-400/10 px-3 text-cyan-200 shadow-[0_0_24px_rgba(34,211,238,.12)] transition hover:border-cyan-200/50 hover:bg-cyan-300/15">
                     <span className="text-lg font-black transition group-hover:-translate-x-0.5">←</span><span className="hidden text-[10px] font-black uppercase tracking-wider sm:inline">Home</span>
                   </button>
                 )}
@@ -26930,7 +27323,7 @@ export default function Simulator({
                       {activeCondition?.text ? <div className="mt-1 text-[10px] leading-snug text-violet-100/75">{activeCondition.text}</div> : null}
                     </div>
                   ) : null}
-                  <button type="button" onClick={openNewGameSetup} className="w-full rounded-lg px-3 py-2 text-left text-sm font-bold text-slate-200 hover:bg-white/10">{isStoryMode ? "Restart Duel" : "Start New Game"}</button>
+                  {online ? <OnlineMatchMenu online={online} /> : <button type="button" onClick={openNewGameSetup} className="w-full rounded-lg px-3 py-2 text-left text-sm font-bold text-slate-200 hover:bg-white/10">{isStoryMode ? "Restart Duel" : "Start New Game"}</button>}
                   {!appRuntime ? <button type="button" onClick={() => setBugReportOpen(true)} className="mt-1 w-full rounded-lg px-3 py-2 text-left text-sm font-bold text-amber-100 hover:bg-amber-300/10">Report a bug</button> : null}
                   {accessibilitySettingsAvailable ? (
                     <button
@@ -26948,7 +27341,7 @@ export default function Simulator({
                   ) : (
                     <>
                       {!appRuntime ? <a href="/adventure" className="mt-1 block rounded-lg bg-cyan-400/10 px-3 py-2 text-sm font-bold text-cyan-100 hover:bg-cyan-300/20">Play Reefbound Story</a> : null}
-                      <button type="button" onClick={requestSimulatorExit} className="mt-1 block w-full rounded-lg px-3 py-2 text-left text-sm font-bold text-slate-200 hover:bg-white/10">Exit to Home</button>
+                      <button type="button" onClick={requestSimulatorExit} className="mt-1 block w-full rounded-lg px-3 py-2 text-left text-sm font-bold text-slate-200 hover:bg-white/10">{online ? (onlineMatch.kind === "ranked" ? "Back to ranked" : "Back to friends") : "Exit to Home"}</button>
                     </>
                   )}
                 </div>
@@ -26961,7 +27354,7 @@ export default function Simulator({
                 <button type="button" onClick={() => setModal("hand")} className="rounded-lg px-3 py-2 text-xs font-bold text-cyan-100 hover:bg-white/10">Hand ({hand.length})</button>
                 <button type="button" onClick={() => setModal("discard")} className="hidden rounded-lg px-3 py-2 text-xs font-bold text-slate-200 hover:bg-white/10 sm:block">Discard</button>
                 <button type="button" onClick={() => setModal("lost")} className="hidden rounded-lg px-3 py-2 text-xs font-bold text-slate-200 hover:bg-white/10 sm:block">Lost</button>
-                <button type="button" onClick={openNewGameSetup} className="hidden rounded-lg px-3 py-2 text-xs font-bold text-slate-200 hover:bg-white/10 xl:block">{isStoryMode ? "Restart Duel" : "New Game"}</button>
+                {!online && <button type="button" onClick={openNewGameSetup} className="hidden rounded-lg px-3 py-2 text-xs font-bold text-slate-200 hover:bg-white/10 xl:block">{isStoryMode ? "Restart Duel" : "New Game"}</button>}
                 <button type="button" onClick={endTurn} disabled={turnControlDisabled} title={turnControlDescription} aria-busy={opponentTurnInProgress || undefined} className={`seapals-turn-button rounded-lg bg-gradient-to-r from-cyan-500 to-emerald-500 px-3 py-2 text-xs font-black text-slate-950 shadow-lg disabled:cursor-not-allowed disabled:grayscale disabled:opacity-40${tutorialTargetClass("turn-button")}`} data-tutorial-target="turn-button">
                   {turnControlLabel}
                 </button>
@@ -27417,7 +27810,7 @@ export default function Simulator({
                         return (
                           <div key={coral.id} className="absolute h-[210px] w-[180px] -translate-x-1/2 -translate-y-1/2" style={{ left: `calc(50% + ${gridOffset.x}px)`, top: `calc(50% + ${gridOffset.y + opponentFloatingOffset}px)` }}>
                             <button type="button" data-card-id={coral.cardId} data-card-instance-id={`foundation:${coral.id}`} data-rp-source-key={`foundation:${coral.id}`} data-attack-target={isFoundationTarget ? "true" : undefined} data-attack-target-instance={foundationAttackTarget?.instanceId} aria-label={isFoundationTarget ? `Attack ${card?.name}. ${coral.health} of ${coral.maxHealth} HP.` : `Inspect ${card?.name}. ${coral.health} of ${coral.maxHealth} HP${densityBucket ? `; ${densityBucket.used} of ${densityBucket.capacity} School Density used` : ""}.`} data-tutorial-target={isFoundationTarget ? "opponent-board" : undefined} onPointerDown={(event) => event.stopPropagation()} onClick={() => isFoundationTarget ? resolvePlayerAttack(coral.id, "__foundation__") : setInspectedCard({ owner: "opponent", cardId: coral.cardId, coralId: coral.id, slotId: `opponent-foundation-${coral.id}`, foundation: true })} className={`seapals-in-play-card relative z-20 mx-auto block h-[150px] w-[120px] rounded-[1.25rem] shadow-2xl ${isFoundationTarget ? "animate-pulse ring-4 ring-emerald-300" : ""}`}>
-                              <InPlayHoverLabel card={card} zoom={opponentEcosystemZoom} placement="below" />
+                              {!upgradeCelebration && <InPlayHoverLabel card={card} zoom={opponentEcosystemZoom} placement="below" />}
                               <img src={card?.image} alt={card?.name} className="h-full w-full rounded-xl object-contain" />
                               <CoralUpgradeCelebration
                                 celebration={upgradeCelebration}
@@ -27516,16 +27909,19 @@ export default function Simulator({
                     aria-haspopup="dialog"
                     aria-controls="seapals-event-dialog"
                     aria-label={activeCondition ? `Review ${activeCondition.name} Condition details` : "No active Condition"}
+                    aria-description={continuingConditions.length ? `Also in play: ${continuingConditions.map(card => card.name).join(", ")}` : undefined}
                     onPointerDown={(event) => event.stopPropagation()}
                     onClick={openActiveConditionDetails}
                     disabled={!activeCondition || boardInteractionOverlayActive || weaknessFocusActive}
                   >
                     <span data-v2-condition-name>{activeCondition?.name ?? "—"}</span>
+                    {continuingConditions.length > 0 && <span className="seapals-condition-count">+{continuingConditions.length}</span>}
                   </button>
                   <button
                     type="button"
                     className={`seapals-reef-divider-control seapals-reef-divider-turn seapals-turn-button${tutorialTargetClass("turn-button")}`}
                     data-mobile-turn-control
+                    data-online-setup={online && isSetup ? "" : undefined}
                     data-tutorial-target="turn-button"
                     title={turnControlDescription}
                     aria-busy={opponentTurnInProgress || undefined}
@@ -27879,7 +28275,7 @@ export default function Simulator({
                                    if (event.key === "Enter" || event.key === " ") handleCoralClick(coral.id, event);
                                  }}
                                 >
-                                <InPlayHoverLabel card={cardsById[coral.cardId]} zoom={ecosystemZoom} placement="below" />
+                                {!upgradeCelebration && <InPlayHoverLabel card={cardsById[coral.cardId]} zoom={ecosystemZoom} placement="below" />}
                                 <img
                                   src={getCardImage(coral)}
                                   alt={coral.name}
@@ -28181,6 +28577,7 @@ export default function Simulator({
                 <OpeningCoinBoardPresentation
                   active={openingCoinBoardActive}
                   event={eventOverlay}
+                  onlineSeat={onlineMatch?.seat}
                   reducedMotion={accessibilityReducedMotion}
                   onStop={flipForOpeningTurn}
                   onLanded={completeOpeningCoinFlip}
@@ -28638,6 +29035,9 @@ export default function Simulator({
             aria-hidden="true"
             data-compact-turn-banner={compactTurnStage.kind}
           >
+            {online && compactTurnSequence.roundNumber > 0 && (
+              <span className="block text-xs font-black uppercase tracking-[0.18em] text-cyan-800">Round {compactTurnSequence.roundNumber}</span>
+            )}
             <strong>{compactTurnSequence.turnLabel}</strong>
           </div>
         ) : (
@@ -29096,12 +29496,12 @@ export default function Simulator({
 
       {gameResult && (!tutorialLessonWon || (embeddedLesson && embeddedLessonReadyToComplete)) && /^Victory\b/i.test(gameResult) ? (
         <VictoryCelebration
-          summary={matchRewards && <MatchRewards rewards={matchRewards} />}
+          summary={online ? online.resultSummary : matchRewards && <MatchRewards rewards={matchRewards} />}
           message={embeddedLesson
             ? `Victory: ${embeddedLesson.celebration ?? embeddedLesson.completion} ${playerVp}/${victoryTarget} VP goal reached.`
             : gameResult}
           reducedMotion={accessibilityReducedMotion}
-          actions={isStoryMode ? (
+          actions={online ? online.resultActions : isStoryMode ? (
             <>
               {tutorialContract ? (
                 <button type="button" onClick={() => restartStoryGame("result-retry")} className="rounded-full border-2 border-amber-100/85 bg-slate-950/45 px-6 py-2.5 text-sm font-black text-amber-50 transition hover:bg-amber-100/15">
@@ -29142,10 +29542,10 @@ export default function Simulator({
 
       {gameResult && !tutorialLessonWon && /^Defeat\b/i.test(gameResult) ? (
         <DefeatPresentation
-          summary={matchRewards && <MatchRewards rewards={matchRewards} />}
+          summary={online ? online.resultSummary : matchRewards && <MatchRewards rewards={matchRewards} />}
           message={gameResult}
           reducedMotion={accessibilityReducedMotion}
-          actions={isStoryMode ? (
+          actions={online ? online.resultActions : isStoryMode ? (
             <>
               {tutorialContract ? (
                 <button type="button" onClick={() => restartStoryGame("result-retry")} className="rounded-full border-2 border-cyan-100/75 bg-slate-950/45 px-6 py-2.5 text-sm font-black text-cyan-50 transition hover:bg-cyan-100/10">
@@ -29395,7 +29795,9 @@ export default function Simulator({
                   </>
                 ) : conditionDetailEvent ? (
                   <>
-                    <div className="text-[10px] font-black uppercase tracking-[0.22em] text-violet-300">Round {round} Condition</div>
+                    <div className="text-[10px] font-black uppercase tracking-[0.22em] text-violet-300">
+                      {conditionDetailCard?.id === activeConditionId ? `Round ${round} Condition` : "Still in play"}
+                    </div>
                     <h2 id="seapals-event-title" className="mt-1 text-2xl font-black sm:text-3xl">{eventOverlay.title}</h2>
                     <div className="mt-4 rounded-2xl border border-violet-300/30 bg-violet-400/10 p-4">
                       <div className="text-[10px] font-black uppercase tracking-[0.18em] text-violet-200/75">Rule</div>
@@ -29405,6 +29807,23 @@ export default function Simulator({
                       {conditionDetailAppliesToBothReefs ? <span className="rounded-full border border-cyan-300/25 bg-cyan-400/10 px-3 py-1.5">Both reefs</span> : null}
                       <span className="rounded-full border border-violet-300/25 bg-violet-400/10 px-3 py-1.5">{conditionDetailIsPersistent ? "Persistent" : "This round"}</span>
                     </div>
+                    {previewExperience && conditionDetailIsPersistent && (
+                      <p className="mt-3 text-sm font-bold text-violet-100">
+                        Your discount {conditionDensityUses[conditionDetailCard.id] ? "used" : "available"}
+                        {" · "}Opponent’s discount {opponent.conditionDensityUses?.[conditionDetailCard.id] ? "used" : "available"}
+                      </p>
+                    )}
+                    {previewExperience && activeCondition && continuingConditions.length > 0 && (
+                      <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Conditions in play">
+                        {[activeCondition, ...continuingConditions].map(card => (
+                          <button key={card.id} type="button" aria-pressed={conditionDetailCard?.id === card.id}
+                            className="min-h-11 rounded-xl border border-violet-300/40 bg-violet-300/10 px-3 text-sm font-bold text-violet-100 aria-pressed:bg-violet-200 aria-pressed:text-violet-950"
+                            onClick={() => setEventOverlay(current => ({ ...current, sourceCardId: card.id, title: card.name, message: card.text }))}>
+                            {card.name}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </>
                 ) : (
                   <>
@@ -29877,7 +30296,7 @@ export default function Simulator({
                         {searchContext.candidates.map((cardId, index) => {
                           const card = cardsById[cardId];
                           const selectedCopies = searchContext.selected.filter((selectedId) => selectedId === cardId).length;
-                          const availableCopies = [...foundationDeck, ...palsDeck].filter((candidateId) => candidateId === cardId).length;
+                          const availableCopies = searchCopies(cardId);
                           return (
                             <DeckSearchChoice
                               key={cardId}
@@ -29916,7 +30335,7 @@ export default function Simulator({
                 ) : eventOverlay.type === "choose-inspection-deck" ? (
                   <div className="mt-6 grid gap-3 sm:grid-cols-2">
                     {[{ type: "foundation", count: foundationDeck.length }, { type: "pals", count: palsDeck.length }].map((deck) => <button key={deck.type} type="button" disabled={!deck.count} onClick={() => chooseInspectionDeck(deck.type)} className="rounded-2xl border-2 border-cyan-400 bg-cyan-400/10 p-5 text-center font-black hover:bg-cyan-400/25 disabled:opacity-35">{getPersonalDeckDisplayName(deck.type)}<span className="mt-1 block text-sm font-semibold text-cyan-200">{deck.count} cards</span></button>)}
-                    <button type="button" onClick={() => { setSearchContext(null); setEventOverlay(null); returnFromSupportFlowToBoard(); }} className="rounded-full border border-slate-500 px-5 py-2 text-sm font-bold sm:col-span-2">Cancel Inspection</button>
+                    {!online && <button type="button" onClick={() => { setSearchContext(null); setEventOverlay(null); returnFromSupportFlowToBoard(); }} className="rounded-full border border-slate-500 px-5 py-2 text-sm font-bold sm:col-span-2">Cancel Inspection</button>}
                   </div>
                 ) : eventOverlay.type === "reorder-deck" ? (
                   <div className="seapals-compact-order-body">
@@ -29927,7 +30346,7 @@ export default function Simulator({
                     />
                     <div className="seapals-compact-order-footer">
                       <button type="button" data-compact-order-control onClick={() => commitDeckInspection()} className="min-h-11 flex-1 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-black text-slate-950">Confirm Order</button>
-                      <button type="button" data-compact-order-control onClick={() => { setSearchContext(null); setEventOverlay(null); returnFromSupportFlowToBoard(); }} className="min-h-11 rounded-xl border border-slate-500 px-5 py-2.5 text-sm font-bold">Cancel</button>
+                      {!online && <button type="button" data-compact-order-control onClick={() => { setSearchContext(null); setEventOverlay(null); returnFromSupportFlowToBoard(); }} className="min-h-11 rounded-xl border border-slate-500 px-5 py-2.5 text-sm font-bold">Cancel</button>}
                     </div>
                   </div>
                 ) : eventOverlay.type === "choose-explorer-card" ? (
@@ -29944,7 +30363,20 @@ export default function Simulator({
                     ) : (
                       <CompactSearchEmpty detail="No Creatures were found in the top five. Choose None to shuffle them back." />
                     )}
-                    <div className="seapals-compact-search-footer flex shrink-0 gap-2 pt-2"><button type="button" data-compact-search-control autoFocus={!searchContext?.candidates?.length} onClick={() => commitDeckInspection()} className="min-h-11 flex-1 rounded-xl bg-cyan-600 px-4 py-2 text-sm font-black">Choose None</button><button type="button" data-compact-search-control onClick={() => { setSearchContext(null); setEventOverlay(null); returnFromSupportFlowToBoard(); }} className="min-h-11 rounded-xl border border-slate-500 px-4 py-2 text-sm font-bold">Cancel</button></div>
+                    {onlineMatch?.game.deckPeek && (
+                      <div className="flex shrink-0 items-center justify-center gap-2 pt-2" aria-label="Top cards in order" role="group" data-online-peek="">
+                        {onlineMatch.game.deckPeek.cardIds.map((id, index) => (
+                          <button key={index} type="button" data-compact-search-control aria-label={`Inspect ${cardsById[id].name}, card ${index + 1}`}
+                            onClick={() => inspectSearchResult(id)} className="min-h-11 rounded-lg border border-cyan-300/25 p-1">
+                            <img className="h-11 rounded object-contain" alt="" src={getCardImage(cardsById[id])} />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <div className="seapals-compact-search-footer flex shrink-0 gap-2 pt-2">
+                      <button type="button" data-compact-search-control autoFocus={!searchContext?.candidates?.length} onClick={() => commitDeckInspection()} className="min-h-11 flex-1 rounded-xl bg-cyan-600 px-4 py-2 text-sm font-black">Choose None</button>
+                      {!online && <button type="button" data-compact-search-control onClick={() => { setSearchContext(null); setEventOverlay(null); returnFromSupportFlowToBoard(); }} className="min-h-11 rounded-xl border border-slate-500 px-4 py-2 text-sm font-bold">Cancel</button>}
+                    </div>
                   </div>
                 ) : eventOverlay.type === "choose-clear-status-target" ? (
                   <div className="mt-6 grid max-h-80 gap-3 overflow-y-auto sm:grid-cols-2">
@@ -30059,7 +30491,7 @@ export default function Simulator({
                               card={card}
                               onInspect={() => inspectSearchResult(cardId)}
                               onChoose={() => completeActionDeckSearch(cardId)}
-                              meta={`${getPersonalDeckDisplayName(foundationDeck.includes(cardId) ? "Foundation" : "Pals")}${scriptedChoice ? ` · ${tutorialGuide.name}'s lesson target` : ""}`}
+                              meta={`${getPersonalDeckDisplayName(online ? getPersonalDeckType(card) : foundationDeck.includes(cardId) ? "Foundation" : "Pals")}${scriptedChoice ? ` · ${tutorialGuide.name}'s lesson target` : ""}`}
                               tutorialTarget={scriptedChoice ? "script-search-card" : undefined}
                               className={scriptedChoice ? "seapals-tutorial-target" : ""}
                               compact
@@ -30083,9 +30515,13 @@ export default function Simulator({
                         })}
                       </CompactSearchRail>
                     ) : (
-                      <CompactSearchEmpty detail="Cancel the action to return without spending RP." />
+                      <CompactSearchEmpty detail={online ? "No matching cards remain." : "Cancel the action to return without spending RP."} />
                     )}
-                    <div className="seapals-compact-search-footer shrink-0 pt-2"><button type="button" data-compact-search-control autoFocus={!pendingCreatureAction?.candidates?.length} onClick={() => { setPendingCreatureAction(null); setEventOverlay(null); }} className="min-h-11 w-full rounded-xl border border-slate-500 px-5 py-2 text-sm font-bold">Cancel Action</button></div>
+                    {online ? pendingSearch?.min === 0 && (
+                      <button type="button" data-compact-search-control onClick={() => submitOnlineSearch([])} className="min-h-11 shrink-0 rounded-xl bg-cyan-600 px-5 py-2 text-sm font-bold">
+                        {pendingSearch.cardIds.length ? "Choose None" : "Continue"}
+                      </button>
+                    ) : <div className="seapals-compact-search-footer shrink-0 pt-2"><button type="button" data-compact-search-control autoFocus={!pendingCreatureAction?.candidates?.length} onClick={() => { setPendingCreatureAction(null); setEventOverlay(null); }} className="min-h-11 w-full rounded-xl border border-slate-500 px-5 py-2 text-sm font-bold">Cancel Action</button></div>}
                   </div>
                 ) : eventOverlay.type === "choose-action-discard" ? (
                   <div className="mt-6 max-h-80 space-y-2 overflow-y-auto">
@@ -30273,7 +30709,9 @@ export default function Simulator({
                     : modal === "opponent-lost"
                     ? "Public cards in the opponent's Lost Zone are shown here."
                     : modal === "search"
-                    ? `${cardsById[searchContext?.supportCardId]?.name ?? "Support"} · Nothing is spent until you confirm a choice.`
+                    ? committedSearch
+                    ? `${cardsById[searchContext.sourceCardId]?.name} · ${searchContext.onlineSearch.cannotPlayThisTurn ? "The recovered card can be played next turn." : "Finish your selection to continue."}`
+                    : `${cardsById[searchContext?.supportCardId]?.name ?? "Support"} · Nothing is spent until you confirm a choice.`
                     : modal === "recover"
                     ? "Choose a Support card from your discard pile. Recovery costs 2 RP when you confirm; cancel to spend nothing."
                     : modal === "lost-recover"
@@ -30297,11 +30735,13 @@ export default function Simulator({
                     {rp} RP available
                   </div>
                 )}
-                {modal !== "turn-draw" ? <button
+                {modal !== "turn-draw" && (!committedSearch || searchContext.onlineSearch.min === 0) ? <button
                   type="button"
                   data-compact-search-control={modal === "search" ? true : undefined}
                   autoFocus={(modal === "recover" && !modalCards.length) || (modal === "search" && !modalCards.length)}
+                  disabled={online?.busy}
                   onClick={() => {
+                    if (committedSearch) return submitOnlineSearch([]);
                     if (modal === "search" || modal === "recover" || modal === "lost-recover" || modal === "coral-target" || modal === "restock" || modal === "support-draw") cancelSupportSearch();
                     else {
                       if (modal === "recover") setSearchContext(null);
@@ -30313,7 +30753,7 @@ export default function Simulator({
                   className={`min-h-11 min-w-11 rounded-full border px-4 py-2 text-sm font-semibold ${isDarkZoneModal ? "border-white/15 bg-white/5 text-slate-200 hover:bg-white/10" : "border-slate-300 bg-slate-100 text-slate-700"}${tutorialTargetClass("close-modal")}`}
                   data-tutorial-target="close-modal"
                 >
-                  Close
+                  {committedSearch ? modalCards.length ? "Choose None" : "Continue" : "Close"}
                 </button> : null}
               </div>
             </div>
@@ -30491,8 +30931,8 @@ export default function Simulator({
               <div className="seapals-compact-search-body">
                 <div className="seapals-compact-search-facts flex shrink-0 flex-wrap gap-1.5 text-[10px] font-black uppercase tracking-[0.08em] text-cyan-100">
                   <span className="rounded-full border border-cyan-300/25 bg-cyan-400/10 px-2.5 py-1">{searchContext?.maxSelect > 1 ? `Choose up to ${searchContext.maxSelect}` : "Choose 1"}</span>
-                  <span className="rounded-full border border-cyan-300/25 bg-cyan-400/10 px-2.5 py-1">Adds to hand</span>
-                  <span className="rounded-full border border-cyan-300/25 bg-cyan-400/10 px-2.5 py-1">Decks shuffle</span>
+                  <span className="rounded-full border border-cyan-300/25 bg-cyan-400/10 px-2.5 py-1">{searchContext?.onlineSearch?.destination === "deck" ? "Returns to deck" : "Adds to hand"}</span>
+                  {(!online || searchContext?.onlineSearch?.shuffleAfterwards) && <span className="rounded-full border border-cyan-300/25 bg-cyan-400/10 px-2.5 py-1">Decks shuffle</span>}
                 </div>
                 <CompactSearchToolbar count={modalCards.length} onScroll={scrollCompactSearchRail} railRef={compactSearchRailRef} />
                 {modalCards.length ? (
@@ -30500,7 +30940,7 @@ export default function Simulator({
                     {modalCards.map((cardId, cardIndex) => {
                       const card = cardsById[cardId] || { name: cardId };
                       const selectedCopies = searchContext?.selected?.filter((selectedId) => selectedId === cardId).length ?? 0;
-                      const availableCopies = [...foundationDeck, ...palsDeck].filter((candidateId) => candidateId === cardId).length;
+                      const availableCopies = searchCopies(cardId);
                       const tutorialChoice = tutorialHelpTargetActive && tutorialHelp?.targetSearchCardId === cardId;
                       return (
                         <DeckSearchChoice
@@ -30508,7 +30948,7 @@ export default function Simulator({
                           card={card}
                           onInspect={() => inspectSearchResult(cardId)}
                           onChoose={() => searchContext?.maxSelect > 1 ? toggleSupportSearchCard(cardId) : completeSupportSearch(cardId)}
-                          chooseLabel={searchContext?.maxSelect > 1 ? (selectedCopies ? `Selected ${selectedCopies}/${Math.min(availableCopies, searchContext.maxSelect)}` : "Select") : "Add to Hand"}
+                          chooseLabel={searchContext?.maxSelect > 1 ? (selectedCopies ? `Selected ${selectedCopies}/${Math.min(availableCopies, searchContext.maxSelect)}` : "Select") : searchContext?.onlineSearch?.destination === "deck" ? "Return to Deck" : "Add to Hand"}
                           chosen={searchContext?.maxSelect > 1 ? selectedCopies > 0 : undefined}
                           chooseDisabled={Boolean(tutorialUsesScriptedScenario && scriptedFinishRoute?.searchTargetCardId && scriptedFinishRoute.searchTargetCardId !== cardId)}
                           meta={availableCopies > 1 ? `${availableCopies} copies available` : getCardClassLabel(card)}
@@ -30521,7 +30961,7 @@ export default function Simulator({
                     })}
                   </CompactSearchRail>
                 ) : (
-                  <CompactSearchEmpty detail="Close this search to return to your turn. Nothing will be spent." />
+                  <CompactSearchEmpty detail={committedSearch ? "No matching cards remain." : "Close this search to return to your turn. Nothing will be spent."} />
                 )}
                 {searchContext?.maxSelect > 1 ? (
                   <div className="seapals-compact-search-footer flex shrink-0 items-center justify-between gap-3 pt-2">

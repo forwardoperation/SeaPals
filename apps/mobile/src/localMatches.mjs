@@ -1,13 +1,10 @@
 export const LOCAL_MATCHES_KEY = "searealm.match-results.v1";
 
-const RANKS = [
-  { name: "Tidepool", points: 0 },
-  { name: "Reef", points: 30 },
-  { name: "Open Ocean", points: 75 },
-  { name: "Abyss", points: 150 },
-];
+// Preserve historical CPU records for account sync and shop credits. Only
+// the online match service can change a player's competitive standing.
 const MODES = ["casual", "ranked", "build"];
 const OUTCOMES = ["win", "loss", "draw"];
+const localMode = (mode) => mode === "ranked" ? "casual" : mode;
 
 export function createLocalMatch({ kind, previous, playerDeckId }, requestedMode = "casual", requestedSnapshot = null) {
   let mode = "casual";
@@ -24,7 +21,7 @@ export function createLocalMatch({ kind, previous, playerDeckId }, requestedMode
   }
   const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
   const id = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-  return { id, mode, playerDeckSnapshot: playerDeckSnapshot ?? null };
+  return { id, mode: localMode(mode), playerDeckSnapshot: playerDeckSnapshot ?? null };
 }
 
 function isResult(value) {
@@ -47,28 +44,14 @@ export function recordLocalMatchResult(matches, result) {
   if (!isResult(result)) throw new Error("This match has no valid result.");
   if (matches.some(({ id }) => id === result.id)) return matches;
   const { id, mode, outcome, playerDeckId, opponentDeckId } = result;
-  return [...matches, { id, mode, outcome, playerDeckId, opponentDeckId }];
+  return [...matches, { id, mode: localMode(mode), outcome, playerDeckId, opponentDeckId }];
 }
 
 export function summarizeLocalMatches(matches) {
-  let wins = 0, losses = 0, rankedPlayed = 0, rankedWins = 0, points = 0;
-  for (const { mode, outcome } of matches) {
+  let wins = 0, losses = 0;
+  for (const { outcome } of matches) {
     if (outcome === "win") wins++;
     if (outcome === "loss") losses++;
-    if (mode !== "ranked") continue;
-    rankedPlayed++;
-    if (outcome === "win") {
-      rankedWins++;
-      points += 10;
-    } else if (outcome === "loss") {
-      points = Math.max(0, points - 5);
-    }
   }
-  const nextIndex = RANKS.findIndex((tier) => tier.points > points);
-  const current = nextIndex === -1 ? RANKS.at(-1) : RANKS[nextIndex - 1];
-  return {
-    played: matches.length, wins, losses, draws: matches.length - wins - losses,
-    rankedPlayed, rankedWins, points, rank: current.name, rankFloor: current.points,
-    nextRank: RANKS[nextIndex]?.name ?? null, nextRankPoints: RANKS[nextIndex]?.points ?? null,
-  };
+  return { played: matches.length, wins, losses, draws: matches.length - wins - losses };
 }

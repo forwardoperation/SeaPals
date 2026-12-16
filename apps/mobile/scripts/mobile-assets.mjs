@@ -33,7 +33,7 @@ export function mobileAssets(repositoryRoot) {
   async function assets() {
     if (assetFiles) return assetFiles;
     const selected = new Set();
-    for (const folder of ["images/cards", "images/icons", "images/backgrounds"]) {
+    for (const folder of ["images/cards", "images/icons"]) {
       for (const file of await filesIn(path.join(publicRoot, folder))) {
         if (/\.(?:png|webp|jpe?g|svg)$/i.test(file)) selected.add(file);
       }

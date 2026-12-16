@@ -6,9 +6,11 @@ import { Icon } from "./Icon.jsx";
 import OceanBackdrop from "./OceanBackdrop.jsx";
 import DiscoveryPack from "./DiscoveryPack.jsx";
 import { PlayLobby, DeckPicker, LessonLibrary } from "./PlayLobby.jsx";
-import HomeScreen, { HOME_MODES, HomeBalances } from "./HomeScreen.jsx";
+import HomeScreen, { HOME_MODES } from "./HomeScreen.jsx";
+import { CasualSetup, FriendsSetup, RankedSetup } from "./MatchSetup.jsx";
 import { HomeDestinations } from "./HomeDestinations.jsx";
 import { FriendMatchInvites } from "@/components/player/FriendMatchInvites";
+import { useFriendRequestCount } from "@/components/player/useFriendRequestCount.js";
 import { playerRequest } from "./playerRequest.mjs";
 import CustomDeckEditor from "./CustomDeckEditor.jsx";
 import { readCustomDecks, saveCustomDeck, customDeckSnapshot, validateCustomDeck } from "./customDecks.mjs";
@@ -20,6 +22,7 @@ import { COLLECTION_KEY, CARDS_PER_PACK, readCollection, grantPack, openPack, de
 
 const Simulator = lazy(() => import("@/app/simulator/SimulatorV2Experience.jsx"));
 const FriendMatch = lazy(() => import("./FriendMatch.jsx"));
+const Rankings = lazy(() => import("./Rankings.jsx"));
 const FieldNotes = lazy(() => import("./FieldNotes.jsx"));
 const STARTER = prebuiltDecks.find((deck) => deck.id === "coral-garden");
 const PACK_POOL = [...new Set(prebuiltDecks.flatMap((deck) => deck.cards.map(({ cardId }) => cardId)))].filter((id) => cardsById[id]);
@@ -28,7 +31,7 @@ const SETTINGS_KEY = "searealm.settings.v1";
 const ACTIVE_DECK_KEY = "searealm.active-deck.v1";
 const OPPONENT_DECK_KEY = "searealm.opponent-deck.v1";
 const HOME_MODE_KEY = "searealm.home-mode.v1";
-const MATCH_MODE_KEY = "searealm.match-mode.v1";
+const DIFFICULTY_KEY = "searealm.cpu-difficulty.v1";
 const DESTINATIONS = ["profile", "menu", "inbox", "shop"];
 const TABS = [
   { route: "home", label: "Home", icon: "home" },
@@ -37,7 +40,7 @@ const TABS = [
   { route: "shop", label: "Shop", icon: "shop" },
   { route: "profile", label: "Profile", icon: "profile" },
 ];
-const ROUTES = new Set([...TABS.map((tab) => tab.route), ...DESTINATIONS, "lobby", "opponent", "settings", "rules", "play", "setup", "collect", "learn"]);
+const ROUTES = new Set([...TABS.map((tab) => tab.route), ...DESTINATIONS, "casual", "friends", "ranked", "rankings", "lobby", "opponent", "settings", "rules", "play", "setup", "collect", "learn"]);
 function currentRoute() {
   const route = window.location.hash.slice(1);
   if (/^friend-match\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(route)) return route;
@@ -112,15 +115,25 @@ export default function App({ storage, notice }) {
   const [activeDeckId, setActiveDeckId] = useState(() => storage.getItem(ACTIVE_DECK_KEY) ?? STARTER.id);
   const [opponentDeck, setOpponentDeck] = useState(() => getPrebuiltDeckById(storage.getItem(OPPONENT_DECK_KEY)) ?? getPrebuiltDeckById(DEFAULT_PREBUILT_DECK_ID));
   const [homeMode, setHomeMode] = useState(() => {
+    if (route === "rankings" || route === "ranked") return "ranked";
     const saved = storage.getItem(HOME_MODE_KEY);
-    if (saved === "welcome" || HOME_MODES.some(({ id }) => id === saved)) return saved;
-    return currentRoute() === "home" && !storage.getItem(COLLECTION_KEY) && !storage.getItem(LOCAL_MATCHES_KEY)
-      && !storage.getItem(SIMULATOR_V2_LESSON_PROGRESS_KEY) && !getPlayableSimulatorCheckpoint(storage) ? "welcome" : "ranked";
+    if (HOME_MODES.some(({ id }) => id === saved)) return saved;
+    // Account sync may already have persisted empty collections and records
+    // by first paint. Use actual player progress to choose the first mode.
+    if (getPlayableSimulatorCheckpoint(storage)) return "casual";
+    const lessons = parseSimulatorV2LessonProgress(storage.getItem(SIMULATOR_V2_LESSON_PROGRESS_KEY));
+    return readLocalMatches(storage.getItem(LOCAL_MATCHES_KEY)).length || lessons.completedLessonIds.length ? "ranked" : "learn";
   });
-  useEffect(() => {
-    if (homeMode === "welcome") storage.setItem(HOME_MODE_KEY, "welcome");
-  }, [homeMode, storage]);
-  const [matchMode, setMatchMode] = useState(() => storage.getItem(MATCH_MODE_KEY) === "ranked" ? "ranked" : "casual");
+  const [ranked, setRanked] = useState(null);
+  const incoming = useFriendRequestCount(storage.accountId, playerRequest);
+  const [difficulty, setDifficulty] = useState(() => {
+    const saved = storage.getItem(DIFFICULTY_KEY);
+    return ["easy", "medium", "hard"].includes(saved) ? saved : "medium";
+  });
+  function chooseDifficulty(value) {
+    storage.setItem(DIFFICULTY_KEY, value);
+    setDifficulty(value);
+  }
   const [matches, setMatches] = useState(() => readLocalMatches(storage.getItem(LOCAL_MATCHES_KEY)));
   const matchSummary = useMemo(() => summarizeLocalMatches(matches), [matches]);
   const [showReplaceMatch, setShowReplaceMatch] = useState(false);
@@ -129,15 +142,10 @@ export default function App({ storage, notice }) {
     storage.setItem(HOME_MODE_KEY, mode);
     setHomeMode(mode);
   }
-  function prepareMode(mode) {
-    storage.setItem(MATCH_MODE_KEY, mode);
-    setMatchMode(mode);
-  }
   function enterMode(mode, lessonId) {
-    if (homeMode === "welcome") chooseMode(mode);
+    chooseMode(mode);
     if (mode === "learn") return navigate(lessonId ? `lesson/${lessonId}` : "learn");
-    prepareMode(mode);
-    navigate("lobby");
+    navigate(mode);
   }
   function selectDeck(deck) {
     storage.setItem(ACTIVE_DECK_KEY, deck.id);
@@ -176,7 +184,6 @@ export default function App({ storage, notice }) {
     const editingRoute = currentRoute();
     const saved = saveCustomDeck(storage, deck);
     storage.setItem(ACTIVE_DECK_KEY, saved.id);
-    prepareMode(homeMode === "ranked" ? "ranked" : "casual");
     await storage.flush();
     setCustomDecks(readCustomDecks(storage));
     setActiveDeckId(storage.getItem(ACTIVE_DECK_KEY));
@@ -194,13 +201,6 @@ export default function App({ storage, notice }) {
   const [inspected, setInspected] = useState(null);
   const [dexFilter, setDexFilter] = useState("All cards");
   const [search, setSearch] = useState("");
-  function openHomeDestination(target, filter = "All cards") {
-    if (target === "collection") {
-      setDexFilter(filter);
-      setSearch("");
-    }
-    navigate(target);
-  }
   const [pendingPackId, setPendingPackId] = useState(null);
   const [selectedPackId, setSelectedPackId] = useState(null);
   const earnedPackToOpen = useRef(null);
@@ -209,6 +209,7 @@ export default function App({ storage, notice }) {
     const update = () => {
       const nextRoute = currentRoute();
       if (nextRoute !== "play") newMatchRequest.current = false;
+      if (nextRoute === "rankings" || nextRoute === "ranked") setHomeMode("ranked");
       setShowReplaceMatch(false);
       setRevealed(null);
       setInspected(null);
@@ -233,7 +234,10 @@ export default function App({ storage, notice }) {
     if (currentRoute() === "collect") setRevealed(savedPack);
     setPendingPackId(null);
   }, [collection, pendingPackId]);
-  useEffect(() => { storage.setItem(SETTINGS_KEY, JSON.stringify(settings)); }, [settings, storage]);
+  function updateSettings(next) {
+    storage.setItem(SETTINGS_KEY, JSON.stringify(next));
+    setSettings(next);
+  }
   useEffect(() => {
     document.documentElement.dataset.reducedMotion = String(settings.reducedMotion);
   }, [settings.reducedMotion]);
@@ -267,10 +271,11 @@ export default function App({ storage, notice }) {
     },
     onHome: () => navigate(currentRoute() === "setup" ? "lobby" : "home"),
     customDecks: playableCustomDecks,
+    opponentDifficulty: difficulty,
     startLocalMatch: (context) => {
       const selected = playableCustomDecks.find((deck) => deck.id === context.playerDeckId);
       const snapshot = selected && context.kind !== "rematch" ? customDeckSnapshot(selected, collection.cards, cardsById) : null;
-      return createLocalMatch(context, matchMode, snapshot);
+      return createLocalMatch(context, "casual", snapshot);
     },
     onLocalMatchResult,
     getMatchRewards: (id) => getMatchRewards(matches, id),
@@ -298,7 +303,7 @@ export default function App({ storage, notice }) {
       if (currentRoute() === "setup") window.history.replaceState(window.history.state, "", "#play");
     },
     accessibilitySettings: settings,
-  }), [storage, onLessonComplete, settings, matchMode, matches, onLocalMatchResult, playableCustomDecks, collection]);
+  }), [storage, onLessonComplete, settings, difficulty, matches, onLocalMatchResult, playableCustomDecks, collection]);
 
   function revealPack(id) {
     if (pendingPackId) return;
@@ -347,43 +352,53 @@ export default function App({ storage, notice }) {
   const editingDeck = template ? { name: `${template.name} · Custom`, cards: template.cards }
     : editor ? customDecks.find((deck) => deck.id === route.slice(5)) : null;
   const navRoute = TABS.some((tab) => tab.route === route) ? route :
-    editor ? "decks" : route === "collect" ? "collection" : inLobby || playing || route === "learn" ? "home" : "profile";
+    editor ? "decks" : route === "collect" ? "shop" : inLobby || playing || route.startsWith("friend-match/") ||
+      ["casual", "friends", "ranked", "rankings", "learn"].includes(route) ? "home" : "profile";
 
   return <>
-    {showMenuOcean && <OceanBackdrop route={route} reducedMotion={settings.reducedMotion} />}
+    {showMenuOcean && <OceanBackdrop reducedMotion={settings.reducedMotion} />}
     {saveError ? <div className="save-alert" role="alert">{pendingPackId ? "Your pack hasn’t saved yet. Keep the app open and retry to see your cards." : "Your latest progress hasn’t saved yet. Keep the app open."} <button onClick={() => { void storage.flush().catch(() => {}); }}>Retry saving</button></div> : null}
     {message ? <div className="app-toast" role="status">{message}</div> : null}
-    {playing ? <div className="app-game-viewport"><Suspense fallback={<div className={`boot-message${showMenuOcean ? " menu-loading" : ""}`} role="status">Loading game…</div>}>
+    {route.startsWith("friend-match/") ? <Suspense fallback={<div className="boot-message" role="status">Opening match…</div>}>
+      <FriendMatch key={route} matchId={route.slice("friend-match/".length)} decks={[...prebuiltDecks, ...playableCustomDecks]} runtime={runtime} />
+    </Suspense> : playing ? <div className="app-game-viewport"><Suspense fallback={<div className={`boot-message${showMenuOcean ? " menu-loading" : ""}`} role="status">Loading game…</div>}>
       <Simulator key={route} initialDeckId={draftSelected ? STARTER.id : activeDeck.id} initialOpponentDeckId={opponentDeck.id} directMatch={route === "play"}
         initialLessonId={lessonId} onExitTutorial={openLearn} appRuntime={runtime} />
     </Suspense></div> : <div className={`mobile-app ${home ? "home-screen" : inLobby ? "lobby-screen" : "library-screen"}`} data-page={route.split("/")[0]}>
       <header className="app-header">
-        <button className="brand-button" onClick={() => navigate("home")} aria-label="SeaRealm home"><img src="/images/brand/searealm-tcg-logo.png" alt="SeaRealm Trading Card Game" /></button>
-        {home ? <HomeBalances cards={owned.length} packs={unopened.length} credits={wallet.balance} navigate={target => openHomeDestination(target, "Owned")} />
-          : route === "profile" || route === "settings" ? <button className="icon-button" onClick={() => navigate("menu")} aria-label="Menu"><Icon name="menu" /></button>
-          : <button className="icon-button" onClick={() => navigate("settings")} aria-label="Settings"><Icon name="settings" /></button>}
+        {home ? <h1 className="home-welcome">
+          <span>Welcome to</span>
+          <img src="/images/brand/searealm-tcg-logo.png" alt="SeaRealm Trading Card Game" fetchPriority="high" />
+        </h1> : <>
+          <button className="brand-button" onClick={() => navigate("home")} aria-label="SeaRealm home"><img src="/images/brand/searealm-tcg-logo.png" alt="SeaRealm Trading Card Game" /></button>
+          {route === "profile" || route === "settings" ? <button className="icon-button" onClick={() => navigate("menu")} aria-label="Menu"><Icon name="menu" /></button>
+            : <button className="icon-button" onClick={() => navigate("settings")} aria-label="Settings"><Icon name="settings" /></button>}
+        </>}
       </header>
       <main className={`app-content${route === "settings" ? " settings-content" : ""}`}>
-        {home && <FriendMatchInvites activeOnly accountId={storage.accountId} requestPlayer={playerRequest} />}
-        {route.startsWith("friend-match/") && <Suspense fallback={<p role="status">Opening friend match…</p>}>
-          <FriendMatch key={route} matchId={route.slice("friend-match/".length)} decks={[...prebuiltDecks, ...playableCustomDecks]} runtime={runtime} />
+        {home && <FriendMatchInvites activeOnly onRankedChange={setRanked} accountId={storage.accountId} requestPlayer={playerRequest} />}
+        {home && <HomeScreen mode={homeMode} onMode={chooseMode} onStart={enterMode} ranked={ranked}
+          completedLessonIds={progress.completedLessonIds} checkpoint={checkpoint} navigate={navigate} />}
+        {route === "casual" && <CasualSetup difficulty={difficulty} onChange={chooseDifficulty} navigate={navigate} />}
+        {route === "friends" && <FriendsSetup accountId={storage.accountId} onRankedChange={setRanked} />}
+        {route === "rankings" && <Suspense fallback={<p role="status">Opening rankings…</p>}>
+          <Rankings key={storage.accountId} accountId={storage.accountId} />
         </Suspense>}
-        {home && <HomeScreen mode={homeMode} onMode={chooseMode} onStart={enterMode} onInspect={setInspected} activeDeck={activeDeck} matchSummary={matchSummary}
-          completedLessonIds={progress.completedLessonIds} unopened={unopened.length} owned={owned.length} checkpoint={checkpoint}
-          navigate={openHomeDestination}/>}
-        {DESTINATIONS.includes(route) && <HomeDestinations route={route} activeDeck={activeDeck} collection={collection} completedLessonIds={progress.completedLessonIds} matchSummary={matchSummary} wallet={wallet} onPurchase={buyItem}
+        {route === "ranked" && <RankedSetup storage={storage} ranked={ranked} onRankedChange={setRanked}
+          decks={[...prebuiltDecks, ...playableCustomDecks]} initialDeckId={activeDeck.id} />}
+        {DESTINATIONS.includes(route) && <HomeDestinations route={route} ranked={ranked} onRankedChange={setRanked} activeDeck={activeDeck} collection={collection} completedLessonIds={progress.completedLessonIds} matchSummary={matchSummary} wallet={wallet} onPurchase={buyItem}
           storage={storage} saveError={saveError} onRetrySave={() => { void storage.flush().catch(() => {}); }}
           onSelectPack={(id) => { setSelectedPackId(id); navigate("collect"); }}/>}
         {editor && (editingDeck || route === "deck/new"
           ? <CustomDeckEditor key={route} deck={editingDeck} collection={collection} onSave={saveDeck} onCancel={() => navigate("decks")} />
           : <div className="page-heading"><h1>Deck unavailable</h1><button className="secondary-button" onClick={() => navigate("decks")}>Back to decks</button></div>)}
-        {inLobby && <PlayLobby deck={activeDeck} opponentDeck={opponentDeck} choosingOpponent={choosingOpponent} matchMode={matchMode} customDecks={customDecks} deckValidations={deckValidations}
+        {inLobby && <PlayLobby deck={activeDeck} opponentDeck={opponentDeck} choosingOpponent={choosingOpponent} difficulty={difficulty} customDecks={customDecks} deckValidations={deckValidations}
           checkpoint={checkpoint} reducedMotion={settings.reducedMotion} onBrowse={choosingOpponent ? selectOpponent : selectDeck}
           onNext={() => navigate("opponent")} onBack={() => navigate("lobby")}
           onPlay={() => checkpoint ? setShowReplaceMatch(true) : startMatch()} navigate={navigate} />}
         {route === "decks" && <DeckPicker activeDeck={activeDeck} customDecks={customDecks} playableCustomDecks={playableCustomDecks}
           onCreate={() => navigate("deck/new")} onEdit={(deck) => navigate(`deck/${deck.id}`)}
-          onSelect={(deck) => { selectDeck(deck); prepareMode(homeMode === "ranked" ? "ranked" : "casual"); navigate("lobby"); }} />}
+          onSelect={(deck) => { selectDeck(deck); navigate("lobby"); }} />}
         {route === "learn" && <LessonLibrary progress={progress} navigate={navigate} />}
         {route === "collect" && <>
           <div className="library-heading"><h1>Collect</h1></div>
@@ -401,8 +416,8 @@ export default function App({ storage, notice }) {
           setFilter={setDexFilter} search={search} setSearch={setSearch} inspect={setInspected} />}
         {route === "settings" ? <>
           <div className="library-heading"><h1>Settings</h1></div>
-          <section className="settings-panel"><label className="setting-row"><span><strong>Reduce motion</strong><small>Quieter celebrations and less movement.</small></span><input type="checkbox" checked={settings.reducedMotion} onChange={(event) => setSettings({ ...settings, reducedMotion: event.target.checked })} /></label>
-            <label className="setting-row"><span><strong>Reading speed</strong><small>How quickly lesson dialogue appears.</small></span><select value={settings.textSpeed} onChange={(event) => setSettings({ ...settings, textSpeed: event.target.value })}><option value="normal">Normal</option><option value="fast">Fast</option><option value="instant">Instant</option></select></label>
+          <section className="settings-panel"><label className="setting-row"><span><strong>Reduce motion</strong><small>Quieter celebrations and less movement.</small></span><input type="checkbox" checked={settings.reducedMotion} onChange={(event) => updateSettings({ ...settings, reducedMotion: event.target.checked })} /></label>
+            <label className="setting-row"><span><strong>Reading speed</strong><small>How quickly lesson dialogue appears.</small></span><select value={settings.textSpeed} onChange={(event) => updateSettings({ ...settings, textSpeed: event.target.value })}><option value="normal">Normal</option><option value="fast">Fast</option><option value="instant">Instant</option></select></label>
           </section>
           <section className="settings-panel"><h2>Player progress</h2><p>Your decks, cards, credits, and match results sync across devices when you’re online. Check Profile for your sync status.</p><p>Win matches and complete challenges to earn credits. Spend them on digital cards and packs in the Shop.</p><button className="secondary-button" onClick={() => navigate("rules")}>Read the rules</button><p className="version-label">SeaRealm · Preview 0.1.0</p></section>
         </> : null}
@@ -413,11 +428,15 @@ export default function App({ storage, notice }) {
       </main>
     </div>}
     <nav className="app-tabs" aria-label="Main navigation">{TABS.map((tab) =>
-      <button key={tab.route} aria-current={navRoute === tab.route ? "page" : undefined} onClick={() => navigate(tab.route)}>
-        <span className="tab-symbol"><Icon name={tab.icon} /></span>
+      <button key={tab.route} aria-current={navRoute === tab.route ? "page" : undefined} onClick={() => navigate(tab.route)}
+        aria-describedby={tab.route === "profile" && incoming > 0 ? "incoming-friends" : undefined}>
+        <span className="tab-symbol"><Icon name={tab.icon} />
+          {tab.route === "profile" && incoming > 0 && <b className="friend-request-badge" aria-hidden="true">{incoming > 99 ? "99+" : incoming}</b>}
+        </span>
         <span>{tab.label}</span>
       </button>
     )}</nav>
+    <span className="sr-only" aria-live="polite" aria-atomic="true" id="incoming-friends">{incoming > 0 && `${incoming} pending friend request${incoming === 1 ? "" : "s"}`}</span>
     {choosingOpponent && showReplaceMatch && checkpoint && <Modal title="Replace saved match?" className="replace-match-modal" onClose={() => setShowReplaceMatch(false)}>
       <h2>Replace saved match?</h2>
       <p>Starting this match will replace your saved game between {checkpoint.state.localMatch?.playerDeckSnapshot?.name ?? getPlayableDeckById(checkpoint.state.selectedDeckId)?.name ?? "your deck"} and {getPlayableDeckById(checkpoint.state.selectedOpponentDeckId).name}.</p>

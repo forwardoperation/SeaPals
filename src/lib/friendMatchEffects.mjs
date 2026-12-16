@@ -2,6 +2,8 @@ import { addResourceWithinCap, isEcosystemConditionMet, parseLegacyAttackText, p
 import { cardMatchesSearchCriteria, getPersonalDeckType } from "../app/simulator/zoneRules.mjs";
 import { resolveEnsnareForAttack } from "../app/simulator/specialCardRules.mjs";
 import { canTargetInAttackSequence, createAttackSequence, recordAttackResolution } from "../app/simulator/combatRules.mjs";
+import { evaluateCardActionAvailability } from "../app/simulator/cardActionAvailability.mjs";
+import { collectMimicChoices } from "../app/simulator/mimicRules.mjs";
 
 const piles = ["foundation", "pals"];
 const pileName = pile => pile === "foundation" ? "Foundation" : "Pals";
@@ -39,11 +41,90 @@ function authoredEffects(card) {
   if (card.kind === "support") return card.effects ?? [];
   return (card.onPlay ?? []).flatMap(ability => {
     if (typeof ability === "string") return [legacyEffect(ability) ?? { type: "unsupported", text: ability }];
-    return (ability.effects ?? []).map(effect => ({
+    return (ability.effects ?? (ability.effect ? [ability.effect] : [])).map(effect => ({
       ...effect, abilityName: ability.name, text: ability.text,
+      targetTags: effect.targetTags ?? effect.target?.tags ?? ability.targetTags,
       conditionalModifiers: effect.conditionalModifiers ?? ability.conditionalModifiers,
     }));
   });
+}
+
+export function printedAttack(ability) {
+  const printed = typeof ability === "string" ? parseLegacyAttackText(ability)
+    : [ability.effect,...(ability.effects ?? [])].find(e => e?.type === "attack" && e.attackDice);
+  if (!printed) return null;
+  return { ...printed, text:ability.text ?? printed.text,
+    targetTags:printed.targetTags ?? printed.target?.tags ?? ability.targetTags ?? [],
+    skipNextTurn:printed.skipNextTurn || ability.cooldown?.duration === "yourNextTurn" };
+}
+
+function printedUtility(action) {
+  const text = typeof action === "string" ? action : action.text ?? "";
+  const effect = typeof action === "string" ? parseLegacyUtilityText(action) : action.effect;
+  if (!effect && /cloak in darkness:.*coral.*stunned/i.test(text)) return { type:"stunCoral" };
+  if (!effect || !["drawCards","searchDeck","recoverCardFromDiscard","reorderTopDeck","discardThenDraw",
+    "discardThenSearchDeck","rollDiceForResource","grantNextOnPlayAttackBonus","stunCoral","stunCreature",
+    "modifyDefenseRoll","grantDefenseAdvantage","damage","flipCoin","mimicAction"].includes(effect.type)) return null;
+  if (effect.type === "flipCoin" && !["stunCoral","damage","modifyRpGeneration"].includes(effect.onSuccess?.type)) return null;
+  if (effect.type === "searchDeck") return { ...effect, shuffleAfterwards:true, revealToOpponent:effect.revealToOpponent || /show|reveal/i.test(text) };
+  if (effect.type === "recoverCardFromDiscard" && effect.destination === "deck") return { ...effect, shuffleAfterwards:true };
+  return { ...effect, target: effect.target ?? action.target };
+}
+
+function utilityAvailable(game, seat, effect, catalog) {
+  const player = game.players[seat];
+  const count = player.foundation.length + player.pals.length;
+  switch (effect.type) {
+    case "drawCards":
+    case "reorderTopDeck": return count > 0;
+    case "searchDeck": return canSearch(player,effect,catalog);
+    case "recoverCardFromDiscard": return player.discard.length > 0;
+    case "discardThenDraw": return player.hand.length >= effect.discard.min && count > 0;
+    case "discardThenSearchDeck": return player.hand.length >= effect.discard.amount && count > 0;
+    case "flipCoin": return legalBoardTargets(game,seat,effect.onSuccess,catalog).length > 0;
+    case "rollDiceForResource":
+    case "grantNextOnPlayAttackBonus": return true;
+    default: return legalBoardTargets(game,seat,effect,catalog).length > 0;
+  }
+}
+
+function mimicChoices(game, seat, entry, catalog, helpers) {
+  const donors = game.players[1-seat].board.filter(e => !e.stunned).map(e => ({
+    controller:1-seat, instanceId:e.id, card:catalog[e.cardId],
+  }));
+  const action = catalog[entry.cardId].actions[entry.ability];
+  return collectMimicChoices(donors,seat,action,{
+    getAttack:card => printedAttack(card.actions[0]), getUtility:printedUtility,
+  }).filter(copy => copy.attack
+    ? helpers.attackChoices(game,seat,entry.sourceId,copy.attack,catalog).length > 0
+    : utilityAvailable(game,seat,copy.effect,catalog));
+}
+
+// Only the source and printed action index leave the server. Payment, current
+// targets and the effect to enqueue are all resolved from this board revision.
+export function utilityChoices(game, seat, catalog, helpers) {
+  const player = game.players[seat];
+  const options = [];
+  for (const entry of player.board) {
+    const card = catalog[entry.cardId];
+    for (const [index,ability] of (card.actions ?? []).entries()) {
+      const effect = printedUtility(ability);
+      if (!effect) continue;
+      const text = typeof ability === "string" ? ability : ability.text ?? "";
+      const actionName = ability.name ?? text.split(":")[0];
+      const cost = Number(ability.cost?.rp ?? text.match(/cost:\s*(\d+)\s*rp/i)?.[1] ?? 0);
+      const ready = evaluateCardActionAvailability({ actionName, actionCost:cost, availableRp:player.rp,
+        sourceStunned:entry.stunned, currentTurn:game.round, cooldownUntil:entry.utilityCooldown?.[index],
+        usedThisTurn:entry.utilityUses?.[index] === game.round });
+      if (!ready.ready) continue;
+      const pending = { cardId:card.id, sourceId:entry.id, ability:index, effect, remaining:Number(effect.amount) || 1 };
+      if (effect.type === "mimicAction" ? !mimicChoices(game,seat,pending,catalog,helpers).length
+        : !utilityAvailable(game,seat,effect,catalog)) continue;
+      options.push({ label:`${actionName} · ${cost} RP`, cardId:card.id, sourceId:entry.id, cost, pending,
+        action:{type:"ability", source:entry.id, ability:index} });
+    }
+  }
+  return options;
 }
 
 function repeatCount(effect, player) {
@@ -66,7 +147,7 @@ export function queueCardEffects(game, card, sourceId) {
     if (effect.type === "grantAdvantage" || effect.type === "ensnare") continue;
     if (effect.type === "conditionalAttack" && !hasBoardCard(player, effect.requiredHabitatId)) continue;
     if (!supported.has(effect.type)) {
-      game.log = [...game.log.slice(-39), card.name + ": this printed effect is unavailable in friend matches. " + (effect.text ?? effect.type)];
+      game.log = [...game.log.slice(-39), card.name + ": this printed effect is unavailable in online matches. " + (effect.text ?? effect.type)];
       continue;
     }
     const attacks = ["attack", "conditionalAttack"].includes(effect.type);
@@ -79,14 +160,26 @@ export function queueCardEffects(game, card, sourceId) {
 }
 
 function eligibleCards(ids, effect, catalog) {
-  return [...new Set(ids.filter(id => cardMatchesSearchCriteria(catalog[id], effect)))].sort((a, b) =>
+  return [...new Set(searchCopies(ids, effect, catalog))];
+}
+
+function searchCopies(ids, effect, catalog) {
+  // Include physical copies for the selector, but never disclose pile order.
+  return ids.filter(id => matchesFilter(catalog[id], effect)).sort((a, b) =>
     name(catalog, a).localeCompare(name(catalog, b)) || a.localeCompare(b));
 }
 
+function matchesFilter(card, effect) {
+  return cardMatchesSearchCriteria(card,effect)
+    && (!effect.targetStages?.length || effect.targetStages.includes(Number(card.stage ?? 0)));
+}
+
 function legalBoardTargets(game, seat, effect, catalog) {
-  const friendly = ["heal", "modifyHealth", "removeStatusEffects", "moveCard"].includes(effect.type);
+  const friendly = ["heal", "modifyHealth", "removeStatusEffects", "moveCard", "grantDefenseAdvantage", "modifyDefenseRoll"].includes(effect.type);
   return game.players[friendly ? seat : 1 - seat].board.filter(entry => {
     const card = catalog[entry.cardId];
+    if (effect.type === "stunCoral") return card.kind === "coral";
+    if (effect.type === "stunCreature") return card.kind === "creature";
     if (effect.type === "damageFoundation") return effect.targetType === "coral" ? card.kind === "coral" : card.tags?.includes("creature-school");
     if (effect.target?.kind && card.kind !== effect.target.kind) return false;
     if (effect.target?.categories && !effect.target.categories.includes(card.category)) return false;
@@ -107,7 +200,62 @@ function zoneCards(player, entry) {
 }
 
 function canSearch(player, effect, catalog, ids = deckCards(player)) {
-  return ids.some(id => cardMatchesSearchCriteria(catalog[id], effect));
+  return ids.some(id => matchesFilter(catalog[id],effect));
+}
+
+function optionalSearch(entry, catalog) {
+  return entry.effect.type === "chooseFromTopDeck" || entry.effect.optional === true
+    || /\bup to\b/i.test(entry.effect.text ?? catalog[entry.cardId]?.text ?? "");
+}
+
+const searchFilters = ["targetCardId", "targetNameIncludes", "targetZone", "targetKind",
+  "targetTags", "excludeTags", "targetCategories", "targetStages", "requiredStage"];
+
+// This belongs only in the resolving seat's projection. Keep the public filter
+// separate from the internal effect, which can contain other pending choices.
+export function privateCardSearch(game, seat, catalog) {
+  const entry = game.pending[0];
+  if (!entry || game.winner != null || seat !== game.turn) return null;
+  const { effect, cardId, sourceId, ability } = entry;
+  const explorer = effect.type === "chooseFromTopDeck";
+  if (explorer ? !piles.includes(entry.pile)
+    : !["searchDeck", "recoverCardFromDiscard", "recoverCardFromLostZone"].includes(effect.type)) return null;
+  const player = game.players[seat];
+  const cards = explorer ? player[entry.pile].slice(0, effect.amount) : zoneCards(player, entry);
+  const cardIds = searchCopies(cards, effect, catalog);
+  const source = catalog[cardId];
+  const action = source?.actions?.[ability] ?? source?.onPlay?.[0];
+  const actionName = explorer ? "Explore" : effect.abilityName
+    ?? (typeof action === "string" ? action.split(":")[0] : action?.name) ?? "Search";
+  const max = explorer ? 1 : entry.remaining;
+  return {
+    sourceCardId: cardId, sourceId: sourceId ?? null, actionName, effectType: effect.type,
+    effect: Object.fromEntries(searchFilters.filter(key => effect[key] != null).map(key => [key, effect[key]])),
+    cardIds, min: !cardIds.length || optionalSearch(entry, catalog) ? 0 : 1, max,
+    destination: effect.destination ?? "hand", cannotPlayThisTurn: !!effect.cannotPlayThisTurn,
+    revealToOpponent: !!effect.revealToOpponent, shuffleAfterwards: !!(explorer || effect.shuffleAfterwards),
+    ...(explorer && { pile: entry.pile }),
+  };
+}
+
+// The ordinary action gate still needs a matching offered pick for this seat.
+// Validate the entire batch against the current effect before moving any card.
+export function matchesSearchSelection(offered, command) {
+  if (offered.type !== "effect" || command.type !== "effect" || command.option !== "select"
+    || Object.keys(command).length !== 3 || !Array.isArray(command.cardIds)) return false;
+  return command.cardIds.length ? offered.cardId === command.cardIds[0] && typeof offered.cardId === "string"
+    : offered.option === "finish" || offered.option === "unavailable";
+}
+
+function validSearchSelection(game, seat, action, catalog) {
+  const search = privateCardSearch(game, seat, catalog);
+  if (!search || action.cardIds.length < search.min || action.cardIds.length > search.max) return false;
+  for (const cardId of action.cardIds) {
+    const index = search.cardIds.indexOf(cardId);
+    if (index < 0) return false;
+    search.cardIds.splice(index, 1);
+  }
+  return true;
 }
 
 export function canPlayFriendSupport(game, seat, card, catalog) {
@@ -127,6 +275,19 @@ function choicesFor(game, seat, entry, catalog, helpers) {
   const { effect } = entry;
   const player = game.players[seat];
   switch (effect.type) {
+    case "mimicAction": return mimicChoices(game,seat,entry,catalog,helpers).map(copy =>
+      choice(`${copy.donorName} · ${copy.action.mimic.donorActionName}`, { donor:copy.key }));
+    case "flipCoin": return [choice("Flip coin",{option:"apply"})];
+    case "rollDiceForResource": return [choice("Roll " + effect.dice,{option:"apply"})];
+    case "grantNextOnPlayAttackBonus": return [choice("Boost next On Play attack",{option:"apply"})];
+    case "discardThenDraw":
+    case "discardThenSearchDeck": {
+      const options = [...new Set(player.hand)].map(cardId => choice("Discard " + name(catalog,cardId),{cardId}));
+      if (effect.type === "discardThenDraw" && entry.discarded >= effect.discard.min) {
+        options.push(choice("Finish discarding",{option:"finish"}));
+      }
+      return options;
+    }
     case "chooseJes": {
       const available = [];
       if (canSearch(player, effect.alternatives[0], catalog)) available.push(choice("Search for a Habitat", { option: "search" }));
@@ -137,7 +298,8 @@ function choicesFor(game, seat, entry, catalog, helpers) {
       const total = Math.min(entry.remaining, player.foundation.length + player.pals.length);
       const options = [];
       for (let foundation = Math.max(0, total - player.pals.length); foundation <= Math.min(total, player.foundation.length); foundation++) {
-        options.push(choice("Draw " + foundation + " Foundation · " + (total - foundation) + " Pals", { foundation }));
+        options.push({ ...choice("Draw " + foundation + " Foundation · " + (total - foundation) + " Pals", { foundation }),
+          drawCount: entry.remaining });
       }
       return options;
     }
@@ -145,7 +307,7 @@ function choicesFor(game, seat, entry, catalog, helpers) {
     case "recoverCardFromLostZone":
     case "recoverCardFromDiscard": {
       const options = eligibleCards(zoneCards(player, entry), effect, catalog).map(cardId => choice(name(catalog, cardId), { cardId }));
-      if (options.length && (entry.cardId === "restocking" || entry.cardId === "crab-trap" || entry.cardId === "bluestriped-grunt")) {
+      if (options.length && optionalSearch(entry, catalog)) {
         options.push(choice("Finish selection", { option: "finish" }));
       }
       return options;
@@ -179,6 +341,10 @@ function choicesFor(game, seat, entry, catalog, helpers) {
     case "damageFoundation":
     case "modifyHealth":
     case "modifyRpGeneration":
+    case "stunCoral":
+    case "stunCreature":
+    case "grantDefenseAdvantage":
+    case "modifyDefenseRoll":
     case "removeStatusEffects":
       return legalBoardTargets(game, seat, effect, catalog).map(target => choice(name(catalog, target.cardId) + " #" + target.id, { target: target.id }));
     case "attachToCard": {
@@ -197,7 +363,11 @@ export function effectChoices(game, seat, catalog, helpers = {}) {
   const entry = game.pending[0];
   const options = choicesFor(game, seat, entry, catalog, helpers);
   if (!options.length) options.push(choice(name(catalog, entry.cardId) + " · No eligible target", { option: "unavailable" }));
-  return options.map(option => ({ ...option, cardId: entry.cardId, sourceId: entry.sourceId ?? undefined }));
+  return options.map(option => ({
+    ...option, cardId: entry.cardId, sourceId: entry.sourceId ?? undefined,
+    ...(["attack", "conditionalAttack"].includes(entry.effect.type) && option.action.target
+      ? { attackDice: entry.effect.attackDice } : {}),
+  }));
 }
 
 export function privateDeckPeek(game, seat) {
@@ -223,7 +393,7 @@ function targetAmount(effect, player, random) {
   return rollDie(effect.amount.dice, random).total * (effect.amount.multiplier ?? 1);
 }
 
-function attackModifiers(game, seat, entry, targetId, catalog, random) {
+export function attackModifiers(game, seat, entry, targetId, catalog, random) {
   const attack = { ...entry.effect };
   const text = attack.text ?? "";
   const player = game.players[seat];
@@ -233,6 +403,7 @@ function attackModifiers(game, seat, entry, targetId, catalog, random) {
   const victim = catalog[target.cardId];
   const school = victim.tags?.includes("creature-school");
   let bonus = 0;
+  if (victim.id === "man-o-war") bonus += Number(text.match(/add\s*\+?(\d+)\s+if targeting man o['’]? war/i)?.[1] ?? 0);
   if (attack.ecosystemBonus) bonus += cards.filter(c => c.tags?.includes(attack.ecosystemBonus.tag)).length * attack.ecosystemBonus.amount;
   for (const { condition, modifier } of attack.conditionalModifiers ?? []) {
     if (!isEcosystemConditionMet(condition, habitats, cards)) continue;
@@ -258,7 +429,9 @@ function attackModifiers(game, seat, entry, targetId, catalog, random) {
 
 export function resolveCardEffect(game, seat, action, catalog, helpers) {
   const valid = effectChoices(game, seat, catalog, helpers).some(({ action: allowed }) =>
-    Object.keys(action).length === Object.keys(allowed).length && Object.entries(allowed).every(([key, value]) => action[key] === value));
+    action.option === "select"
+      ? matchesSearchSelection(allowed, action) && validSearchSelection(game, seat, action, catalog)
+      : Object.keys(action).length === Object.keys(allowed).length && Object.entries(allowed).every(([key, value]) => action[key] === value));
   if (!valid) throw new Error("That card effect choice is no longer available.");
   const entry = game.pending[0];
   const { effect } = entry;
@@ -275,6 +448,61 @@ export function resolveCardEffect(game, seat, action, catalog, helpers) {
     return;
   }
   switch (effect.type) {
+    case "mimicAction": {
+      const copy = mimicChoices(game,seat,entry,catalog,helpers).find(option => option.key === action.donor);
+      const octopus = player.board.find(e => e.id === entry.sourceId);
+      if (copy.action.mimic.skipNextTurn) (octopus.utilityCooldown ??= {})[entry.ability] = game.round + 2;
+      entry.effect = copy.attack ? { ...copy.attack, type:"attack" } : copy.effect;
+      entry.remaining = copy.attack ? repeatCount(copy.attack,player) : Number(entry.effect.amount) || 1;
+      message(`Copied ${copy.donorName} · ${copy.action.mimic.donorActionName}.`);
+      return;
+    }
+    case "flipCoin": {
+      const face = random() < .5 ? "heads" : "tails";
+      message("Flipped " + face + ".");
+      if (face !== effect.successResult) break;
+      entry.effect = effect.onSuccess;
+      entry.remaining = 1;
+      return;
+    }
+    case "rollDiceForResource": {
+      const roll = rollDie(effect.dice,random);
+      const amount = effect.successValues.includes(roll.total) ? effect.onSuccess.amount : 0;
+      const before = player.rp;
+      grant(amount);
+      message(`Rolled ${roll.total} and collected ${player.rp - before} RP.`);
+      break;
+    }
+    case "grantNextOnPlayAttackBonus":
+      player.nextOnPlayBonus = Number(effect.amount);
+      message(`Next On Play attack this turn gains +${effect.amount}.`);
+      break;
+    case "discardThenSearchDeck":
+    case "discardThenDraw": {
+      if (action.cardId) {
+        transferOne(player.hand,player.discard,action.cardId);
+        entry.discarded = (entry.discarded ?? 0) + 1;
+        message("Discarded " + name(catalog,action.cardId) + ".");
+        if (entry.discarded < (effect.discard.amount ?? effect.discard.max) && player.hand.length) return;
+      }
+      entry.effect = effect.type === "discardThenSearchDeck"
+        ? { type:"searchDeck", revealToOpponent:true, shuffleAfterwards:true, ...effect.search }
+        : { type:"drawCards", amount:entry.discarded };
+      entry.remaining = entry.effect.amount;
+      return;
+    }
+    case "stunCoral":
+    case "stunCreature":
+      enemyTarget.stunned = true;
+      enemyTarget.stunnedUntil = game.round;
+      message(name(catalog,enemyTarget.cardId) + " is stunned through its controller’s next turn.");
+      break;
+    case "grantDefenseAdvantage":
+    case "modifyDefenseRoll":
+      if (effect.type === "grantDefenseAdvantage") friendlyTarget.defenseAdvantage = true;
+      else friendlyTarget.defenseBonusDie = effect.amount.dice;
+      message(name(catalog,friendlyTarget.cardId) + " gains a defensive bonus until your next turn.");
+      break;
     case "chooseJes":
       entry.effect = effect.alternatives[action.option === "search" ? 0 : 1];
       entry.remaining = entry.effect.amount;
@@ -293,7 +521,7 @@ export function resolveCardEffect(game, seat, action, catalog, helpers) {
     case "drawCards": {
       const amount = Math.min(entry.remaining, deckCards(player).length);
       player.hand.push(...player.foundation.splice(0, action.foundation), ...player.pals.splice(0, amount - action.foundation));
-      message("Drew " + amount + " cards.");
+      message("Drew " + amount + (amount === 1 ? " card." : " cards."));
       if (amount < entry.remaining) {
         game.winner = 1 - seat;
         game.phase = "Finished";
@@ -304,15 +532,18 @@ export function resolveCardEffect(game, seat, action, catalog, helpers) {
     case "searchDeck":
     case "recoverCardFromDiscard":
     case "recoverCardFromLostZone": {
-      if (action.cardId) {
-        const pile = getPersonalDeckType(catalog[action.cardId]);
+      const selected = action.cardIds ?? (action.cardId ? [action.cardId] : []);
+      for (const cardId of selected) {
+        const pile = getPersonalDeckType(catalog[cardId]);
         const from = effect.type === "searchDeck" ? pile : effect.type === "recoverCardFromLostZone" ? "lost" : "discard";
-        transferOne(player[from], player[effect.destination === "deck" ? pile : "hand"], action.cardId);
-        if (effect.cannotPlayThisTurn) (player.lockedCards ??= []).push(action.cardId);
+        transferOne(player[from], player[effect.destination === "deck" ? pile : "hand"], cardId);
+        if (effect.cannotPlayThisTurn) (player.lockedCards ??= []).push(cardId);
         message(effect.revealToOpponent || from === "lost" || from === "discard"
-          ? "Selected " + name(catalog, action.cardId) + "." : "Found a card.");
-        if (--entry.remaining > 0 && eligibleCards(zoneCards(player, entry), effect, catalog).length) return;
+          ? "Selected " + name(catalog, cardId) + "." : "Found a card.");
+        entry.remaining--;
       }
+      // Legacy single-card commands may still be midway through a search.
+      if (action.cardId && entry.remaining > 0 && canSearch(player, effect, catalog, zoneCards(player, entry))) return;
       if (effect.shuffleAfterwards) for (const pile of piles) player[pile] = shuffle(player[pile], random);
       break;
     }
@@ -327,9 +558,10 @@ export function resolveCardEffect(game, seat, action, catalog, helpers) {
       const size = Math.min(pile.length, effect.amount);
       if (effect.type === "chooseFromTopDeck") {
         const top = pile.splice(0, size);
-        if (action.cardId) {
-          transferOne(top, player.hand, action.cardId);
-          message("Revealed " + name(catalog, action.cardId) + ".");
+        const cardId = action.cardId ?? action.cardIds?.[0];
+        if (cardId) {
+          transferOne(top, player.hand, cardId);
+          message("Revealed " + name(catalog, cardId) + ".");
         }
         pile.unshift(...shuffle(top, random));
       } else {
@@ -343,6 +575,10 @@ export function resolveCardEffect(game, seat, action, catalog, helpers) {
     case "attack":
     case "conditionalAttack": {
       const attack = attackModifiers(game, seat, entry, action.target, catalog, random);
+      if (entry.ability == null && player.nextOnPlayBonus) {
+        attack.flatBonus += player.nextOnPlayBonus;
+        delete player.nextOnPlayBonus;
+      }
       if (action.ensnare) {
         const flip = resolveEnsnareForAttack(attack, random);
         attack.defenseModifier = (attack.defenseModifier ?? 0) - flip.penalty;
@@ -402,7 +638,7 @@ export function resolveCardEffect(game, seat, action, catalog, helpers) {
       player.board.push({ id: String(++game.serial), cardId: action.cardId, entered: game.round, under: [], host: entry.sourceId });
       message("Attached " + name(catalog, action.cardId) + ".");
       break;
-    default: message("This printed effect is unavailable in friend matches."); break;
+    default: message("This printed effect is unavailable in online matches."); break;
   }
   game.pending.shift();
 }

@@ -173,7 +173,7 @@ export default function VictoryCelebration({
           <ReefVictoryCrest instanceId={instanceId} />
         </div>
 
-        <h2 id={titleId} className={styles.title} data-title="VICTORY">
+        <h2 id={titleId} className={styles.title} data-title="VICTORY" aria-label="Victory">
           VICTORY
         </h2>
 

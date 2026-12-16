@@ -28,7 +28,16 @@ export const test = base.extend({
       account, profile: { displayName: "Lagoon", friendCode: "ABCD1234EF56" },
     } }));
     await page.route("**/api/players/friends", route => route.fulfill({ json: { friends: [] } }));
-    await page.route("**/api/players/matches", route => route.fulfill({ json: { matches: [] } }));
+    const ranked = { place: null, matchId: null, rating: 1000, wins: 0, losses: 0, queued: false };
+    await page.route("**/api/players/matches", route => {
+      const request = route.request();
+      if (request.method() === "POST") {
+        ranked.queued = request.postDataJSON().action === "queue";
+        ranked.expiresAt = ranked.queued ? new Date(Date.now() + 7 * 86400000).toISOString() : null;
+        ranked.queuedDeck = ranked.queued ? "Coral Garden" : null;
+      }
+      return route.fulfill({ json: { accountId: account.id, matches: [], ranked } });
+    });
     await use(page);
   },
 });

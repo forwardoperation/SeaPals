@@ -43,6 +43,7 @@ const state = (overrides = {}) => ({
 
 function runtime(overrides = {}) {
   const context = vm.createContext({
+    online: undefined,
     cardsById, calculateRpBankCap, getCardRpBankCapModifier, collectReefAbilityCreatures, creatureAbilityCard, coralIsStunned,
     createSchoolDensityBucketState, createSimulatorAnalyticsSnapshot, getSimulatorAnalyticsSnapshotDelta,
     playerCorals: [], playerHabitats: [], playerReefCreatureInstances: [], playerOrphanCreatures: [], playerOrphanCreatureInstances: [],

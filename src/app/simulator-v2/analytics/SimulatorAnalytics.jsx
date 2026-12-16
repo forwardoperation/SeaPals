@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { analyticsView, rankedRows } from "./rankedReport.mjs";
 import styles from "./SimulatorAnalytics.module.css";
 
 const METRICS = [
@@ -40,11 +41,16 @@ function downloadReport(data) {
   for (const [key, value] of Object.entries(data.filters ?? {})) rows.push(["filter", key, value]);
   rows.push(["summary", "Matches", "", data.summary?.games]);
   rows.push(["summary", "VP lead changes per match", "", "", data.summary?.games, data.summary?.vpLeadChanges]);
+  saveCsv(rows, data.filters?.cohort ?? "human");
+}
+
+function saveCsv(rows, cohort) {
   const csv = rows.map((row) => row.map((cell) => `"${String(cell ?? "").replaceAll('"', '""')}"`).join(",")).join("\r\n");
   const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = `seapals-v2-${data.filters?.cohort ?? "human"}-${new Date().toISOString().slice(0, 10)}.csv`;
+  const prefix = cohort === "ranked" ? "searealm" : "seapals";
+  link.download = `${prefix}-v2-${cohort}-${new Date().toISOString().slice(0, 10)}.csv`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -86,8 +92,82 @@ function Rankings({ title, description, rows: sourceRows = [], totals, coverage,
   </section>;
 }
 
+function RankedReport({ data }) {
+  const total = data?.overall;
+  const measured = count => count ? `Across ${fmt(count, 0)} matches` : "Waiting for more matches";
+  return <>
+    {data && !total && <section className={styles.emptyState}>
+      <p className={styles.eyebrow}>Ranked beta</p>
+      <h2>Waiting for the first Ranked results</h2>
+      <p>Public statistics appear after {data.minimumGames} finished Ranked matches involving at least {data.minimumPlayers} different players. You can still see your own results in the app.</p>
+      <Link className={styles.primaryButton} href="/app/#ranked">Play Ranked ↗</Link>
+    </section>}
+    {total && <>
+      <SectionTitle eyebrow="01 / Ranked" title="How matches end" description="Each finished match counts once. Average rounds and turn order exclude timeouts." />
+      <div className={styles.metricGrid}>
+        <Metric name="Finished matches" value={fmt(total.games, 0)} detail="Ranked · All time" accent />
+        <Metric name="Average rounds" value={fmt(total.averageRounds)} detail={measured(total.roundGames)} />
+        <Metric name="Going first" value={pct(total.firstWinRate)} detail={total.firstGames ? `Win rate · ${fmt(total.firstGames, 0)} matches` : "Waiting for more matches"} />
+        <Metric name="Going second" value={pct(total.secondWinRate)} detail={total.firstGames ? `Win rate · ${fmt(total.firstGames, 0)} matches` : "Waiting for more matches"} />
+      </div>
+      <section className={styles.panel} aria-label="Ranked match outcomes">
+        <div className={styles.outcomeKey}>
+          <span>{fmt(total.normalWins, 0)} played out</span>
+          <span>{fmt(total.concessions, 0)} conceded</span>
+          <span>{fmt(total.timeouts, 0)} timed out</span>
+        </div>
+        <div className={styles.outcomeBar} aria-hidden="true">
+          {[total.normalWins, total.concessions, total.timeouts].map((n, i) => <i key={i} style={{ flex: n }} />)}
+        </div>
+        <p className={styles.panelDescription}>{pct(total.timeouts / total.games * 100)} of finished matches ended when a player ran out of time.</p>
+        <div className={styles.unanswered}>
+          <h3>Unanswered starts</h3>
+          <p>In <strong>{fmt(total.unansweredStarts, 0)} of {fmt(total.games + total.unansweredStarts, 0)}</strong> Ranked pairings, the 48-hour clock ran out before both players moved. These starts leave ratings unchanged and stay out of finished match totals. Ongoing matches are excluded.</p>
+        </div>
+      </section>
+      <SectionTitle eyebrow="02 / Decks" title="Deck performance" description="Each deck appearance counts toward its win rate. When both players use the same deck, it records two appearances, one win and one loss." />
+      <section className={styles.panel}>
+        {data.decks.length ? <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="Ranked deck results">
+          <table className={styles.rankedDecks}><thead><tr><th scope="col">Deck</th><th scope="col">Matches</th><th scope="col">Appearances</th><th scope="col">Wins</th><th scope="col">Losses</th><th scope="col">Win rate</th></tr></thead>
+            <tbody>{data.decks.map(row => <tr key={row.id}>
+              <th scope="row">{row.name}<small>{fmt(row.games, 0)} matches · {fmt(row.appearances, 0)} appearances</small></th>
+              <td>{fmt(row.games, 0)}</td><td>{fmt(row.appearances, 0)}</td><td>{fmt(row.wins, 0)}</td><td>{fmt(row.losses, 0)}</td>
+              <td>{pct(row.winRate)}<small>{fmt(row.wins, 0)} {row.wins === 1 ? "win" : "wins"} · {fmt(row.losses, 0)} {row.losses === 1 ? "loss" : "losses"}</small></td>
+            </tr>)}</tbody></table>
+        </div> : <p className={styles.emptyInline}>No deck has enough matches and different players to show yet.</p>}
+        <p className={styles.panelDescription}>Each deck needs {data.minimumGames} matches and {data.minimumPlayers} different players using it. Custom decks share one row. Timeouts are excluded.</p>
+      </section>
+      <SectionTitle eyebrow="03 / Matchups" title="Head to head" description="See how the most common deck pairings split their wins. Each pair appears once, regardless of who played first." />
+      <section className={styles.panel} aria-label="Ranked deck matchups">
+        {data.matchups.length ? <ol className={styles.matchupList}>
+          {data.matchups.map(row => <li key={row.deckId + "/" + row.opponentDeckId}>
+            <div className={styles.matchupScores}>
+              <div><strong>{row.deckName}</strong><span>{fmt(row.wins, 0)} {row.wins === 1 ? "win" : "wins"} · {pct(row.winRate)}</span></div>
+              <small>{fmt(row.games, 0)} matches</small>
+              <div><strong>{row.opponentDeckName}</strong><span>{fmt(row.losses, 0)} {row.losses === 1 ? "win" : "wins"} · {pct(row.losses / row.games * 100)}</span></div>
+            </div>
+            <div className={styles.matchupBar} aria-hidden="true"><i style={{ flex: row.wins }} /><i style={{ flex: row.losses }} /></div>
+          </li>)}
+        </ol> : <p className={styles.emptyInline}>No deck pairing has enough results to show yet.</p>}
+        <p className={styles.panelDescription}>A pairing needs {data.minimumGames} matches with {data.minimumPlayers} different players on each side. We exclude timeouts, identical starters and games between two custom decks.</p>
+      </section>
+    </>}
+    <section id="methodology" className={styles.methodology}>
+      <p className={styles.eyebrow}>Ranked results</p><h2>What counts in this report</h2>
+      <div className={styles.methodGrid}>
+        <div><h3>One result per match</h3><p>Only Ranked matches recorded by the game server contribute. Reopening a finished match never counts it twice.</p></div>
+        <div><h3>Timeouts and concessions</h3><p>Once both players move, timeouts count toward finished matches. We leave them out of deck results, rounds and turn order. Concessions count in all measures.</p></div>
+        <div><h3>Small samples</h3><p>Repeated opponents and popular decks can skew a small beta. Check how many matches contributed to each figure. A dash means there is too little data to share.</p></div>
+        <div><h3>Private by design</h3><p>The report and CSV show combined results. Player names, ratings, individual match histories and deck lists stay private.</p></div>
+      </div>
+    </section>
+  </>;
+}
+
 export default function SimulatorAnalytics() {
   const [cohort, setCohort] = useState("human");
+  const [ready, setReady] = useState(false);
+  const ranked = cohort === "ranked";
   const [difficulty, setDifficulty] = useState("all");
   const [deck, setDeck] = useState("all");
   const [period, setPeriod] = useState("30d");
@@ -98,16 +178,39 @@ export default function SimulatorAnalytics() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  function selectView(value) {
+    setCohort(value);
+    setData(null);
+    setError("");
+    setLoading(true);
+  }
+  function changeView(value) {
+    if (cohort === value) return;
+    window.history.replaceState(window.history.state, "", value === "human" ? window.location.pathname + window.location.search : "#" + value);
+    selectView(value);
+  }
   useEffect(() => {
+    function followView() {
+      const view = analyticsView(window.location.hash);
+      if (view && view !== cohort) selectView(view);
+    }
+    followView();
+    setReady(true);
+    window.addEventListener("hashchange", followView);
+    return () => window.removeEventListener("hashchange", followView);
+  }, [cohort]);
+  useEffect(() => {
+    if (!ready) return;
     const controller = new AbortController();
     setLoading(true);
     setError("");
     setData(null);
     async function load() {
       try {
-        const response = await fetch(`/api/simulator/analytics?${new URLSearchParams({ cohort, difficulty, deck, period })}`, { signal: controller.signal });
+        const response = await fetch(ranked ? "/api/simulator/multiplayer" : `/api/simulator/analytics?${new URLSearchParams({ cohort, difficulty, deck, period })}`, { signal: controller.signal });
         const result = await response.json();
         if (!response.ok || result.available === false) throw new Error(result.error ?? "Analytics are temporarily unavailable.");
+        if (ranked && result.scope !== "ranked") throw new Error("Ranked statistics are updating. Please try again soon.");
         if (!controller.signal.aborted) {
           setData(result);
           setOptions(result.options?.decks ?? []);
@@ -120,7 +223,7 @@ export default function SimulatorAnalytics() {
     }
     load();
     return () => controller.abort();
-  }, [cohort, difficulty, deck, period, refresh]);
+  }, [cohort, difficulty, deck, period, refresh, ranked, ready]);
 
   const summary = data?.summary;
   const hasGames = Boolean(summary?.games);
@@ -131,23 +234,36 @@ export default function SimulatorAnalytics() {
 
   return <main className={styles.dashboard}>
     <header className={styles.hero}>
-      <div className={styles.heroTop}><span className={styles.badge}><span />Public · Anonymous · Simulator V2</span><Link href="/simulator-v2">Play a match <span aria-hidden="true">↗</span></Link></div>
-      <p className={styles.heroEyebrow}>The data beneath the surface</p><h1>Simulator analytics</h1><p className={styles.heroDescription}>Explore how decks compete, which cards shape a game, and where the balance shifts. Every insight starts with actual play.</p>
-      <div className={styles.heroFoot}><span>Human decisions. AI strategies. One shared view of the game.</span><a href="#methodology">How we measure <span aria-hidden="true">↓</span></a></div>
+      <div className={styles.heroTop}><span className={styles.badge}><span />Public · Anonymous · {ranked ? "Ranked" : "Simulator V2"}</span><Link href={ranked ? "/app/#ranked" : "/simulator-v2"}>{ranked ? "Play Ranked" : "Play a match"} <span aria-hidden="true">↗</span></Link></div>
+      <p className={styles.heroEyebrow}>The data beneath the surface</p><h1>{ranked ? "Ranked statistics" : "Simulator analytics"}</h1><p className={styles.heroDescription}>{ranked ? "Compare deck matchups, see how often games time out and check whether going first gives players an edge." : "Explore how decks compete, which cards shape a game, and where the balance shifts. Every insight starts with actual play."}</p>
+      <div className={styles.heroFoot}><span>{ranked ? "Two players, one result per match." : "Human decisions. AI strategies. One shared view of the game."}</span><a href="#methodology">How we measure <span aria-hidden="true">↓</span></a></div>
     </header>
 
     <section className={styles.controls} aria-label="Analytics filters">
-      <div className={styles.controlTop}><div className={styles.tabs} role="group" aria-label="Player statistics"><button type="button" aria-pressed={cohort === "human"} onClick={() => setCohort("human")}>Human statistics</button><button type="button" aria-pressed={cohort === "ai"} onClick={() => setCohort("ai")}>AI statistics</button></div><button type="button" className={styles.exportButton} disabled={!hasGames || loading} onClick={() => downloadReport(data)}>Export CSV <span aria-hidden="true">↓</span></button></div>
+      <div className={styles.controlTop}>
+        <div className={styles.tabs} role="group" aria-label="Player statistics">
+          {[["human", "Human statistics"], ["ai", "AI statistics"], ["ranked", "Ranked"]].map(([key, name]) =>
+            <button type="button" key={key} aria-pressed={cohort === key} onClick={() => changeView(key)}>{name}</button>)}
+        </div>
+        <div className={styles.reportActions}>
+          {ranked && <button type="button" className={styles.refreshButton} disabled={loading} onClick={() => setRefresh(value => value + 1)}>Refresh</button>}
+          <button type="button" className={styles.exportButton} disabled={loading || !(ranked ? data?.ready : hasGames)}
+            onClick={() => ranked ? saveCsv(rankedRows(data), "ranked") : downloadReport(data)}>Export CSV <span aria-hidden="true">↓</span></button>
+        </div>
+      </div>
+      {ranked ? <p className={styles.filterNote}>All time · Only Ranked matches recorded by the game server.</p> : <>
       <div className={styles.filters}><label>{cohort === "ai" ? "AI difficulty" : "Opponent difficulty"}<select value={difficulty} onChange={(event) => setDifficulty(event.target.value)}><option value="all">All difficulties</option><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select></label><label>{cohort === "ai" ? "AI deck" : "Human deck"}<select value={deck} onChange={(event) => setDeck(event.target.value)}><option value="all">All decks</option>{options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label><label>Completed in<select value={period} onChange={(event) => setPeriod(event.target.value)}><option value="7d">Last 7 days</option><option value="30d">Last 30 days</option><option value="90d">Last 90 days</option><option value="all">All time</option></select></label><button type="button" className={styles.refreshButton} disabled={loading} onClick={() => setRefresh((value) => value + 1)}>Refresh</button></div>
       <p className={styles.filterNote}>Showing the {sideName} side of completed v2 matches. Each match contributes one {sideName} performance. Tutorials and adventure games are excluded.</p>
+      </>}
     </section>
 
     <div aria-live="polite" aria-busy={loading}>
-      {loading && <div className={styles.loading}>Reading the currents… <span>Loading simulator statistics</span></div>}
-      {error && <section className={styles.emptyState} role="alert"><span className={styles.emptyIcon} aria-hidden="true">≈</span><h2>Analytics are not available yet</h2><p>{error}</p><p>Once collection is connected, completed Simulator V2 matches will appear here.</p><button type="button" className={styles.primaryButton} onClick={() => setRefresh((value) => value + 1)}>Try again</button></section>}
-      {data && !hasGames && <section className={styles.emptyState}><span className={styles.emptyIcon} aria-hidden="true">≈</span><p className={styles.eyebrow}>A new ocean of data</p><h2>No completed matches in this view</h2><p>Try another deck, difficulty, or date range. New v2 matches will build this report as players finish games.</p><Link className={styles.primaryButton} href="/simulator-v2">Play Simulator V2 <span aria-hidden="true">↗</span></Link></section>}
+      {loading && <div className={styles.loading}>Reading the currents… <span>Loading {ranked ? "Ranked" : "simulator"} statistics</span></div>}
+      {error && <section className={styles.emptyState} role="alert"><span className={styles.emptyIcon} aria-hidden="true">≈</span><h2>Analytics are not available yet</h2><p>{error}</p>{!ranked && <p>Once collection is connected, completed Simulator V2 matches will appear here.</p>}<button type="button" className={styles.primaryButton} onClick={() => setRefresh((value) => value + 1)}>Try again</button></section>}
+      {!ranked && data && !hasGames && <section className={styles.emptyState}><span className={styles.emptyIcon} aria-hidden="true">≈</span><p className={styles.eyebrow}>A new ocean of data</p><h2>No completed matches in this view</h2><p>Try another deck, difficulty, or date range. New v2 matches will build this report as players finish games.</p><Link className={styles.primaryButton} href="/simulator-v2">Play Simulator V2 <span aria-hidden="true">↗</span></Link></section>}
     </div>
 
+    {ranked ? <RankedReport data={data} /> : <>
     {hasGames && <>
       <nav className={styles.sectionNav} aria-label="Report sections"><a href="#overview">Overview</a><a href="#cards">Cards</a><a href="#decks">Decks & matchups</a><a href="#economy">Resources & status</a><a href="#abilities">Actions & abilities</a></nav>
       <section id="overview"><SectionTitle eyebrow="01 / At a glance" title={`${cohort === "human" ? "Human" : "AI"} performance`} description={`${fmt(summary.games, 0)} completed matches in the selected sample. Win rate includes every sampled game.`} /><div className={styles.metricGrid}><Metric name="Completed matches" value={fmt(summary.games, 0)} detail={`${fmt(summary.wins, 0)} wins · ${fmt(summary.losses, 0)} losses · ${fmt(summary.draws, 0)} draws`} /><Metric name={`${cohort === "human" ? "Human" : "AI"} win rate`} value={pct(summary.winRate)} detail="Wins ÷ completed games" accent /><Metric name="Average game length" value={`${fmt(summary.avgRounds)} rounds`} detail={`${fmt(summary.avgDurationMinutes)} minutes elapsed on average`} /><Metric name="VP lead changes" value={fmt(summary.vpLeadChanges, 2)} detail={`Per match · first lead and ties excluded${data.coverage?.vpLeadChanges === "partial" ? " · partial tracking" : ""}`} /></div>{summary.games < 30 && <p className={styles.sampleNote}>Early sample: fewer than 30 games. Treat these results as observations, not a reliable ranking of deck strength.</p>}{data.dataWindow?.truncated && <p className={styles.sampleNote}>This report reached its data limit and covers the newest {fmt(data.dataWindow.reportCount ?? summary.games, 0)} matching games. Narrow the date range for a more focused comparison.</p>}</section>
@@ -169,5 +285,6 @@ export default function SimulatorAnalytics() {
     </>}
 
     <section id="methodology" className={styles.methodology}><p className={styles.eyebrow}>Read the numbers well</p><h2>What this report measures</h2><div className={styles.methodGrid}><div><h3>A match is the unit</h3><p>Only completed, instrumented Simulator V2 matches contribute. Human and AI tabs report opposite sides of those matches. Difficulty always describes the AI opponent. Abandoned games, tutorials, adventure games, and original simulator games are excluded.</p></div><div><h3>Zero and unknown are different</h3><p>Least-used rankings include unused cards only when they were in a sampled deck. A dash means the metric was not measured. Partial coverage counts observed events and can understate actual activity.</p></div><div><h3>Outcomes need context</h3><p>Deck choice, difficulty, player experience, and sample size all affect win rates. Per-game counts include zero-use games. VP lead changes count switches between outright leaders; the first lead and ties do not add changes.</p></div><div><h3>Anonymous, combined results</h3><p>Reports contain game counters and deck IDs. They do not include names, account identifiers, chat, or replay logs. The public page and CSV expose combined statistics. Results are reported by the browser and are not a competitive leaderboard.</p></div></div>{data?.methodology?.length > 0 && <details><summary>Additional measurement details</summary><ul>{data.methodology.map((note, index) => <li key={index}>{note}</li>)}</ul></details>}<Link href="/simulator-v2">Return to Simulator V2 <span aria-hidden="true">↗</span></Link></section>
+    </>}
   </main>;
 }

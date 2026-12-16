@@ -1,0 +1,64 @@
+.library-screen:is([data-page="casual"], [data-page="ranked"]) {
+  display: flex;
+  flex-direction: column;
+}
+.library-screen:is([data-page="casual"], [data-page="ranked"]) .app-content {
+  margin-block: auto min(4dvh, 34px);
+}
+.play-choices { width: min(100%, 480px); margin-inline: auto; color: white; }
+.choices-back { display: inline-flex; align-items: center; min-height: 44px; gap: 4px; font-size: 15px; font-weight: 650; text-shadow: 0 2px 5px #001727; }
+.choices-back svg { width: 18px; transform: rotate(180deg); }
+.play-choices h1 { font: 700 clamp(34px, 8vw, 46px)/1 var(--display); text-shadow: 0 2px 10px #00172799; margin-bottom: 18px; }
+.match-options { display: grid; gap: 16px; background: #051d30e8; border: 1px solid #a7d8ef57; padding: clamp(16px, 5vw, 24px); border-radius: 20px; }
+.match-options h2 { display: flex; align-items: center; justify-content: center; gap: 10px; font: 700 23px/1.15 var(--display); }
+.match-options h2 svg { color: #90e5ec; }
+.match-options p { margin: 0; line-height: 1.5; color: #cae0ed; font-size: 15px; }
+.match-options p[role=alert] { color: #ffdf9f; }
+.match-options :is(.primary-button, .secondary-button) { font-size: 16px; }
+.cpu-options { display: grid; grid-template-columns: repeat(3, 1fr); background: #00132396; padding: 4px; border: 1px solid #9accdf47; border-radius: 14px; }
+.cpu-options button { min-height: 44px; border-radius: 10px; font-size: 15px; font-weight: 650; color: #c2dae7; }
+.cpu-options button[aria-pressed=true] { background: #19465b; color: #c8ffff; box-shadow: inset 0 0 0 1px #93eef6a3; }
+.match-divider { display: flex; align-items: center; gap: 14px; color: #b0cedc; font-size: 13px; }
+.match-divider::before, .match-divider::after { content: ""; height: 1px; background: var(--line); flex: 1; }
+.ranked-score { display: flex; gap: 14px; padding-bottom: 16px; align-items: center; border-bottom: 1px solid var(--line); }
+.ranked-score svg { width: 32px; height: 32px; color: #ffdc86; }
+.ranked-score strong { display: block; font: 700 28px/1.2 var(--display); }
+.ranked-score p, .ranked-rating { color: #c2ddea; font-size: 13px; }
+.ranked-rating { margin-left: auto; text-align: right; }
+.ranked-rating strong { color: #ffdc86; }
+.ranked-deck { display: grid; gap: 6px; font: 600 14px/1.4 system-ui, sans-serif; }
+.ranked-deck select {
+  width: 100%; min-width: 0; min-height: 48px; padding-inline: 12px; border: 1px solid #91bcc76e;
+  background: #061929; color: white; border-radius: 10px; font-size: 16px;
+}
+[data-page=ranked] .match-options { grid-template-columns: minmax(0, 1fr); }
+.ranked-ticket { padding: 16px; border-radius: 12px; background: #17465894; text-align: center; }
+.ranked-ticket h2 { color: #9deee1; }
+.ranked-ticket p { margin-top: 5px; font-size: 14px; overflow-wrap: anywhere; }
+.ranked-rules summary { font-weight: 650; font-size: 14px; padding-block: 10px; cursor: pointer; color: #bbe6f6; }
+.ranked-rules p { font-size: 14px; margin-top: 8px; }
+.ranked-list { display: grid; gap: 8px; }
+.ranked-list h2 { justify-content: start; margin-bottom: 4px; }
+.ranked-game {
+  display: flex; align-items: center; gap: 7px; padding: 12px; background: #0d3349;
+  border: 1px solid #9cc8dc30; border-radius: 12px; font-size: 14px; color: #f2fafb;
+}
+.ranked-game[data-turn=true] { border-color: #7ee6db99; background: #0b414e; }
+.ranked-game > div { min-width: 0; overflow-wrap: anywhere; }
+.ranked-game-deck { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.ranked-game strong { font: 700 20px/1.25 var(--display); }
+.ranked-game b { margin-left: auto; font-size: 12px; white-space: nowrap; }
+.ranked-game[data-turn=true] b { color: #a4f7ea; }
+.ranked-game span { display: block; margin-top: 3px; font-size: 12px; color: #c0dbe6; }
+.ranked-game svg { width: 16px; flex: none; }
+@media (orientation: landscape) and (max-height: 540px) {
+  .play-choices { width: min(100%, 660px); }
+  .play-choices h1 { font-size: 29px; margin-bottom: 10px; }
+  .match-options { gap: 10px; padding: 14px; }
+  .choices-back { float: right; min-height: 36px; }
+  .match-options { clear: both; }
+  [data-page=casual] .match-options { grid-template-columns: 1.4fr 1fr; align-items: center; }
+  [data-page=casual] .match-options > :is(h2, .cpu-options) { grid-column: 1; }
+  [data-page=casual] .primary-button { grid-row: 1; grid-column: 2; }
+  .match-divider { display: none; }
+}

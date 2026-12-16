@@ -1,5 +1,7 @@
 export function Icon({ name, ...props }) {
   const drawings = {
+    standings: <path d="M3 20V10h6v10zm6 0V4h6v16zm6 0v-7h6v7z" />,
+    refresh: <path d="M20.5 10a8.5 8.5 0 0 0-15-3l-2 3m0-5v5h5m-5 4a8.5 8.5 0 0 0 15 3l2-3m0 5v-5h-5" />,
     friends: <><circle cx="8.5" cy="8" r="3.5"/><path d="M2 20v-2c0-6 13-6 13 0v2ZM15 4.5a3.5 3.5 0 0 1 0 7M17.5 14c3 .6 4.5 2.2 4.5 4v2h-3"/></>,
     search: <><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></>,
     fish: <><path d="M3 12c4-6 9-7 15-1l4-4-1 5 1 5-4-4c-6 6-11 5-15-1ZM11 7.5l4-3-.5 4M11 16.5l4 3-.5-4M10 8q-3 4 0 8"/><circle cx="6.8" cy="11.5" r=".6" fill="currentColor"/></>,

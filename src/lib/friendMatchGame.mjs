@@ -1,7 +1,9 @@
 import { canCardOccupySlot } from "../data/cards/types.js";
 import {
-  addResourceWithinCap, calculateAttachedCreatureDefenseBonus, calculateRpBankCap, calculateVictoryPoints,
-  conditionPreventsCardPlay, determineVictoryResult, parseLegacyAttackText, preserveDamageOnUpgrade, rollDie,
+  addResourceWithinCap, calculateAttachedCardRpBonus, calculateAttachedCreatureDefenseBonus,
+  calculateAttachedHostHealthBonus, calculateRpBankCap, calculateVictoryPoints, DEFAULT_RP_BANK_CAP,
+  conditionPreventsCardPlay, determineVictoryResult, preserveDamageOnUpgrade,
+  reconcileContinuousHealth, redistributeOrphans, resolveBlueCrabRecycle, rollDie,
 } from "../app/simulator/gameRules.mjs";
 import { consumeSchoolDensityConditionDiscount, drawConditionCard, getEffectiveSchoolDensityRequirement } from "../app/simulator/conditionRules.mjs";
 import { evaluateHabitatComposition, getHabitatRequirementError, resolveEndOfTurnHabitatMaintenance } from "../app/simulator/habitatRules.mjs";
@@ -18,16 +20,72 @@ import {
   shouldSelfDiscardAfterConsume, triggerFlashingAlarm,
 } from "../app/simulator/combatRules.mjs";
 import { getNeurotoxicDefenseFlips } from "../app/simulator/reefAbilityRules.mjs";
-import { queueCardEffects, effectChoices, resolveCardEffect, canPlayFriendSupport, privateDeckPeek } from "./friendMatchEffects.mjs";
+import { normalizeOpenWaterPlacementPosition } from "../app/simulator/openWaterPlacementRules.mjs";
+import { OpeningPlayer, resolveOpeningCoinFlip } from "../app/simulator/openingCoinFlip.mjs";
+import { resolveParasiteCollection } from "../app/simulator/specialCardRules.mjs";
+import {
+  queueCardEffects, effectChoices, resolveCardEffect, canPlayFriendSupport, privateDeckPeek,
+  privateCardSearch, matchesSearchSelection,
+  attackModifiers, printedAttack, utilityChoices,
+} from "./friendMatchEffects.mjs";
 
 const personalDecks = ["foundation", "pals"];
 const foundation = card => getPersonalDeckType(card) === "foundation";
 const base = card => foundation(card) && Number(card.stage ?? 0) === 0;
+// V2 starts each player's turn counter at 1 during setup. Online saves use
+// round 0 for setup, which must not count as a full turn of growth.
+const enteredTurn = entered => entered === 0 ? 1 : entered;
 const effects = ability => ability?.effects ?? (ability?.effect ? [ability.effect] : []);
 const textOf = rule => typeof rule === "string" ? rule : rule?.text ?? "";
 const nameOf = (catalog, id) => catalog[id]?.name ?? id;
 const boardCards = (player, catalog) => player.board.map(entry => catalog[entry.cardId]);
 const habitats = (player, catalog) => boardCards(player, catalog).filter(card => card.kind === "habitat").map(card => card.id);
+const printedSlots = card => (card.slots ?? []).flatMap(slot => Array(slot.count ?? 1).fill(slot));
+const slotType = slot => `${slot.zone ?? "reef"}:${slot.slotClass ?? slot.slotType ?? slot.class ?? "any"}`;
+
+// Match the simulator's slot identity across an upgrade rather than treating
+// an invertebrate at index 2 as a predator when new slots appear before it.
+function upgradeSlots(player, host, nextCard, catalog) {
+  const children = player.board.filter(e => e.host === host.id && e.slot != null);
+  const existing = printedSlots(catalog[host.cardId]).map((descriptor, i) =>
+    ({ descriptor, child:children.find(e => e.slot === i) }));
+  for (const child of children.filter(e => e.slot >= existing.length && e.slotDescriptor).sort((a,b) => a.slot - b.slot)) {
+    existing.push({ descriptor:child.slotDescriptor, child });
+  }
+  const slots = printedSlots(nextCard);
+  slots.forEach((descriptor, slot) => {
+    const index = existing.findIndex(entry => slotType(entry.descriptor) === slotType(descriptor));
+    if (index < 0) return;
+    const [{ child }] = existing.splice(index,1);
+    if (child) {
+      child.slot = slot;
+      delete child.slotDescriptor;
+    }
+  });
+  // The simulator retains occupied slots that disappear on the upgraded card.
+  let slot = slots.length;
+  for (const { child, descriptor } of existing) if (child) {
+    child.slot = slot++;
+    child.slotDescriptor = { ...descriptor, count:1 };
+  }
+}
+
+function rehomeCreatures(player, catalog) {
+  const orphans = player.board.filter(e => !e.host && catalog[e.cardId].kind === "creature"
+    && !foundation(catalog[e.cardId]) && catalog[e.cardId].zone !== "ocean");
+  if (!orphans.length) return;
+  const hosts = player.board.filter(e => foundation(catalog[e.cardId])).map(host => ({
+    id:host.id, slots:printedSlots(catalog[host.cardId]).map((descriptor, index) => ({
+      ...descriptor, cardId:player.board.find(child => child.host === host.id && child.slot === index)?.cardId,
+    })),
+  }));
+  const { corals } = redistributeOrphans(hosts, orphans.map(e => ({cardId:e.cardId,instanceId:e.id})),
+    (cardId,slot) => canCardOccupySlot(catalog[cardId],slot));
+  for (const host of corals) host.slots.forEach((slot,index) => {
+    const child = orphans.find(e => e.id === slot.cardInstanceId);
+    if (child) Object.assign(child,{ host:host.id, slot:index });
+  });
+}
 
 function randomFraction() {
   return crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
@@ -66,10 +124,21 @@ function deal(deck, catalog, random) {
 
 export function createFriendGame(decks, catalog, random = randomFraction) {
   if (decks.length !== 2) throw new Error("A friend match requires two decks.");
-  const first = random() < .5 ? 0 : 1;
-  return { version: 1, first, turn: first, round: 0, phase: "Setup", target: 30, winner: null,
+  // One persisted toss per match. Both clients reveal the same side, with
+  // Reef Fish assigned to seat 0 and blank assigned to seat 1.
+  const first = resolveOpeningCoinFlip({ random }).winner === OpeningPlayer.PLAYER ? 0 : 1;
+  return { version: 1, first, turn: first, round: 0, phase: "Setup", setupDone: [false, false], target: 30, winner: null,
     players: decks.map(deck => deal(deck, catalog, random)), serial: 0, draws: 0, pending: [],
     conditions: [], persistent: [], conditionId: null, log: [`Player ${first + 1} won the opening coin toss.`] };
+}
+
+// Sequential saves only passed the turn after the opening player finished.
+// A board with cards alone does not mean its owner has finished placing.
+export function setupProgress(game) {
+  if (game.setupDone) return [...game.setupDone];
+  const done = [false, false];
+  if (game.turn !== game.first) done[game.first] = true;
+  return done;
 }
 
 function note(game, message) {
@@ -77,13 +146,27 @@ function note(game, message) {
 }
 
 function rpCap(game, player, catalog) {
-  return calculateRpBankCap(boardCards(player, catalog), catalog[game.conditionId]);
+  const opponent = game.players.find(other => other !== player);
+  return calculateRpBankCap(player.board.filter(e => !e.stunned).map(e => catalog[e.cardId]),
+    catalog[game.conditionId], DEFAULT_RP_BANK_CAP, {
+      cardIdsInPlay: player.board.map(e => e.cardId),
+      opposingCardIdsInPlay: game.phase === "Setup" ? [] : habitats(opponent, catalog),
+    });
 }
 
 function collect(game, catalog) {
   const player = game.players[game.turn];
+  const opponent = game.players[1 - game.turn];
   const condition = catalog[game.conditionId];
-  let income = 1;
+  if (player.board.some(entry => entry.cardId === "cookie-cutter-shark" && !entry.stunned)) {
+    const requested = opponent.board.filter(e => ["predator","apex"].includes(catalog[e.cardId].category)).length;
+    const transfer = resolveParasiteCollection({ requested, opposingRp: opponent.rp, recipientRp: player.rp,
+      recipientCap: rpCap(game, player, catalog) });
+    player.rp = transfer.recipientAfter;
+    opponent.rp = transfer.sourceAfter;
+    if (transfer.collected) note(game, `Cookie Cutter collected ${transfer.collected} RP including ${transfer.transferred} from the opponent.`);
+  }
+  const rpSources = [{ key: "round-supply", amount: 1 }];
   for (const entry of player.board) {
     const card = catalog[entry.cardId];
     if (!foundation(card)) continue;
@@ -93,13 +176,23 @@ function collect(game, catalog) {
       const gain = effects(passive).find(e => e.type === "gainResource" && e.resource === "rp");
       return sum + Number(gain?.amount ?? textOf(passive).match(/collect\s+(\d+)\s*rp at the start/i)?.[1] ?? 0);
     }, 0);
-    if (!blocked && !entry.stunned) income += Math.max(0, printed - (entry.penalty ?? 0));
+    let amount = blocked || entry.stunned ? 0 : Math.max(0, printed - (entry.penalty ?? 0));
+    if (!entry.stunned) {
+      const slots = player.board.filter(e => e.host === entry.id).map(e => ({
+        cardId: e.cardId, hostedCardIds: player.board.filter(child => child.host === e.id).map(child => child.cardId),
+      }));
+      amount += calculateAttachedCardRpBonus({ cardId:entry.cardId, slots }, catalog);
+    }
+    if (amount > 0) rpSources.push({ key: `foundation:${entry.id}`, amount });
     entry.penalty = 0;
   }
-  const previous = player.rp;
-  player.rp = addResourceWithinCap(previous, income, rpCap(game, player, catalog));
-  note(game, `Player ${game.turn + 1} collected ${Math.max(0, player.rp - previous)} RP.`);
-  game.phase = "Build";
+  const income = rpSources.reduce((total, source) => total + source.amount, 0);
+  const rpBefore = player.rp;
+  player.rp = addResourceWithinCap(rpBefore, income, rpCap(game, player, catalog));
+  const collectedRp = Math.max(0, player.rp - rpBefore);
+  note(game, `Player ${game.turn + 1} collected ${collectedRp} RP.`);
+  game.incomeCollected = true;
+  return { rpBefore, rpAfter: player.rp, collectedRp, cappedRp: income - collectedRp, rpSources };
 }
 
 function beginTurn(game, catalog, random) {
@@ -117,8 +210,14 @@ function beginTurn(game, catalog, random) {
   game.players[game.turn].aideUsed = false;
   const player = game.players[game.turn];
   player.flashingAlarm = beginFlashingAlarmTurn(player.flashingAlarm);
+  for (const entry of player.board) {
+    delete entry.defenseAdvantage;
+    delete entry.defenseBonusDie;
+  }
   game.draws = Math.max(0, 1 + (catalog[game.conditionId]?.effects ?? []).reduce((n,e) => n + (e.type === "modifyTurnDraw" ? e.amount : 0), 0));
-  if (!game.draws) collect(game, catalog);
+  // As in the simulator, income is in the bank when the draw tray opens.
+  game.turnIncome = collect(game, catalog);
+  if (!game.draws) game.phase = "Build";
 }
 
 function plays(game, seat, catalog) {
@@ -142,7 +241,8 @@ function plays(game, seat, catalog) {
     if (/requires? an oceanic predator or oceanic apex/i.test(rules) && !inPlay.some(c => c.zone === "ocean" && ["predator","apex"].includes(c.category))) continue;
     if (card.kind === "support" && (player.blockedSupports || !canPlayFriendSupport(game,seat,card,catalog))) continue;
     if (card.supportType === "aide" && (player.aideUsed || player.blockedAides)) continue;
-    const modifiers = [...(condition?.effects ?? []), ...boardCards(enemy, catalog).flatMap(c => (c.passives ?? []).flatMap(effects)).filter(e => e.targetPlayer === "opponent")];
+    const opposingCards = game.phase === "Setup" ? [] : boardCards(enemy,catalog);
+    const modifiers = [...(condition?.effects ?? []), ...opposingCards.flatMap(c => (c.passives ?? []).flatMap(effects)).filter(e => e.targetPlayer === "opponent")];
     const cost = Math.max(0, Number(card.cost?.rp ?? 0) + modifiers.reduce((n,e) => n + (e.type === "modifyPlayCost" && (!e.targetKind || e.targetKind === card.kind) && (!e.targetCategories?.length || e.targetCategories.includes(card.category)) ? e.amount : 0), 0));
     const offer = (detail, fields, price = cost) => {
       if (price <= player.rp) output.push({ label: `${card.name}${detail} · ${price} RP`, cardId: id, action: { type: "play", cardId: id, ...fields }, cost: price });
@@ -150,11 +250,13 @@ function plays(game, seat, catalog) {
     if (foundation(card) && !base(card)) {
       for (const from of foundations) {
         const upgrade = catalog[from.cardId].upgrade;
-        if (upgrade?.nextCardId === id && from.entered < game.round && !from.stunned) offer(" · upgrade", { host: from.id }, upgrade.cost?.rp ?? cost);
+        if (upgrade?.canUpgrade && upgrade.nextCardId === id && !from.stunned && enteredTurn(from.entered) < game.round) {
+          offer(" · upgrade", { host: from.id }, upgrade.cost?.rp ?? cost);
+        }
       }
     } else if (card.kind !== "creature" || foundation(card)) {
       offer("", {});
-    } else if (foundations.length) {
+    } else if (foundations.length || card.zone === "ocean") {
       const need = getEffectiveSchoolDensityRequirement(card, game.persistent, player.usedDiscounts).effectiveRequirement;
       const available = getSchoolDensityCapacity(foundations, catalog) - player.board.reduce((sum,e) => sum + (e.density ?? 0), 0);
       if (card.zone === "ocean" && /discard one oceanic predator or two oceanic fish/i.test(rules)) {
@@ -167,10 +269,13 @@ function plays(game, seat, catalog) {
         if (card.zone === "ocean") { offer("", {}); continue; }
         for (const host of player.board) {
           const children = player.board.filter(e => e.host === host.id);
-          const slots = (catalog[host.cardId].slots ?? []).flatMap(slot => Array(slot.count ?? 1).fill(slot));
-          const slot = slots.findIndex((s,i) => canCardOccupySlot(card,s) && !children.some(e => e.slot === i));
-          if (slot >= 0) offer(` → ${nameOf(catalog,host.cardId)} #${host.id}`, { host: host.id, slot });
-          else if (canHostSpecialPlacement(catalog[host.cardId],card,children.map(e => e.cardId))) offer(` → ${nameOf(catalog,host.cardId)}`, { host:host.id });
+          const slots = printedSlots(catalog[host.cardId]);
+          for (const [slot, descriptor] of slots.entries()) {
+            if (canCardOccupySlot(card,descriptor) && !children.some(e => e.slot === slot)) {
+              offer(` → ${nameOf(catalog,host.cardId)} #${host.id}, slot ${slot + 1}`, { host:host.id, slot });
+            }
+          }
+          if (canHostSpecialPlacement(catalog[host.cardId],card,children.map(e => e.cardId))) offer(` → ${nameOf(catalog,host.cardId)}`, { host:host.id });
         }
       }
     }
@@ -183,28 +288,46 @@ function removeBoard(player, id, catalog, destination) {
   if (index < 0) return;
   const [entry] = player.board.splice(index, 1);
   player[destination ?? (catalog[entry.cardId].destroyedDestination === "lost-zone" ? "lost" : "discard")].push(...entry.under, entry.cardId);
-  for (const child of player.board.filter(e => e.host === id)) { delete child.host; delete child.slot; }
+  for (const child of player.board.filter(e => e.host === id)) {
+    delete child.host;
+    delete child.slot;
+    delete child.slotDescriptor;
+  }
 }
 
-function play(game, seat, option, catalog) {
+function play(game, seat, option, catalog, position) {
   const player = game.players[seat], a = option.action, card = catalog[a.cardId];
   player.hand.splice(player.hand.indexOf(card.id),1);
   player.rp -= option.cost;
   for (const id of a.sacrifice?.split(",") ?? []) removeBoard(player,id,catalog,"discard");
-  note(game, game.phase === "Setup" ? `Player ${seat + 1} chose a starting Foundation.` : `Player ${seat + 1} played ${card.name}.`);
+  // Per-card setup logs would disclose how many Foundations are face down.
+  if (game.phase !== "Setup") note(game, `Player ${seat + 1} played ${card.name}.`);
   let instanceId;
   if (card.kind === "support") {
     player[card.id === "ocean-jake" ? "lost" : "discard"].push(card.id);
     if (card.supportType === "aide") player.aideUsed = true;
   } else if (foundation(card) && !base(card)) {
     const prev = player.board.find(e => e.id === a.host);
-    prev.health = preserveDamageOnUpgrade(prev.health, catalog[prev.cardId].health, card.health);
+    upgradeSlots(player,prev,card,catalog);
+    const printed = catalog[prev.cardId].health;
+    const bonus = (prev.maxHealth ?? printed) - printed;
+    prev.health = preserveDamageOnUpgrade(prev.health, printed + bonus, card.health + bonus);
+    prev.maxHealth = card.health + bonus;
     prev.under.push(prev.cardId);
     prev.cardId = card.id;
     prev.entered = game.round;
+    prev.upgradeCost = option.cost;
     instanceId = prev.id;
   } else {
-    const entry = { id: String(++game.serial), cardId: card.id, entered: game.round, under: [] };
+    // Interleave the two setup ID sequences. The second player's first ID
+    // cannot disclose how many cards their opponent placed. Older saves
+    // already assigned ID 1 to the first player's only setup card.
+    const serial = game.phase === "Setup"
+      ? player.board.length * 2 + (seat === game.first ? 1 : 2)
+      : game.serial + 1;
+    game.serial = Math.max(game.serial, serial);
+    const entry = { id: String(serial), cardId: card.id, entered: game.round, under: [] };
+    if (position) entry.position = position;
     if (card.health) entry.health = Number(card.health);
     if (card.kind === "habitat") entry.health = Number(card.health ?? 40);
     if (a.host) entry.host = a.host;
@@ -216,6 +339,7 @@ function play(game, seat, option, catalog) {
     player.board.push(entry);
     instanceId = entry.id;
   }
+  if (foundation(card)) rehomeCreatures(player,catalog);
   if (game.phase !== "Setup") queueCardEffects(game,card,instanceId);
 }
 
@@ -234,7 +358,7 @@ function attacks(game, seat, catalog) {
     if (entry.stunned || entry.attackLockedUntil >= game.round) continue;
     const source = catalog[entry.cardId];
     for (const [index, ability] of (source.actions ?? []).entries()) {
-      const attack = effects(ability).find(e => e.type === "attack" && e.attackDice) ?? parseLegacyAttackText(textOf(ability));
+      const attack = printedAttack(ability);
       if (!attack) continue;
       const previous = entry.attacks?.[index];
       const already = previous?.round === game.round ? previous.targets : [];
@@ -260,7 +384,13 @@ function resolveAttack(game, seat, source, target, attack, catalog, random, coun
   opponent.flashingAlarm = triggerFlashingAlarm(opponent.flashingAlarm, defendingCard);
   const immune = player.poisonImmunity === true;
   player.poisonImmunity = false;
-  const summary = { attackerSeat: seat, attackerId: card.id, targetId: other.id, attackTotal: null, defenseTotal: null, outcome: "Defended" };
+  const isSchool = foundation(other);
+  const summary = {
+    sequence:(game.lastRoll?.sequence ?? 0) + 1, successful:false,
+    attackerSeat:seat, attackerId:card.id, targetId:other.id, attackerInstanceId:source, targetInstanceId:target,
+    attackDice:attack.attackDice, defenseDice:isSchool ? null : other.defense?.dice ?? "D6",
+    attackNatural:null, defenseNatural:null, attackTotal:null, defenseTotal:null, outcome:"Defended",
+  };
   if (!counterattack) game.lastRoll = summary;
   for (const passive of defendingCard.passives ?? []) {
     const text = textOf(passive);
@@ -286,20 +416,26 @@ function resolveAttack(game, seat, source, target, attack, catalog, random, coun
   const strike = Math.max(0, roll.total + Number(attack.flatBonus ?? 0)
     + (threshold && roll.natural >= threshold.min ? threshold.amount : 0)
     + getNightVisionAttackBonus(card, other) + getFlashingAlarmAttackBonus(player.flashingAlarm));
-  const isSchool = foundation(other);
   const activeHabitats = habitats(opponent, catalog);
   const host = opponent.board.find(e => e.id === victim.host && !e.stunned);
   const bonus = attack.ignoresDefenseBonuses ? 0 : getCloakDefenseBonus(defendingCard)
     + getKingOfCamouflageDefenseBonus(defendingCard, activeHabitats) + getDarknessShroudDefenseBonus(defendingCard, activeHabitats)
     + (host ? calculateAttachedCreatureDefenseBonus(catalog[host.cardId]) : 0);
-  const defense = isSchool ? null : resolveDefenseRoll(other.defense?.dice ?? "D6", {
+  const defenseRoll = isSchool ? null : resolveDefenseRoll(summary.defenseDice, {
     targetCard: defendingCard, ignoreDefensiveBonuses: attack.ignoresDefenseBonuses,
-    flatModifier: bonus + Number(attack.defenseModifier ?? 0), random,
-  }).total;
+    statuses: victim.defenseAdvantage ? [{type:"defenseAdvantage"}] : [],
+    flatModifier: bonus + Number(attack.defenseModifier ?? 0)
+      + (!attack.ignoresDefenseBonuses && victim.defenseBonusDie ? rollDie(victim.defenseBonusDie,random).total : 0), random,
+  });
+  const defense = defenseRoll?.total ?? null;
+  summary.attackNatural = roll.natural;
+  const keptDefense = defenseRoll?.rolls.reduce((best,die) => !best || die.total > best.total ? die : best, null);
+  summary.defenseNatural = keptDefense?.natural ?? null;
   summary.attackTotal = strike;
   summary.defenseTotal = defense;
   note(game, isSchool ? `${card.name} dealt ${strike * 10} damage to ${other.name}.` : `${card.name} attacked ${other.name} · ${strike} vs ${defense}.`);
   if (isSchool) {
+    summary.successful = strike > 0;
     victim.health = Math.max(0, victim.health - strike * 10);
     summary.outcome = `${strike * 10} damage`;
   }
@@ -340,8 +476,20 @@ function resolveAttack(game, seat, source, target, attack, catalog, random, coun
     }
   }
   removeBoard(opponent, target, catalog);
+  summary.successful = true;
   summary.outcome = "Destroyed";
   note(game, `${other.name} left the ecosystem.`);
+  const recycle = resolveBlueCrabRecycle({
+    defeatedCardIsFish: other.category === "fish", defeatedCardIsCreatureSchool: isSchool,
+    defeatedCardRpCost: other.cost?.rp, controllerHasBlueCrab: opponent.board.some(e => e.cardId === "blue-crab" && !e.stunned),
+    recycleUsedTurn: opponent.recycleUsedTurn, currentTurn: game.round * 2 + game.turn,
+    currentRp: opponent.rp, rpCap: rpCap(game, opponent, catalog),
+  });
+  if (recycle.triggered) {
+    opponent.rp = recycle.rpAfter;
+    opponent.recycleUsedTurn = recycle.recycleUsedTurnAfter;
+    note(game, `Blue Crab recovered ${recycle.recoveredRp} RP.`);
+  }
   const recycled = resolvePlenteousDestruction([defendingCard], opponent.discard, opponent.foundation, random);
   if (recycled.recycledCardIds.length) {
     opponent.discard = recycled.discardPile;
@@ -361,6 +509,7 @@ function endTurn(game, catalog, random) {
   const player = game.players[game.turn];
   player.flashingAlarm = endFlashingAlarmTurn(player.flashingAlarm);
   player.lockedCards = [];
+  delete player.nextOnPlayBonus;
   player.blockedSupports = false;
   player.blockedAides = false;
   const environment = player.board.filter(e => catalog[e.cardId].kind === "habitat");
@@ -387,16 +536,34 @@ function overflowSeat(game, catalog) {
 
 function optionsFor(game, seat, catalog) {
   if (game.winner !== null) return [];
+  if (game.phase === "Setup") {
+    if (setupProgress(game)[seat]) return [];
+    const options = plays(game,seat,catalog);
+    if (game.players[seat].board.some(entry => base(catalog[entry.cardId]))) {
+      options.push({ label:"Finish setup", action:{ type:"finishSetup" } });
+    }
+    return options;
+  }
   const overflow = overflowSeat(game,catalog);
   if (overflow !== -1) return seat !== overflow ? [] : [...new Set(game.players[seat].hand)].map(cardId => ({
     label: `Discard ${nameOf(catalog,cardId)} for ${nameOf(catalog,game.conditionId)}`, cardId, action:{type:"discardExcess",cardId},
   }));
   if (seat !== game.turn) return [];
   if (game.pending.length) return effectChoices(game,seat,catalog,{attackChoices});
-  if (game.phase === "Setup") return plays(game,seat,catalog);
-  if (game.phase === "Choose") return personalDecks.filter(p => game.players[seat][p].length).map(pile => ({
-    label: pile === "foundation" ? "Draw Foundation" : "Draw Pals", action: { type:"draw", pile },
-  }));
+  if (game.phase === "Choose") {
+    const player = game.players[seat];
+    const options = personalDecks.filter(p => player[p].length).map(pile => ({
+      label: pile === "foundation" ? "Draw Foundation" : "Draw Pals", action: { type:"draw", pile },
+    }));
+    if (game.draws > 1) {
+      const total = Math.min(game.draws, player.foundation.length + player.pals.length);
+      for (let count = Math.max(0,total-player.pals.length); count <= Math.min(total,player.foundation.length); count++) {
+        options.push({ label: `Draw ${count} Foundation and ${total - count} Pals`,
+          action: { type:"drawCards", foundation:count, pals:total-count } });
+      }
+    }
+    return options;
+  }
   if (game.phase === "Build") {
     const player = game.players[seat];
     const options = plays(game,seat,catalog);
@@ -404,7 +571,9 @@ function optionsFor(game, seat, catalog) {
       label:player.autoRegenerate ? "Stop auto-spending 1 RP on Regenerate" : "Auto-use Regenerate for 1 RP when attacked",
       action:{type:"setRegenerate",enabled:!player.autoRegenerate},
     });
-    return [...options, { label:"Begin Attack", action:{type:"beginAttack"} }];
+    return [...options, ...attacks(game,seat,catalog), ...utilityChoices(game,seat,catalog,{ attackChoices }),
+      { label:"End turn", action:{type:"endTurn"} },
+      { label:"Begin Attack", action:{type:"beginAttack"} }];
   }
   return [...attacks(game,seat,catalog), { label:"End turn", action:{type:"endTurn"} }];
 }
@@ -426,28 +595,107 @@ function checkResult(game, catalog) {
   if (game.winner !== null) game.phase = "Finished";
 }
 
+function isDirectSearch(card) {
+  return card?.kind === "support" && card.id !== "scientist-jes" && card.effects?.[0]?.type === "searchDeck";
+}
+
+// V2 lets the player inspect a Support's eligible cards and close the
+// picker without spending the card. Only the acting seat sees this offer.
+function previewSearch(game, seat, card, catalog) {
+  const preview = { ...game, pending: [] };
+  queueCardEffects(preview, card);
+  return privateCardSearch(preview, seat, catalog);
+}
+
+function privateDeckOrder(game, catalog, peek) {
+  const entry = game.pending[0];
+  if (!peek?.cardIds.length || entry.order?.length
+      || !["peekAndReorderDeck", "reorderTopDeck"].includes(entry.effect.type)) return null;
+  const ability = catalog[entry.cardId]?.actions?.[entry.ability];
+  const actionName = entry.effect.abilityName ?? (typeof ability === "string" ? ability.split(":")[0] : ability?.name)
+    ?? (entry.cardId === "robotic-survey" ? "Survey" : "Reorder");
+  return { sourceCardId:entry.cardId, actionName, ...peek };
+}
+
 // Only commands actually offered to this seat can alter the persisted game.
 // Match by keys, independent of JSON object member order after a JSONB round-trip.
 export function applyFriendAction(current, seat, command, catalog, random = randomFraction) {
   if (![0,1].includes(seat) || !command || typeof command !== "object" || Array.isArray(command)) throw new Error("Invalid move.");
-  const option = optionsFor(current,seat,catalog).find(({action}) =>
-    Object.keys(action).length === Object.keys(command).length && Object.entries(action).every(([key,value]) => command[key] === value));
+  let orderedPicks;
+  if (command.type === "effect" && command.option === "reorder") {
+    const order = privateDeckOrder(current, catalog, privateDeckPeek(current, seat));
+    if (!order || overflowSeat(current, catalog) >= 0 || Object.keys(command).length !== 3
+        || !Array.isArray(command.cardIds) || command.cardIds.length !== order.cardIds.length) {
+      throw new Error("Choose a legal deck order.");
+    }
+    // The existing resolver consumes one physical copy per pick, checking it
+    // against the remaining visible cards. All picks run on the same clone.
+    orderedPicks = command.cardIds.map(cardId => ({ type:"effect", cardId }));
+    command = orderedPicks[0];
+  }
+  let selection;
+  if (Object.hasOwn(command, "searchCardIds")) {
+    const { searchCardIds, ...play } = command;
+    if (play.type !== "play" || !isDirectSearch(catalog[play.cardId]) || !Array.isArray(searchCardIds)) {
+      throw new Error("Choose a legal search.");
+    }
+    selection = { type:"effect", option:"select", cardIds:searchCardIds };
+    command = play;
+  }
+  // Only free placements carry coordinates. Every rule-bearing field must
+  // still match an offered command exactly, including host and slot.
+  let position;
+  if (command.type === "play" && Object.hasOwn(command, "position")) {
+    const { position: point, ...action } = command;
+    const card = catalog[action.cardId];
+    if (!card || action.host != null || !(base(card) || (card.kind === "creature" && card.zone === "ocean"))
+      || !point || Object.keys(point).length !== 2 || ![point.x,point.y].every(n => Number.isFinite(n) && Math.abs(n) <= 10000)) {
+      throw new Error("Choose a legal placement on your board.");
+    }
+    position = normalizeOpenWaterPlacementPosition(point);
+    command = action;
+  }
+  const option = optionsFor(current,seat,catalog).find(({action}) => matchesSearchSelection(action, command)
+    || (Object.keys(action).length === Object.keys(command).length && Object.entries(action).every(([key,value]) => command[key] === value)));
   if (!option) throw new Error("That move is no longer available.");
   const game = structuredClone(current);
+  // Keep opening income through a mandatory hand-limit interruption. Once
+  // play proceeds, a later poll must not replay the start-of-turn RP bank.
+  if (command.type !== "discardExcess") delete game.turnIncome;
+  if (game.phase === "Setup" && !game.setupDone) game.setupDone = setupProgress(current);
   const player = game.players[seat];
+  const helpers = {random,shuffle:shuffled,removeBoard,note,cap:rpCap,attackChoices,attack:resolveAttack};
   switch (command.type) {
     case "play":
-      play(game,seat,option,catalog);
-      if (game.phase === "Setup") {
-        game.turn = 1-seat;
-        if (game.players.every(p => p.board.length)) beginTurn(game,catalog,random);
+      play(game,seat,option,catalog,position);
+      // The ordinary pending-effect resolver validates the entire selection.
+      // A failed selection discards this clone before the play can be saved.
+      if (selection) resolveCardEffect(game,seat,selection,catalog,helpers);
+      break;
+    case "finishSetup":
+      game.setupDone[seat] = true;
+      note(game, `Player ${seat + 1} finished setup.`);
+      if (game.setupDone[1-seat]) {
+        game.turn = game.first;
+        beginTurn(game,catalog,random);
+      } else {
+        game.turn = 1 - seat;
       }
       break;
     case "draw":
-      player.hand.push(player[command.pile].shift());
-      game.draws--;
-      note(game, `Player ${seat + 1} drew from ${command.pile === "pals" ? "Pals" : "Foundation"}.`);
-      if (!game.draws) collect(game,catalog);
+    case "drawCards":
+      for (const pile of personalDecks) {
+        const count = command.type === "draw" ? Number(command.pile === pile) : command[pile];
+        if (!count) continue;
+        player.hand.push(...player[pile].splice(0,count));
+        game.draws -= count;
+        note(game, `Player ${seat + 1} drew ${count} from ${pile === "pals" ? "Pals" : "Foundation"}.`);
+      }
+      if (!game.draws) {
+        // Older saved Choose turns collected their income after drawing.
+        if (!game.incomeCollected) collect(game,catalog);
+        game.phase = "Build";
+      }
       break;
     case "beginAttack": game.phase = "Attack"; break;
     case "endTurn": endTurn(game,catalog,random); break;
@@ -457,19 +705,42 @@ export function applyFriendAction(current, seat, command, catalog, random = rand
       note(game, `Player ${seat + 1} discarded ${nameOf(catalog,command.cardId)}.`);
       break;
     case "setRegenerate": player.autoRegenerate = command.enabled; break;
+    case "ability": {
+      const entry = player.board.find(e => e.id === command.source);
+      player.rp -= option.cost;
+      (entry.utilityUses ??= {})[command.ability] = game.round;
+      game.pending.push(option.pending);
+      note(game, `Player ${seat + 1} used ${nameOf(catalog,entry.cardId)} · ${option.label}.`);
+      break;
+    }
     case "attack": {
       const entry = player.board.find(e => e.id === command.source);
       player.rp -= option.cost;
       entry.attacks ??= {};
       if (entry.attacks[command.ability]?.round !== game.round) entry.attacks[command.ability] = { round:game.round, targets:[] };
       entry.attacks[command.ability].targets.push(command.target);
-      resolveAttack(game,seat,command.source,command.target,option.attack,catalog,random);
+      if (option.attack.skipNextTurn) entry.attackLockedUntil = game.round + 1;
+      const attack = attackModifiers(game,seat,{ effect:option.attack,cardId:entry.cardId },command.target,catalog,random);
+      resolveAttack(game,seat,command.source,command.target,attack,catalog,random);
       break;
     }
     case "effect":
-      resolveCardEffect(game,seat,command,catalog,{random,shuffle:shuffled,removeBoard,note,cap:rpCap,attackChoices,attack:resolveAttack});
+      for (const pick of orderedPicks ?? [command]) resolveCardEffect(game,seat,pick,catalog,helpers);
       break;
     default: throw new Error("Unknown move.");
+  }
+  for (const owner of game.players) {
+    for (const entry of [...owner.board]) {
+      const card = catalog[entry.cardId];
+      if (card.kind !== "coral" || !Number.isFinite(entry.health)) continue;
+      const attached = owner.board.filter(e => e.host === entry.id && !e.stunned).map(e => catalog[e.cardId]);
+      const health = reconcileContinuousHealth(entry.health, entry.maxHealth ?? card.health, card.health,
+        calculateAttachedHostHealthBonus(attached));
+      entry.health = health.health;
+      entry.maxHealth = health.maxHealth;
+      if (health.destroyed) removeBoard(owner,entry.id,catalog);
+    }
+    owner.rp = Math.min(owner.rp, rpCap(game,owner,catalog));
   }
   checkResult(game,catalog);
   return game;
@@ -477,18 +748,41 @@ export function applyFriendAction(current, seat, command, catalog, random = rand
 
 export function projectFriendGame(game, seat, catalog) {
   if (![0,1].includes(seat)) throw new Error("A seat is required.");
+  const setupDone = game.phase === "Setup" ? setupProgress(game) : null;
   const overflow = overflowSeat(game,catalog);
+  const deckPeek = overflow < 0 ? privateDeckPeek(game,seat) : null;
+  // During setup both unfinished seats can act. The persisted turn is only
+  // used to track the remaining player and the first ordinary turn.
+  const turn = setupDone ? (setupDone[seat] ? 1 - seat : seat) : (overflow < 0 ? game.turn : overflow);
   return {
-    round:game.round, phase:game.phase, turn:overflow < 0 ? game.turn : overflow, winner:game.winner,
+    round:game.round, phase:game.phase, turn, winner:game.winner,
+    ...(setupDone && { setupDone }),
+    // A condition can require the other player to act during the owner's turn.
+    ...(game.round > 0 && { turnOwner: game.turn }),
+    ...(game.turnIncome && (game.phase === "Choose" || game.phase === "Build")
+      && { turnIncome: structuredClone(game.turnIncome) }),
+    first:game.first, draws:game.draws, persistent:[...game.persistent],
+    conditionCount:game.phase === "Setup" ? Object.values(catalog).filter(c => c.kind === "condition").length : game.conditions.length,
     target:game.target, conditionId:game.conditionId, log:[...game.log], lastRoll:game.lastRoll ?? null,
-    deckPeek:privateDeckPeek(game,seat),
+    deckPeek, deckOrder:privateDeckOrder(game,catalog,deckPeek),
+    search:overflow < 0 ? privateCardSearch(game,seat,catalog) : null,
     players:game.players.map((player,i) => {
-      const hiddenSetup = seat !== i && game.phase === "Setup";
+      const hiddenSetup = seat !== i && (game.phase === "Setup" || (game.phase === "Finished" && game.round === 0));
       return { rp:hiddenSetup ? 3 : player.rp, vp:hiddenSetup ? 0 : score(player,catalog),
+        rpCap:hiddenSetup ? DEFAULT_RP_BANK_CAP : rpCap(game,player,catalog),
+        ...(!hiddenSetup && { usedDiscounts:{ ...player.usedDiscounts }, aideUsed:!!player.aideUsed,
+          flashingAlarm:player.flashingAlarm ?? null }),
         handCount:player.hand.length + (hiddenSetup ? player.board.length : 0), ...(i === seat ? {hand:[...player.hand]} : {}),
-        board:hiddenSetup ? [] : player.board.map(({id,cardId,health,host,slot}) => ({id,cardId,health,host,slot})),
-        foundationCount:player.foundation.length, palsCount:player.pals.length, discard:[...player.discard], lost:[...player.lost] };
+        board:hiddenSetup ? [] : player.board.map(({id,cardId,health,maxHealth,host,slot,slotDescriptor,entered,upgradeCost,density,
+          stunned,penalty,position,attackLockedUntil,defenseAdvantage,defenseBonusDie}) => ({id,cardId,health,maxHealth,host,slot,slotDescriptor,entered:enteredTurn(entered),density,
+          ...(upgradeCost != null && { upgradeCost }),
+          stunned,penalty,position,attackLockedUntil,defenseAdvantage,defenseBonusDie})),
+        foundationCount:player.foundation.length, palsCount:player.pals.length,
+        discard:hiddenSetup ? [] : [...player.discard], lost:hiddenSetup ? [] : [...player.lost] };
     }),
-    actions:optionsFor(game,seat,catalog).map(({label,action,cardId,sourceId}) => ({label,action,cardId,sourceId})),
+    actions:optionsFor(game,seat,catalog).map(({label,action,cardId,sourceId,cost,attackDice,drawCount}) => ({
+      label,action,cardId,sourceId,cost,...(attackDice && { attackDice }),...(drawCount && { drawCount }),
+      ...(action.type === "play" && isDirectSearch(catalog[cardId]) && { search:previewSearch(game,seat,catalog[cardId],catalog) }),
+    })),
   };
 }

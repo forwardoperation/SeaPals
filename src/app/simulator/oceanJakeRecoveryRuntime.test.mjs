@@ -24,6 +24,7 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
 
 function runtime(overrides = {}) {
   const state = {
+    online: undefined,
     ...types, cardsById, drawWithHandLimit,
     gameResult: null, gamePhase: "main", isSetup: false, round: 3, rp: 5,
     boardStatSequenceRef: { current: null }, compactTurnSequenceRef: { current: null },

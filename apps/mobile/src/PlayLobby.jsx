@@ -5,6 +5,7 @@ import galleryImages from "@/data/gallery-images.json";
 import cardBack from "../../../scripts/assets/homepage-tabletop/card-back.webp";
 import { getDeckAnalytics } from "@/lib/decks/deckAnalytics";
 import { SIMULATOR_V2_LESSONS } from "@/app/simulator/simulatorV2Lessons.mjs";
+import { getOpponentDifficultyProfile } from "@/app/simulator/opponentDifficultyRules.mjs";
 import { Icon } from "./Icon.jsx";
 import "./deck-library.css";
 
@@ -65,7 +66,7 @@ function DeckProfile({ cards, reducedMotion }) {
   </dl>;
 }
 
-export function PlayLobby({ deck, opponentDeck, customDecks, deckValidations, choosingOpponent, matchMode, checkpoint, reducedMotion, onBrowse, onNext, onBack, onPlay, navigate }) {
+export function PlayLobby({ deck, opponentDeck, customDecks, deckValidations, choosingOpponent, difficulty, checkpoint, reducedMotion, onBrowse, onNext, onBack, onPlay, navigate }) {
   const active = choosingOpponent ? opponentDeck : deck;
   const choices = choosingOpponent ? prebuiltDecks : [...prebuiltDecks, ...customDecks];
   const index = choices.findIndex((entry) => entry.id === active.id);
@@ -175,7 +176,7 @@ export function PlayLobby({ deck, opponentDeck, customDecks, deckValidations, ch
       <div className="match-controls">
         <div className="opponent-row">
           <Icon name={choosingOpponent || draft ? "decks" : "computer"} />
-          {draft ? <span><strong>Draft</strong> · {validation.errors[0]}</span> : choosingOpponent ? <span>Your deck <strong>{deck.name}</strong></span> : <span>{matchMode === "ranked" ? "Ranked · " : ""}Vs. computer</span>}
+          {draft ? <span><strong>Draft</strong> · {validation.errors[0]}</span> : choosingOpponent ? <span>Your deck <strong>{deck.name}</strong></span> : <span>Vs. computer · <strong>{getOpponentDifficultyProfile(difficulty).label}</strong></span>}
         </div>
         {draft ? (
           <button className="match-play" onClick={() => navigate(`deck/${active.id}`)}>Edit draft<Icon name="arrow" /></button>

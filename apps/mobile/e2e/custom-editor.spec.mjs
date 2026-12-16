@@ -1,7 +1,11 @@
 import { expect, test } from "./signed-in-player.mjs";
 
 test("create, filter and edit a named draft using real set printings and quantities", async ({ page }) => {
-  await page.goto("/#decks");
+  await page.goto("/");
+  const dock = page.getByRole("navigation", { name: "Main navigation" });
+  await expect(page.getByRole("button", { name: "Decks", exact: true })).toHaveCount(1);
+  await dock.getByRole("button", { name: "Decks", exact: true }).click();
+  await expect(page).toHaveURL(/#decks$/);
   await page.getByRole("button", { name: "Create custom deck", exact: true }).click();
   const name = page.getByRole("textbox", { name: "Deck name", exact: true });
   const save = page.getByRole("button", { name: "Save deck", exact: true });
@@ -57,6 +61,7 @@ test("create, filter and edit a named draft using real set printings and quantit
   await expect(page.getByText(/Deck must contain exactly 60 cards. Current total: 1/)).toBeVisible();
   await deckPicker.selectOption({ label: "Coral Garden" });
   await expect(page.getByRole("button", {name: "Choose opponent", exact: true})).toBeVisible();
+  await expect(page.locator(".opponent-row")).toContainText("Vs. computer · Medium");
   await deckPicker.selectOption({ label: "Lagoon draft · Draft" });
   const deckId = await deckPicker.inputValue();
   await expect(draft).toBeVisible();

@@ -155,3 +155,4 @@
   .player-identity-heading { align-items: flex-start; gap: 12px; }
   .player-identity small { display: block; line-height: 1.5; margin-top: 5px; }
 }
+.destination-shop > .destination-list { margin-bottom: 14px; }

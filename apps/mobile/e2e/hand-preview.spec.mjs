@@ -23,7 +23,11 @@ async function inspectCard(page, card, input) {
 }
 
 test("hand cards open a full preview on tap and click; only choosing Play Card starts placement", async ({ page }, testInfo) => {
-  await page.goto("/#setup");
+  await page.goto("/#casual");
+  await page.getByRole("button", { name: "Medium", exact: true }).tap();
+  await page.getByRole("button", { name: "Play computer", exact: true }).tap();
+  await page.getByRole("button", { name: "Match setup", exact: true }).tap();
+  await expect(page.getByRole("slider", { name: "Opponent difficulty" })).toHaveAttribute("aria-valuetext", "Medium");
   await page.getByRole("button", { name: /^Start match$/i }).tap();
   await page.getByRole("button", { name: /^Flip the opening coin/ }).tap();
   await page.getByRole("button", { name: "Begin Setup", exact: true }).tap();

@@ -9,38 +9,36 @@ const cohort = Array.from({ length: 15 }, (_, i) => ({ id: `card-${i}`, kind: "c
 const catalog = Object.fromEntries(cohort.map((card) => [card.id, card]));
 const owned = Object.fromEntries(cohort.map(({ id }) => [id, 4]));
 
-test("result receipts identify only the credits, challenges and ladder points awarded by that match", () => {
-  const matches = ["win", "win", "win", "loss", "loss"].map((outcome, index) => ({
+test("old CPU ladder results retain credits and challenge rewards without reporting competitive points", () => {
+  const legacy = ["win", "win", "win", "loss", "loss"].map((outcome, index) => ({
     id: String(index), mode: index === 4 ? "casual" : "ranked", outcome, ...decks,
   }));
+  const matches = readLocalMatches(JSON.stringify(legacy));
+  assert.deepEqual(matches, legacy);
   assert.equal(getMatchRewards(matches, "missing"), null);
   const third = getMatchRewards(matches, "2");
   assert.equal(third.credits, 180);
-  assert.deepEqual(third.challenges.map(({id}) => id), ["matches", "ranked-wins"]);
-  assert.deepEqual(third.rank, { points: 30, change: 10, name: "Reef" });
-  assert.deepEqual(getMatchRewards(matches, "3"), { credits: 0, challenges: [], rank: { points: 25, change: -5, name: "Tidepool" } });
+  assert.deepEqual(third.challenges.map(({id}) => id), ["matches", "wins"]);
+  assert.equal(third.rank, null);
+  assert.deepEqual(getMatchRewards(matches, "3"), { credits: 0, challenges: [], rank: null });
   assert.deepEqual(getMatchRewards(matches, "4"), { credits: 0, challenges: [], rank: null });
   assert.deepEqual(getMatchRewards(recordLocalMatchResult(matches, matches[2]), "2"), third);
 });
 
-test("reopening a match result never awards points twice; only ranked games change rank", () => {
+test("resumed CPU ladder games count once as casual without tracking rank", () => {
   let matches = readLocalMatches(null);
   function finish(id, mode, outcome) {
     matches = recordLocalMatchResult(matches, { id, mode, outcome, ...decks });
   }
   finish("first", "ranked", "loss");
-  assert.equal(summarizeLocalMatches(matches).points, 0);
   for (const id of ["second", "third", "fourth"]) finish(id, "ranked", "win");
   finish("practice", "casual", "win");
   finish("constructed", "build", "win");
   const saved = readLocalMatches(JSON.stringify(matches));
   assert.equal(recordLocalMatchResult(saved, { id: "fourth", mode: "ranked", outcome: "win", ...decks }), saved);
-  assert.deepEqual(summarizeLocalMatches(saved), {
-    played: 6, wins: 5, losses: 1, draws: 0, rankedWins: 3, rankedPlayed: 4,
-    points: 30, rank: "Reef", rankFloor: 30, nextRank: "Open Ocean", nextRankPoints: 75,
-  });
-  finish("fifth", "ranked", "loss");
-  assert.equal(summarizeLocalMatches(matches).points, 25);
+  assert.deepEqual(saved.map(({ mode }) => mode), ["casual", "casual", "casual", "casual", "casual", "build"]);
+  assert.deepEqual(summarizeLocalMatches(saved), { played: 6, wins: 5, losses: 1, draws: 0 });
+  assert.equal(getMatchRewards(saved, "fourth").rank, null);
 });
 
 test("a new rematch keeps the checkpoint's mode and manifest, while custom settings always start casual", () => {
@@ -67,15 +65,16 @@ test("build snapshots verify ownership and legality at launch and immutable comp
   assert.throws(() => createBuildDeckSnapshot({ id: "starter", name: "Test", cards: owned }, cards, catalog), /only 3 are owned/);
 });
 
-test("ranked and casual custom decks keep their identity and frozen manifest on rematch", () => {
+test("CPU games with custom decks always launch and rematch casually, even from a legacy ranked checkpoint", () => {
   const custom = { playerDeckId: "custom-reef", opponentDeckId: "blue-water" };
   const snapshot = createBuildDeckSnapshot({ id: custom.playerDeckId, name: "My reef", cards: owned }, owned, catalog);
   for (const mode of ["ranked", "casual"]) {
     const match = createLocalMatch({ kind: "launch", ...custom }, mode, snapshot);
-    const rematch = createLocalMatch({ kind: "rematch", ...custom, previous: match }, "casual");
+    assert.equal(match.mode, "casual");
+    const rematch = createLocalMatch({ kind: "rematch", ...custom, previous: { ...match, mode } }, "casual");
     assert.equal(match.playerDeckSnapshot, snapshot);
     assert.equal(rematch.playerDeckSnapshot, snapshot);
-    assert.equal(rematch.mode, mode);
+    assert.equal(rematch.mode, "casual");
     assert.notEqual(rematch.id, match.id);
   }
   assert.equal(createLocalMatch({ kind: "custom", ...custom }, "ranked", snapshot).mode, "casual");

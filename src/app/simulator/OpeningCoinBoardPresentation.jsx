@@ -120,6 +120,7 @@ export default function OpeningCoinBoardPresentation({
   onLanded,
   onBeginSetup,
   onHome,
+  onlineSeat,
 }) {
   const layerRef = useRef(null);
   const previousFocusRef = useRef(null);
@@ -168,6 +169,9 @@ export default function OpeningCoinBoardPresentation({
   const isResult = phase === OpeningCoinPhase.RESULT;
   const landedLabel = formatOpeningCoinSide(event.coinLanded);
   const playerWon = event.coinWinner === OpeningPlayer.PLAYER;
+  const sideHint = onlineSeat === 1
+    ? "You have the blank side. Your opponent has Reef Fish."
+    : "You have Reef Fish. Your opponent has the blank side.";
   const visualSide = isLanding || isResult ? event.coinLanded : OpeningCoinSide.FISH;
 
   function trapFocus(eventKey) {
@@ -219,7 +223,7 @@ export default function OpeningCoinBoardPresentation({
           className={styles.tapCatcher}
           data-opening-coin-primary
           data-flip-opening-coin
-          aria-label="Flip the opening coin. Reef Fish means you go first; blank means the opponent goes first."
+          aria-label={`Flip the opening coin. ${sideHint}`}
           onClick={onStop}
         >
           <span className="sr-only">Tap anywhere on the board, or press Enter or Space, to land the opening coin.</span>
@@ -232,11 +236,14 @@ export default function OpeningCoinBoardPresentation({
             <>
               <span className={styles.eyebrow}>Opening toss</span>
               <h2 id="opening-coin-board-title" className="sr-only">Opening coin spinning</h2>
-              <p id="opening-coin-board-message" className="sr-only">Tap anywhere to land the coin. Reef Fish means you go first; blank means the opponent goes first.</p>
+              <p id="opening-coin-board-message" className="sr-only">Tap anywhere to land the coin. {sideHint}</p>
               <div className={styles.visual}>
                 <OpeningCoinVisual mode={reducedMotion ? "ready" : "spinning"} side={visualSide} />
               </div>
               <strong className={styles.tapPrompt} aria-hidden="true">Tap to flip</strong>
+              {onlineSeat != null && <span className={styles.sideHint} aria-hidden="true">
+                {onlineSeat === 0 ? "Your side · Reef Fish" : "Your side · Blank"}
+              </span>}
             </>
           ) : null}
 

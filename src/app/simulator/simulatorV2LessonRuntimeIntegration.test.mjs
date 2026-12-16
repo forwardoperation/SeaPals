@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 import {
   getSimulatorV2Lesson,
   getSimulatorV2LessonActionBlock,
@@ -276,29 +277,51 @@ test("prepared Habitat hydration rejects missing or non-Habitat cards", () => {
   }
 });
 
+test("match fields preserve local state and give server revisions exclusive control online", () => {
+  const source = sourceSection("function useMatchField(", "export default function Simulator(");
+  const writes = [];
+  const localState = { hand: ["porcupine-fish"], rp: 3 };
+  const useMatchField = runInNewContext(source + "\nuseMatchField;", {
+    useState: initial => [typeof initial === "function" ? initial() : initial, value => writes.push(value)],
+  });
+  const [hand, replaceHand] = useMatchField(null, "hand", () => localState.hand);
+  assert.equal(hand, localState.hand);
+  replaceHand(["seahorse"]);
+  assert.deepEqual(writes, [["seahorse"]]);
+  const remote = Object.freeze({ rp: 0, hand: Object.freeze([]), activeConditionId: null });
+  for (const [field, fallback] of [["rp", 3], ["hand", localState.hand], ["activeConditionId", "current"]]) {
+    const [value, setValue] = useMatchField(remote, field, fallback);
+    assert.equal(value, remote[field], "even empty server values must replace the local fallback");
+    setValue(fallback);
+  }
+  assert.equal(useMatchField({ rp: 7 }, "rp", 3)[0], 7);
+  assert.deepEqual(writes, [["seahorse"]], "local effects cannot change a server-owned field");
+});
+
 test("Simulator starts an embedded lesson from the hydrated board and scores its seeded permanents", () => {
+  assert.match(simulatorSource, /const \[initialGame\] = useState\(\(\) => remote \?\? createInitialGameState\(/);
   const initialization = sourceSection(
     "const tutorialVpRef = useRef({",
     "const [bubbleBursts, setBubbleBursts] = useState([]);",
   );
 
   assert.match(initialization, /player:\s*getEcosystemVictoryPoints\([\s\S]*?initialGame\.playerCorals \?\? \[\][\s\S]*?initialGame\.playerHabitatInstances[\s\S]*?initialGame\.playerReefCreatureInstances/);
-  assert.match(initialization, /const \[playerCorals, setPlayerCorals\] = useState\(initialGame\.playerCorals \?\? \[\]\)/);
-  assert.match(initialization, /const \[playerHabitatInstances, setPlayerHabitatInstances\] = useState\(initialGame\.playerHabitatInstances \?\? \[\]\)/);
-  assert.match(initialization, /const \[playerReefCreatureInstances, setPlayerReefCreatureInstances\] = useState\(initialGame\.playerReefCreatureInstances \?\? \[\]\)/);
-  assert.match(initialization, /const \[playerOrphanCreatureInstances, setPlayerOrphanCreatureInstances\] = useState\(initialGame\.playerOrphanCreatureInstances \?\? \[\]\)/);
+  assert.match(initialization, /const \[playerCorals, setPlayerCorals\] = useMatchField\(remote, "playerCorals", initialGame\.playerCorals \?\? \[\]\)/);
+  assert.match(initialization, /const \[playerHabitatInstances, setPlayerHabitatInstances\] = useMatchField\(remote, "playerHabitatInstances", initialGame\.playerHabitatInstances \?\? \[\]\)/);
+  assert.match(initialization, /const \[playerReefCreatureInstances, setPlayerReefCreatureInstances\] = useMatchField\(remote, "playerReefCreatureInstances", initialGame\.playerReefCreatureInstances \?\? \[\]\)/);
+  assert.match(initialization, /const \[playerOrphanCreatureInstances, setPlayerOrphanCreatureInstances\] = useMatchField\(remote, "playerOrphanCreatureInstances", initialGame\.playerOrphanCreatureInstances \?\? \[\]\)/);
 
   const turnInitialization = sourceSection(
     "const [activeConditionId, setActiveConditionId]",
     "const [turnDrawSelection, setTurnDrawSelection]",
   );
-  assert.match(turnInitialization, /useState\(initialGame\.activeConditionId \?\? null\)/);
-  assert.match(turnInitialization, /useState\(initialGame\.round \?\? 0\)/);
-  assert.match(turnInitialization, /useState\(initialGame\.gamePhase \?\? "setup"\)/);
-  assert.match(turnInitialization, /useState\(initialGame\.startingPlayer \?\? null\)/);
-  assert.match(turnInitialization, /useState\(initialGame\.turn \?\? 1\)/);
-  assert.match(turnInitialization, /useState\(initialGame\.rp \?\? 3\)/);
-  assert.match(turnInitialization, /useState\(initialGame\.hasDrawnThisTurn \?\? false\)/);
+  assert.match(turnInitialization, /useMatchField\(remote, "activeConditionId", initialGame\.activeConditionId \?\? null\)/);
+  assert.match(turnInitialization, /useMatchField\(remote, "round", initialGame\.round \?\? 0\)/);
+  assert.match(turnInitialization, /useMatchField\(remote, "gamePhase", initialGame\.gamePhase \?\? "setup"\)/);
+  assert.match(turnInitialization, /useMatchField\(remote, "startingPlayer", initialGame\.startingPlayer \?\? null\)/);
+  assert.match(turnInitialization, /useMatchField\(remote, "turn", initialGame\.turn \?\? 1\)/);
+  assert.match(turnInitialization, /useMatchField\(remote, "rp", initialGame\.rp \?\? 3\)/);
+  assert.match(turnInitialization, /useMatchField\(remote, "hasDrawnThisTurn", initialGame\.hasDrawnThisTurn \?\? false\)/);
   assert.match(
     simulatorSource,
     /const \[turnDrawSelection, setTurnDrawSelection\] = useState\(initialGame\.turnDrawSelection \?\? null\)/,

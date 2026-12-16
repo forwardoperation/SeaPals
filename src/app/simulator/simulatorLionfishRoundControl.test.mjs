@@ -21,7 +21,11 @@ test("one round-button tap owns the complete Lionfish and opponent-turn pipeline
 
   assert.ok(phaseGuard >= 0 && phaseGuard < oneShotGuard && oneShotGuard < oneShotClaim && oneShotClaim < transitionCommit);
   assert.match(simulatorSource, /const turnControlPhaseLocked = gamePhase !== "setup" && gamePhase !== "main";/);
-  assert.match(simulatorSource, /const turnControlDisabled = Boolean\(gameResult\)[\s\S]*?\|\| opponentTurnInProgress[\s\S]*?\|\| turnControlPhaseLocked/);
+  assert.match(endTurn.slice(0, phaseGuard), /if \(online\) \{\s*if \(!turnControlDisabled\) void online\.move\(onlineEnd\.action\);\s*return;\s*\}/,
+    "online turns must return before the local Lionfish and opponent pipeline");
+  const disabled = sourceBetween("const turnControlDisabled =", "const turnControlLabel =");
+  assert.match(disabled, /const turnControlDisabled = online\s*\? !onlineEnd \|\| online\.busy \|\| Boolean\(playingCardId \|\| attackContext \|\| eventOverlay \|\| onlineChoices \|\| compactTurnSequence \|\| mobileDrawFlights\.length\)/);
+  assert.match(disabled, /: Boolean\(gameResult\)\s*\|\| opponentTurnInProgress\s*\|\| turnControlPhaseLocked/);
   assert.equal(
     (simulatorSource.match(/disabled=\{turnControlDisabled\}/g) ?? []).length,
     3,

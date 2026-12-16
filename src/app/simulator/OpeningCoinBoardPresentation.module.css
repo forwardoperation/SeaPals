@@ -113,6 +113,19 @@
   pointer-events: none;
 }
 
+.sideHint {
+  margin-top: .4rem;
+  font-size: clamp(.75rem, 3.5vw, .95rem);
+  font-weight: 700;
+  color: #e0f8ff;
+  text-shadow: 0 1px 5px #021722;
+}
+
+.resultPanel .title {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 .motionPanel {
   overflow: visible;
   border: 0;

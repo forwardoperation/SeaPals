@@ -13,8 +13,23 @@ import {
   createOpeningCoinResultOverlay,
   formatOpeningCoinSide,
   getOpeningCoinFlipRevealDelay,
+  onlineOpeningCoin,
   resolveOpeningCoinFlip,
 } from "./openingCoinFlip.mjs";
+
+test("both seats reveal one persisted face and identify the same first player", () => {
+  for (const first of [0, 1]) {
+    for (const seat of [0, 1]) {
+      const result = onlineOpeningCoin(first, seat);
+      assert.equal(result.landed, first === 0 ? OpeningCoinSide.FISH : OpeningCoinSide.BLANK);
+      assert.equal(result.winner, first === seat ? OpeningPlayer.PLAYER : OpeningPlayer.OPPONENT);
+      const overlay = createOpeningCoinResultOverlay({ result, online: true, opponentName: "Rival" });
+      assert.equal(overlay.title, first === seat ? "You go first!" : "Rival goes first");
+      assert.equal(overlay.coinLanded, result.landed);
+    }
+  }
+  assert.equal(onlineOpeningCoin(null, 0), null);
+});
 
 test("the decisionless opening coin maps reef fish to player-first and blank to opponent-first", () => {
   let randomCalls = 0;

@@ -6,7 +6,7 @@ import { recordLocalMatchResult, summarizeLocalMatches } from "../src/localMatch
 
 const packId = "a".repeat(32);
 const cardId = "b".repeat(32);
-const win = { id: "one", outcome: "win", mode: "ranked", playerDeckId: "coral-garden", opponentDeckId: "blue-water" };
+const win = { id: "one", outcome: "win", mode: "casual", playerDeckId: "coral-garden", opponentDeckId: "blue-water" };
 const purchase = (collection, summary, item, receiptId) => purchaseShopItem(collection, summary, [], item, receiptId);
 
 test("existing wins and completed challenges are credited once when reopening an older collection", () => {
@@ -27,7 +27,7 @@ test("existing wins and completed challenges are credited once when reopening an
 });
 
 test("pack and singles charge atomically, restore their original prices and retry without charging again", () => {
-  const summary = { wins: 2, rankedWins: 0, played: 3 };
+  const summary = { wins: 2, played: 3 };
   const initial = createCollection([{ cardId: "great-white", quantity: 1 }]);
   assert.equal(getShopWallet(initial, summary, []).balance, 100);
   const boughtPack = purchase(initial, summary, "discovery-pack", packId);

@@ -3,7 +3,7 @@ import PlayerFriends from "@/components/player/PlayerFriends";
 import { playerRequest } from "./playerRequest.mjs";
 import { Icon } from "./Icon.jsx";
 
-function OnlineProfile({ account, profile, onChange, onRefresh }) {
+function OnlineProfile({ account, profile, onChange, onRefresh, onRankedChange }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(profile?.displayName ?? "");
   const [busy, setBusy] = useState(false);
@@ -56,11 +56,11 @@ function OnlineProfile({ account, profile, onChange, onRefresh }) {
       {error && <p role="alert">{error}</p>}
       <button className="player-signout" disabled={busy} onClick={() => void submit(true)}>Sign out</button>
     </section>
-    {profile && <PlayerFriends accountId={account.id} friendCode={profile.friendCode} requestPlayer={playerRequest} />}
+    {profile && <PlayerFriends onRankedChange={onRankedChange} accountId={account.id} friendCode={profile.friendCode} requestPlayer={playerRequest} />}
   </>;
 }
 
-export default function PlayerAccount({ storage }) {
+export default function PlayerAccount({ storage, onRankedChange }) {
   const [state, setState] = useState({ status: "loading" });
   const [sync, setSync] = useState(() => storage?.getSyncStatus?.());
   useEffect(() => storage?.subscribeSync?.(() => setSync(storage.getSyncStatus())), [storage]);
@@ -96,7 +96,7 @@ export default function PlayerAccount({ storage }) {
     return () => { active.current?.abort(); window.removeEventListener("pageshow", visible); document.removeEventListener("visibilitychange", visible); };
   }, [refresh]);
   if (state.status === "online") return <>
-    <OnlineProfile key={state.account.id} account={state.account} profile={state.profile} onChange={update} onRefresh={refresh} />
+    <OnlineProfile onRankedChange={onRankedChange} key={state.account.id} account={state.account} profile={state.profile} onChange={update} onRefresh={refresh} />
     {sync && <div className="player-sync-status">
       <span role="status">{sync.message}</span>
       {["offline", "error"].includes(sync.state) && <button className="text-button" onClick={() => void storage.syncNow()}>Retry sync</button>}

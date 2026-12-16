@@ -35,16 +35,9 @@ for (const card of allCards) {
   const image = getCardImage(card).split("?")[0];
   assert.ok(manifestPaths.has(image), `Card art is missing from the offline bundle: ${card.id} (${image})`);
 }
-for (const name of ["ocean-dive-floor", "ocean-dive-floor-mobile"]) {
-  assert.ok(manifestPaths.has(`/images/backgrounds/${name}.webp`), `Missing menu background: ${name}`);
-}
-for (const creature of ["tiger-shark", "reef-manta", "french-angelfish"]) {
-  const asset = `images/promo/${creature}-scene.webp`;
-  assert.ok(manifestPaths.has(`/${asset}`), `Missing Home illustration: ${creature}`);
-  const { isOpaque } = await sharp(path.join(dist, asset)).stats();
-  assert.ok(isOpaque, `Expected the complete illustrated habitat for ${creature}`);
-}
 const builtAssets = await readdir(path.join(dist, "assets"));
+assert.ok(builtAssets.some(name => /^ocean-still-.*\.webp$/.test(name)), "Missing ocean fallback frame.");
+assert.ok(!Array.from(manifestPaths).some(name => /ocean-dive-floor|home-learn\.webp|aquarium-.*-v1\.webp|promo\/.*-scene\.webp/.test(name)), "Old menu artwork is still bundled.");
 for (const orientation of ["portrait", "landscape"]) {
   const clip = builtAssets.find(name => name.startsWith(`ocean-sunset-${orientation}-`) && name.endsWith(".mp4"));
   assert.ok(clip, `Missing offline ocean footage for ${orientation}.`);

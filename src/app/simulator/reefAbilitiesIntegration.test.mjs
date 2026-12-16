@@ -44,6 +44,7 @@ const swimmer = (cardId, instanceId) => ({ cardId, instanceId });
 
 function runtime(overrides = {}) {
   const context = vm.createContext({
+    online: undefined,
     ...reef, ...combat, ...game, ...ai, ...strategy, ...difficulty, ...actions, ...special, ...zone, ...habitat, ...rolls, ...invaders, ...boardEvaluation, ...breakdown, ...types,
     cardsById, Math, Map, Set, Object, Number, String, Array, Boolean, Infinity,
     round: 3, turn: 3, rp: 8, activeCondition: null, playerHabitats: [], creatureStatuses: {}, resilienceUsedCardIds: [], blueCrabRecycleUsedTurn: null,

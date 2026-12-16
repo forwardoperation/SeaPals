@@ -51,9 +51,28 @@ export function createOpeningCoinFlippingOverlay({ result, flipId, tutorial = fa
   });
 }
 
-export function createOpeningCoinResultOverlay({ result, opponentName = "The opponent" } = {}) {
+// Online seats share one toss, sampled when the server deals the match.
+// Both screens show the same face even though the winner is seat-relative.
+export function onlineOpeningCoin(first, seat) {
+  if (![0, 1].includes(first) || ![0, 1].includes(seat)) return null;
+  return {
+    landed: first === 0 ? OpeningCoinSide.FISH : OpeningCoinSide.BLANK,
+    winner: first === seat ? OpeningPlayer.PLAYER : OpeningPlayer.OPPONENT,
+  };
+}
+
+export function createOpeningCoinResultOverlay({ result, opponentName = "The opponent", online = false } = {}) {
   if (!result) return null;
   const playerWon = result.winner === OpeningPlayer.PLAYER;
+  if (online) {
+    return Object.freeze({
+      type: OpeningCoinPhase.RESULT,
+      title: playerWon ? "You go first!" : `${opponentName} goes first`,
+      message: "You can both build now. Round 1 starts when both reefs are ready.",
+      coinLanded: result.landed,
+      coinWinner: result.winner,
+    });
+  }
   return Object.freeze({
     type: OpeningCoinPhase.RESULT,
     title: playerWon ? "You go first!" : `Blank side. ${opponentName} goes first.`,

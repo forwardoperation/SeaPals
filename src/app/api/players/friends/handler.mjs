@@ -1,4 +1,5 @@
 import { isTrustedSameOriginMutation } from "../../../../lib/sameOriginMutation.mjs";
+import { normalizeFriendCode } from "../../../../lib/friendCode.mjs";
 
 const REQUEST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATABASE_ERRORS = {
@@ -13,8 +14,8 @@ function json(body, status = 200) {
 
 function parseAction(body) {
   if (body?.action === "request" && typeof body.code === "string") {
-    const code = body.code.toUpperCase().replace(/[\s-]/g, "");
-    if (/^[A-F0-9]{12}$/.test(code)) return { action: "request", target: code };
+    const code = normalizeFriendCode(body.code);
+    if (code) return { action: "request", target: code };
   }
   if (["accept", "decline", "cancel", "remove"].includes(body?.action) && REQUEST_ID.test(body?.id)) {
     return { action: body.action, target: body.id };

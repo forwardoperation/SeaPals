@@ -19,21 +19,20 @@ function DestinationLink({ route, icon, children, detail, onClick }) {
   </Element>;
 }
 
-function PlayerProfile({ collection, completedLessonIds, activeDeck, matchSummary, storage }) {
+function PlayerProfile({ ranked, onRankedChange, collection, completedLessonIds, activeDeck, matchSummary, storage }) {
   const owned = allCards.filter(({ id }) => collection.cards[id] > 0).length;
-  const opened = Object.values(collection.packs).filter(({ cardIds }) => cardIds).length;
   return <>
-    <PlayerAccount storage={storage} />
+    <PlayerAccount storage={storage} onRankedChange={onRankedChange} />
     <h2 className="player-device-title">Your progress</h2>
     <div className="destination-rank">
       <span className="destination-rank-mark"><Icon name="trophy" /></span>
-      <div><span className="destination-label">Local rank</span><h2>{matchSummary.rank}</h2></div>
-      <span className="destination-points"><strong>{matchSummary.points}</strong> points</span>
+      <div><span className="destination-label">Online rank</span><h2>{ranked ? ranked.place ? `#${ranked.place}` : "Unranked" : "—"}</h2></div>
+      {ranked && <span className="destination-points"><strong>{ranked.rating}</strong> rating</span>}
     </div>
     <dl className="destination-record">
-      <div><dt>Matches played</dt><dd>{matchSummary.played}</dd></div>
-      <div><dt>Matches won</dt><dd>{matchSummary.wins}</dd></div>
-      <div><dt>Ranked wins</dt><dd>{matchSummary.rankedWins}</dd></div>
+      <div><dt>Casual games</dt><dd>{matchSummary.played}</dd></div>
+      <div><dt>Casual wins</dt><dd>{matchSummary.wins}</dd></div>
+      <div><dt>Ranked wins</dt><dd>{ranked?.wins ?? "—"}</dd></div>
     </dl>
     <a href="#decks" className="destination-active-deck">
       <img src={deckArtwork(activeDeck)} alt="" />
@@ -42,7 +41,6 @@ function PlayerProfile({ collection, completedLessonIds, activeDeck, matchSummar
     </a>
     <div className="destination-list" aria-label="Collection and lessons">
       <DestinationLink route="collection" icon="collection" detail={`${owned} of ${allCards.length} cards collected`}>Card Dex</DestinationLink>
-      <DestinationLink route="collect" icon="pack" detail={`${opened} ${opened === 1 ? "pack" : "packs"} opened`}>Collect</DestinationLink>
       <DestinationLink route="learn" icon="learn" detail={`${completedLessonIds.length} of ${SIMULATOR_V2_LESSONS.length} lessons complete`}>Learn</DestinationLink>
     </div>
   </>;
@@ -74,7 +72,6 @@ function Menu() {
   return <nav className="destination-list" aria-label="App menu">
     <DestinationLink route="profile" icon="profile">Profile</DestinationLink>
     <DestinationLink route="inbox" icon="inbox">Inbox</DestinationLink>
-    <DestinationLink route="collect" icon="pack">Collect</DestinationLink>
     <DestinationLink route="collection" icon="collection">Card Dex</DestinationLink>
     <DestinationLink route="learn" icon="learn">Guided lessons</DestinationLink>
     <DestinationLink route="settings" icon="settings">Settings</DestinationLink>
@@ -145,9 +142,13 @@ function Challenges({ wallet }) {
 }
 
 function Shop({ wallet, collection, onPurchase, onSelectPack, saveError, onRetrySave }) {
+  const ready = Object.values(collection.packs).filter(pack => !pack.cardIds).length;
   const [challenges, setChallenges] = useState(false);
   const [selected, setSelected] = useState(null);
   return <>
+    <div className="destination-list">
+      <DestinationLink route="collect" icon="pack" detail={ready ? `${ready} ${ready === 1 ? "pack" : "packs"} ready to open` : "View your discovery packs"}>Collect</DestinationLink>
+    </div>
     <div className="destination-filters" role="group" aria-label="Shop sections">
       <button aria-pressed={!challenges} onClick={() => setChallenges(false)}>Digital items</button>
       <button aria-pressed={challenges} onClick={() => setChallenges(true)}>Challenges</button>
@@ -169,16 +170,16 @@ function Shop({ wallet, collection, onPurchase, onSelectPack, saveError, onRetry
 
 const titles = { profile: "Profile", inbox: "Inbox", menu: "Menu", shop: "Shop" };
 
-export function HomeDestinations({ route, activeDeck, collection, completedLessonIds, matchSummary, onSelectPack, wallet, onPurchase, saveError, onRetrySave, storage }) {
+export function HomeDestinations({ route, ranked, onRankedChange, activeDeck, collection, completedLessonIds, matchSummary, onSelectPack, wallet, onPurchase, saveError, onRetrySave, storage }) {
   return <section className={`home-destination destination-${route}`} aria-labelledby="destination-title">
     <header className="library-heading">
       <h1 id="destination-title">{titles[route]}</h1>
       {route === "shop" && <div className="shop-wallet">
         <div><Icon name="credits"/><strong>{wallet.balance}</strong> credits</div>
-        <span>Earn {WIN_CREDITS} per match win</span>
+        <span>{WIN_CREDITS} per Casual win</span>
       </div>}
     </header>
-    {route === "profile" && <PlayerProfile activeDeck={activeDeck} collection={collection} storage={storage}
+    {route === "profile" && <PlayerProfile ranked={ranked} onRankedChange={onRankedChange} activeDeck={activeDeck} collection={collection} storage={storage}
       completedLessonIds={completedLessonIds} matchSummary={matchSummary} />}
     {route === "inbox" && <Inbox collection={collection} onSelectPack={onSelectPack} />}
     {route === "menu" && <Menu />}

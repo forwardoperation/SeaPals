@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 
 const [simulatorSource, handDockSource, handPopoverSource, edgeZonesSource, cameraSource] = await Promise.all([
   readFile(new URL("./Simulator.jsx", import.meta.url), "utf8"),
@@ -852,9 +853,8 @@ test("V2 keeps only the draggable divider and round action while the old footer 
   assert.match(divider, /data-tutorial-target="turn-button"/);
   assert.match(divider, /\{turnControlLabel\}/);
   assert.doesNotMatch(divider, /Opponent First|Round 1|End Turn/);
-  assert.match(simulatorSource, /const opponentTurnInProgress = opponentThinking \|\| gamePhase === "transition" \|\| gamePhase === "opponent";/);
+  assert.match(simulatorSource, /const opponentTurnInProgress = \(remote && !remote\.isPlayerTurn\) \|\| opponentThinking \|\| gamePhase === "transition" \|\| gamePhase === "opponent";/);
   assert.match(simulatorSource, /const turnControlPhaseLocked = gamePhase !== "setup" && gamePhase !== "main";/);
-  assert.match(simulatorSource, /const turnControlLabel = opponentTurnInProgress[\s\S]*?\? "Opponent Turn"[\s\S]*?: "Next Round";/);
   assert.match(
     simulatorSource,
     /\.seapals-reef-divider-control\s*\{[\s\S]*?position:\s*absolute;[\s\S]*?top:\s*50%;[\s\S]*?height:\s*calc\(100% - \.5rem\);[\s\S]*?min-height:\s*2\.25rem;[\s\S]*?transform:\s*translateY\(-50%\);/,
@@ -871,6 +871,26 @@ test("V2 keeps only the draggable divider and round action while the old footer 
   assert.match(legacyDock, /Open Hand/);
   assert.match(legacyDock, /data-tutorial-target="turn-button"/);
   assert.equal((legacyDock.match(/previewExperience \?/g) ?? []).length, 1, "only the legacy wrapper should branch on previewExperience");
+});
+
+test("the turn control keeps local round labels and distinguishes online setup, attacks and waiting", () => {
+  const declaration = sourceSection(simulatorSource, "const turnControlLabel =", "const turnControlDescription =");
+  const label = (overrides) => runInNewContext(declaration + "\nturnControlLabel", {
+    online: undefined, remote: null, onlineEnd: undefined,
+    opponentTurnInProgress: false, isSetup: false, isStartOfTurn: false, previewExperience: true,
+    ...overrides,
+  });
+  assert.equal(label({ opponentTurnInProgress: true, isSetup: true }), "Opponent Turn");
+  assert.equal(label({ isSetup: true, isStartOfTurn: true }), "Begin Round");
+  assert.equal(label({ isStartOfTurn: true }), "Draw First");
+  assert.equal(label({}), "End Turn");
+  assert.equal(label({ previewExperience: false }), "Next Round");
+  const myTurn = { online: {}, remote: { isPlayerTurn: true } };
+  assert.equal(label({ ...myTurn, isSetup: true }), "Finish setup");
+  assert.equal(label({ ...myTurn, isSetup: true, onlineEnd: { action: { type: "finishSetup" } } }), "Finish setup");
+  assert.equal(label({ ...myTurn, onlineEnd: { action: { type: "beginAttack" } } }), "Attack");
+  assert.equal(label({ ...myTurn, onlineEnd: { action: { type: "endTurn" } } }), "End Turn");
+  assert.equal(label({ online: {}, remote: { isPlayerTurn: false }, opponentTurnInProgress: true, isSetup: true }), "Waiting");
 });
 
 test("V2 names the current Condition in the divider with a separate accessible details button", () => {

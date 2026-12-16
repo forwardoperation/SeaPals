@@ -58,6 +58,7 @@ const mimicAction = cardsById.octopus.actions.find((action) => action.id === "mi
 function runtime(overrides = {}) {
   const assignments = [];
   const context = vm.createContext({
+    online: undefined,
     ...game, ...combat, ...reef, ...special, ...zone, ...ai, ...strategy, ...difficulty, ...actionRules, ...mimic, ...handLimits, ...combatRolls, ...combatBreakdown, ...types,
     cardsById, round: 3, turn: 3, rp: 8, activeCondition: null,
     gameResult: null, gamePhase: "main", attackContext: null, playingCardId: null,

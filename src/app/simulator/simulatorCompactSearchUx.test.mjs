@@ -289,7 +289,8 @@ test("zero, one, and many-result searches remain understandable and escapable", 
   );
   assert.match(modalHeader, /modal === "search" && !modalCards\.length/);
   assert.match(modalHeader, /if \(modal === "search"[^\n]+cancelSupportSearch\(\)/);
-  assert.match(modalHeader, />\s*Close\s*<\/button>/s);
+  assert.match(modalHeader, /committedSearch \? modalCards\.length \? "Choose None" : "Continue" : "Close"/);
+  assert.match(modalHeader, /if \(committedSearch\) return submitOnlineSearch\(\[\]\)/);
 
   const supportBranch = sourceBetween(
     simulatorSource,
@@ -298,7 +299,7 @@ test("zero, one, and many-result searches remain understandable and escapable", 
   );
   assert.match(supportBranch, /\{modalCards\.length \? \(/);
   assert.match(supportBranch, /role="status"/);
-  assert.match(supportBranch, /<CompactSearchEmpty detail="Close this search/);
+  assert.match(supportBranch, /<CompactSearchEmpty detail=\{committedSearch \? "No matching cards remain\." : "Close this search/);
   assert.match(supportBranch, /Nothing will be spent/);
   assert.match(supportBranch, /autoFocus=\{cardIndex === 0\}/, "the first of one or many choices should receive focus");
   assert.match(supportBranch, /disabled=\{!searchContext\.selected\.length\}/, "multi-select confirmation should not resolve an empty selection");
@@ -376,13 +377,16 @@ test("duplicate card IDs aggregate into one choice while exposing copy counts", 
     "            ) : (\n              <div className=\"space-y-3\">",
   );
   assert.match(supportBranch, /const selectedCopies = searchContext\?\.selected\?\.filter/);
-  assert.match(supportBranch, /const availableCopies = \[\.\.\.foundationDeck, \.\.\.palsDeck\]\.filter/);
+  const copies = sourceBetween(simulatorSource, "function searchCopies(cardId)", "function onlineSlotPlay(");
+  assert.match(copies, /searchContext\?\.onlineSearch\?\.cardIds \?\? \[\.\.\.foundationDeck, \.\.\.palsDeck\]/);
+  assert.match(copies, /pool\.filter\(id => id === cardId\)\.length/);
+  assert.match(supportBranch, /const availableCopies = searchCopies\(cardId\)/);
   assert.match(supportBranch, /key=\{cardId\}/);
   assert.match(supportBranch, /`\$\{availableCopies\} copies available`/);
 
   const onPlayBranch = eventSearchBranch("choose-onplay-multi-search", "choose-school-momentum");
   assert.match(onPlayBranch, /const selectedCopies = searchContext\.selected\.filter/);
-  assert.match(onPlayBranch, /const availableCopies = \[\.\.\.foundationDeck, \.\.\.palsDeck\]\.filter/);
+  assert.match(onPlayBranch, /const availableCopies = searchCopies\(cardId\)/);
   assert.match(onPlayBranch, /`\$\{availableCopies\} copies available`/);
 
   const explorerBranch = eventSearchBranch("choose-explorer-card", "choose-clear-status-target");
