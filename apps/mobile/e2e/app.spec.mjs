@@ -158,7 +158,69 @@ test("Home features the first reef lesson, then remembers the player’s mode", 
   await expect(page.getByRole("button", { name: "Choose opponent", exact: true })).toBeVisible();
 });
 
+test("one muted ocean loop follows menu navigation, orientation and motion preferences", async ({ page }, info) => {
+  const { width, height } = page.viewportSize();
+  const movie = page.locator(".menu-ocean video");
+  const menus = page.getByRole("navigation", { name: "Main navigation" });
+  const first = width < height ? "portrait" : "landscape";
+  const rotated = width < height ? "landscape" : "portrait";
+  const sources = new Set();
+  page.on("request", request => {
+    if (request.url().includes("ocean-sunset-")) sources.add(request.url());
+  });
+  await page.goto("/");
+  await expect(movie).toHaveAttribute("src", new RegExp("ocean-sunset-" + first));
+  await expect(movie).toHaveJSProperty("muted", true);
+  await expect(movie).toHaveJSProperty("loop", true);
+  await expect(movie).toHaveJSProperty("playsInline", true);
+  // Some test WebKit installations lack an H.264 decoder.
+  if (await movie.evaluate(video => !!video.canPlayType('video/mp4; codecs="avc1.640028"'))) {
+    await expect(movie).toHaveAttribute("data-playing", "true", { timeout: 10000 });
+    await expect(movie).toHaveCSS("opacity", "1");
+    await expect(page.locator(".ocean-shoal")).toBeHidden();
+    await page.screenshot({ path: info.outputPath("ocean-home.png") });
+    // Seek the shared movie itself. The crop must track playback even after
+    // a pause, with enough clear water for both animals above the mode tabs.
+    expect(await movie.evaluate(video => video.duration)).toBeCloseTo(30, 1);
+    for (const time of [6.67, 19.92]) {
+      await movie.evaluate(async (video, time) => {
+        video.pause();
+        await new Promise(resolve => {
+          video.addEventListener("seeked", resolve, { once: true });
+          video.currentTime = time;
+        });
+      }, time);
+      await expect.poll(() => movie.evaluate(video => {
+        const film = video.getBoundingClientRect();
+        // WebKit can report the displayed width as videoWidth. Scale the
+        // master-space fin depth by the actual crop selected by OceanFilm.
+        const cropWidth = video.currentSrc.includes("ocean-sunset-portrait") ? 1440 : 1920;
+        const bottom = film.top + film.height / 2 + film.width * 310 / cropWidth;
+        return bottom <= document.querySelector(".home-modes").getBoundingClientRect().top;
+      })).toBe(true);
+    }
+    await movie.evaluate(video => video.play());
+  }
+  const original = await movie.elementHandle();
+  await menus.getByRole("button", { name: "Profile", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Profile", exact: true })).toBeVisible();
+  expect(await movie.evaluate((node, prior) => node === prior, original)).toBe(true);
+  expect([...sources].every(url => url.includes("ocean-sunset-" + first))).toBe(true);
+  await page.setViewportSize({ width: height, height: width });
+  await expect(movie).toHaveAttribute("src", new RegExp("ocean-sunset-" + rotated));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(movie).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(movie).toHaveCount(1);
+  await menus.getByRole("button", { name: "Decks", exact: true }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Reduce motion" }).check();
+  await expect(movie).toHaveCount(0);
+  await expect(page.locator(".menu-ocean img")).toBeVisible();
+});
+
 test("menu habitats use bundled images, honor reduced motion and leave the match board clear", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   const mediaRequests = [];
   page.on("request", (request) => {
     if (request.resourceType() === "media") mediaRequests.push(request.url());

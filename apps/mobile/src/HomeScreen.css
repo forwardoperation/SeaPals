@@ -1,9 +1,11 @@
 .mobile-app.home-screen {
   --home-edge: clamp(12px, 3.6vw, 32px);
+  --surface-gap: clamp(22px, 19svh - 70px, 112px);
   --gold: #ffdb90;
   padding: env(safe-area-inset-top) max(var(--home-edge), env(safe-area-inset-right)) calc(var(--dock) + 14px + env(safe-area-inset-bottom)) max(var(--home-edge), env(safe-area-inset-left));
 }
 .home-screen .app-header, .home-screen .app-content { max-width: 1100px; }
+.home-screen .app-content { padding-top: var(--surface-gap); }
 .home-screen .app-header { border: 0; height: clamp(62px, 8.6dvh, 88px); }
 .home-balances { display: flex; align-items: center; gap: clamp(3px, 1.2vw, 18px); }
 .home-balances button { min-height: 44px; display: flex; align-items: center; gap: 7px; padding: 0 6px; color: #fff; border-radius: 9px; text-shadow: 0 1px 4px #001624; }
@@ -106,6 +108,14 @@
   html:not([data-reduced-motion="true"]) .home-scene img { animation: surface-in .38s ease-out; }
   @keyframes surface-in { from { opacity: .56; transform: scale(1.03); } }
 }
+@media (min-width: 741px) and (min-height: 541px) {
+  .mobile-app.home-screen { --surface-gap: clamp(66px, min(14vw, 26svh - 66px), 228px); }
+  .home-stage .home-scene { min-height: clamp(244px, 35svh, 390px); }
+  .home-stage-controls { padding-block: clamp(12px, 2.1svh, 32px); gap: 12px; }
+}
+@media (min-width: 741px) and (orientation: portrait) {
+  .mobile-app.home-screen { --surface-gap: min(28vw, 23svh); }
+}
 @media (max-width: 740px) and (orientation: portrait), (max-width: 590px) {
   .home-screen .brand-button img { width: 99px; height: 42px; }
   .home-balances button { gap: 4px; padding-inline: 5px; }
@@ -113,8 +123,11 @@
   .home-balances b { font-size: 15px; }
   .home-modes button { font-size: clamp(15px,4.4vw,19px); letter-spacing: .035em; }
   .home-stage { grid-template-columns: minmax(0,1fr); background: #061e31; }
-  .home-scene { min-height: 0; height: clamp(160px, min(calc(30dvh - env(safe-area-inset-bottom) - env(safe-area-inset-top)), 67vw), 345px); }
-  .mode-ranked .home-scene { height: clamp(160px, min(calc(28dvh - env(safe-area-inset-bottom) - env(safe-area-inset-top)), 62vw), 345px); }
+  .home-scene {
+    --scene-height: min(calc(30dvh - env(safe-area-inset-bottom) - env(safe-area-inset-top)), 67vw);
+    min-height: 0; height: clamp(124px, var(--scene-height) - var(--surface-gap), 345px);
+  }
+  .mode-ranked .home-scene { --scene-height: min(calc(28dvh - env(safe-area-inset-bottom) - env(safe-area-inset-top)), 62vw); }
   .home-scene::after { background: linear-gradient(0deg, #061e31 0%, #061e3155 18%, transparent 40%); }
   .home-scene span { left: auto; right: 12px; bottom: 12px; font-size: 11px; }
   .home-stage-controls { gap: 14px; padding: 0 16px 12px; }
@@ -131,7 +144,7 @@
 @media (orientation: portrait) and (max-width: 740px) and (max-height: 740px) {
   .mobile-app.home-screen { padding-bottom: calc(var(--dock) + 9px + env(safe-area-inset-bottom)); }
   .home-screen .app-header { height: 56px; }
-  .home-stage .home-scene { height: min(26dvh, 66vw); }
+  .home-stage .home-scene { --scene-height: min(26dvh, 66vw); }
   .home-scene span { bottom: 7px; right: 9px; padding: 3px 7px; }
   .home-stage-controls { gap: 11px; }
   .home-play { min-height: 46px; }
@@ -144,7 +157,7 @@
   .home-screen .app-header { height: 49px; }
   .home-stage-controls { padding-bottom: 8px; gap: 9px; }
   .home-mode-label { margin-bottom: 4px; }
-  .home-stage .home-scene { height: 25dvh; }
+  .home-stage .home-scene { --scene-height: 25dvh; }
   .home-tile { min-height: 58px; align-items: center; }
   .tile-objects { display: none; }
 }
@@ -159,6 +172,7 @@
   .tile-text small { font-size: 10px; }
 }
 @media (orientation: landscape) and (max-height: 540px) {
+  .mobile-app.home-screen { --surface-gap: clamp(0px, 100svh - 374px, 20px); }
   .home-screen .app-header { height: 48px; }
   .home-stage-controls { padding: 12px 18px; gap: 10px; }
   .home-scene { min-height: 190px; }

@@ -1,3 +1,5 @@
+import OceanFilm from "./OceanFilm.jsx";
+
 // Keep literal paths so the offline asset collector includes each habitat.
 const habitats = {
   shallows: "/images/adventure/aquarium-reef-community-v1.webp",
@@ -33,13 +35,14 @@ function Shoal() {
   </svg>;
 }
 
-export default function OceanBackdrop({ route }) {
+export default function OceanBackdrop({ route, reducedMotion }) {
   const scene = scenes[route.split("/")[0]];
   return <div className="menu-ocean" data-habitat={scene ?? "floor"} aria-hidden="true">
     {scene ? <img key={scene} src={habitats[scene]} alt="" /> : <picture>
       <source media="(max-width: 700px)" srcSet="/images/backgrounds/ocean-dive-floor-mobile.webp" />
       <img src="/images/backgrounds/ocean-dive-floor.webp" alt="" />
     </picture>}
+    <OceanFilm reducedMotion={reducedMotion} />
     {["open", "ruins", "shallows"].includes(scene) && <Shoal />}
   </div>;
 }

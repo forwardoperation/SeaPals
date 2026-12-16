@@ -118,3 +118,33 @@ test("an unavailable account service never opens guest play or adopts the old sa
   await expect(page.getByText(/Newsletter signup didn’t go through/)).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
 });
+
+test("sign-in keeps its artwork and controls when the ocean film cannot play", async ({ page, browserName }) => {
+  await fixture(page);
+  if (browserName === "webkit") {
+    // WebKit can load media outside Playwright's network routing. Simulate
+    // iOS rejecting autoplay so the test exercises the play() rejection.
+    await page.addInitScript(() => {
+      HTMLVideoElement.prototype.play = function () {
+        this.dataset.blocked = "true";
+        return Promise.reject(new DOMException("Autoplay disabled", "NotAllowedError"));
+      };
+    });
+  } else {
+    await page.route("**/ocean-sunset-*.mp4*", route => route.abort());
+  }
+  await page.goto("/");
+  const movie = page.locator(".access-scene video");
+  await expect(movie).toHaveCount(1);
+  if (browserName === "webkit") {
+    await expect(movie).toHaveAttribute("data-blocked", "true");
+  } else {
+    await expect.poll(() => movie.evaluate(video => Boolean(video.error))).toBe(true);
+  }
+  await expect(movie).toHaveAttribute("data-playing", "false");
+  await expect(movie).toHaveCSS("opacity", "0");
+  await expect.poll(() => page.locator(".access-scene img").evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.getByRole("textbox")).toBeVisible();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(movie).toHaveCount(0);
+});

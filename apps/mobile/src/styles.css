@@ -67,6 +67,94 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   mask-image: linear-gradient(black 58%, transparent 100%);
   -webkit-mask-image: linear-gradient(black 58%, transparent 100%);
 }
+.ocean-film {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: center; pointer-events: none;
+  opacity: 0; transition: opacity 550ms ease-out;
+}
+.ocean-film[data-playing="true"] { opacity: 1; }
+/* The sun is 262 master pixels above the waterline, across a 1440px
+   portrait crop or a 1920px landscape crop. Keep both at their native ratio. */
+.menu-ocean {
+  --sun: calc(env(safe-area-inset-top) + clamp(28px, 7.5vw, 76px));
+  --waterline: calc(var(--sun) + 18.19vw);
+  --swim-depth: 67%;
+  /* The lowest fin is about 320 master pixels below the waterline. */
+  --fin: 23vw;
+  --room: 100svh;
+  --lift: max(0px, var(--waterline) + var(--fin) - env(safe-area-inset-top) - var(--room));
+}
+.menu-ocean .ocean-film {
+  top: var(--waterline); bottom: auto; height: auto; aspect-ratio: 1440 / 1840; transform: translateY(-50%);
+  -webkit-mask-image: linear-gradient(black var(--swim-depth), transparent 94%);
+  mask-image: linear-gradient(black var(--swim-depth), transparent 94%);
+  animation: follow-swimmers 30s ease-in-out infinite paused;
+}
+/* Leave the controls still. On shorter headers tilt down into open water
+   for the two crossings, then settle back on the sun between them. */
+@keyframes follow-swimmers {
+  0%, 40%, 44%, 90%, 100% { transform: translateY(-50%); }
+  15%, 26%, 60%, 74% { transform: translateY(calc(-50% - var(--lift))); }
+}
+@media (orientation: landscape) {
+  .menu-ocean {
+    --waterline: calc(var(--sun) + 13.65vw);
+    --swim-depth: 79%;
+    --fin: 16.7vw;
+    --room: min(23svh, 174px);
+  }
+  .menu-ocean .ocean-film { aspect-ratio: 16 / 9; }
+}
+.menu-ocean:has(.ocean-film[data-playing="true"])::before {
+  background: linear-gradient(#01172968, transparent var(--sun), transparent var(--waterline), #04172640 60%, #0417269e);
+}
+.menu-ocean:has(.ocean-film[data-playing="true"])::after {
+  background: linear-gradient(90deg, #011b35c4, #011b3566 25%, transparent 46%, transparent 55%, #04172680 82%, #041726b0);
+}
+.menu-ocean:has(~ .home-screen) { --sun: calc(env(safe-area-inset-top) + clamp(52px, 8svh, 76px)); }
+@media (orientation: landscape) and (min-height: 541px) {
+  .menu-ocean:has(~ .home-screen) { --room: 25svh; }
+}
+@media (orientation: portrait) and (min-width: 741px) {
+  .menu-ocean { --room: 172px; }
+  .menu-ocean:has(~ .home-screen) { --room: 28svh; }
+}
+@media (orientation: portrait) and (max-width: 740px) {
+  .menu-ocean { --room: 207px; }
+  .menu-ocean:has(~ .home-screen) { --room: clamp(80px, 19svh - 20px, 160px); }
+}
+.menu-ocean:has(.ocean-film[data-playing="true"]) ~ .home-screen .home-modes {
+  background: linear-gradient(105deg, #051d31ed, #061e31c9 50%, #051d31ed);
+}
+.menu-ocean[data-habitat="whale"] .ocean-film {
+  -webkit-mask-image: linear-gradient(black var(--swim-depth), transparent calc(var(--swim-depth) + 14%));
+  mask-image: linear-gradient(black var(--swim-depth), transparent calc(var(--swim-depth) + 14%));
+}
+.menu-ocean[data-habitat="whale"]:has(.ocean-film[data-playing="true"]) img {
+  transform: translateY(calc(var(--waterline) + 3vw - var(--lift) * .5));
+  -webkit-mask-image: linear-gradient(transparent, black 27%, black 58%, transparent);
+  mask-image: linear-gradient(transparent, black 27%, black 58%, transparent);
+}
+@media (orientation: portrait) and (max-width: 740px) and (min-height: 741px) {
+  /* Reserve the strip of open water above the tabs. The hero card gives
+     up most of this space, and shorter screens keep the compact layout. */
+  #root {
+    --swim-gap: max(42px, clamp(86px, min(39.3vw, 100svh - 680px), 185px)
+      - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  .menu-ocean:has(.ocean-film) ~ .home-screen {
+    --surface-gap: var(--swim-gap);
+    padding-bottom: calc(var(--dock) + 8px + env(safe-area-inset-bottom));
+  }
+  .menu-ocean:has(~ .home-screen) {
+    --room: calc(8.6svh + var(--swim-gap));
+  }
+  .menu-ocean:has(.ocean-film) ~ .library-screen:not([data-page="friend-match"]) :is(.library-heading, .page-heading) {
+    margin-top: clamp(40px, 14vw, 72px);
+    margin-bottom: clamp(28px, 34vw - 99px, 60px);
+  }
+}
+.ocean-film[data-playing="true"] ~ .ocean-shoal { display: none; }
 .ocean-shoal { position: absolute; top: calc(env(safe-area-inset-top) + 5%); right: 24%; width: clamp(125px,22vw,340px); color: #001e36a6; }
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-reduced-motion="true"]) .ocean-shoal { animation: shoal-drift 24s ease-in-out infinite alternate; }
@@ -395,6 +483,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 @media (orientation: landscape) and (max-height: 540px) {
   :root { --dock: 47px; }
+  .menu-ocean, .menu-ocean:has(~ .home-screen) { --sun: calc(env(safe-area-inset-top) + 35px); }
   .app-header { height: 48px; }
   .brand-button img { width: 98px; height: 40px; }
   .match-lobby { grid-template-columns: 1fr 1fr; grid-template-rows: auto; gap: 20px; padding-block: 5px; }

@@ -350,7 +350,7 @@ export default function App({ storage, notice }) {
     editor ? "decks" : route === "collect" ? "collection" : inLobby || playing || route === "learn" ? "home" : "profile";
 
   return <>
-    {showMenuOcean && <OceanBackdrop route={route} />}
+    {showMenuOcean && <OceanBackdrop route={route} reducedMotion={settings.reducedMotion} />}
     {saveError ? <div className="save-alert" role="alert">{pendingPackId ? "Your pack hasn’t saved yet. Keep the app open and retry to see your cards." : "Your latest progress hasn’t saved yet. Keep the app open."} <button onClick={() => { void storage.flush().catch(() => {}); }}>Retry saving</button></div> : null}
     {message ? <div className="app-toast" role="status">{message}</div> : null}
     {playing ? <div className="app-game-viewport"><Suspense fallback={<div className={`boot-message${showMenuOcean ? " menu-loading" : ""}`} role="status">Loading game…</div>}>

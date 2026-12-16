@@ -3,6 +3,7 @@ import { Capacitor } from "@capacitor/core";
 import { CANONICAL_SITE_ORIGIN } from "@/lib/siteIdentity.mjs";
 import { Icon } from "./Icon.jsx";
 import { playerRequest } from "./playerRequest.mjs";
+import OceanFilm from "./OceanFilm.jsx";
 import "./player-access.css";
 
 const web = !Capacitor.isNativePlatform();
@@ -93,6 +94,7 @@ export default function PlayerAccess({ pendingEmail, unavailable, onRefresh }) {
   return <main className="player-access" aria-labelledby="access-title">
     <div className="access-scene" aria-hidden="true">
       <img src="/images/promo/reef-manta-scene.webp" alt="" fetchPriority="high" />
+      <OceanFilm reducedMotion={document.documentElement.dataset.reducedMotion === "true"} />
     </div>
     <section className="access-sheet" aria-busy={!!busy}>
       <img className="access-logo" src="/images/brand/searealm-tcg-logo.png" alt="SeaRealm Trading Card Game" />

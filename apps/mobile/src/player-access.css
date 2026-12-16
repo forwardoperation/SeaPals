@@ -74,6 +74,14 @@
   .access-sheet { margin-inline: auto; }
   .access-logo { width: 132px; margin-bottom: 18px; }
 }
+@media (orientation: portrait) and (max-width: 800px) and (min-height: 671px) {
+  /* Bring the underwater pass above the logo when the cover crop trims
+     the sky. Limit the shift so the sun stays in frame on wider screens. */
+  .access-scene .ocean-film { object-position: 50% clamp(50% - 40px, 72%, 50%); }
+  .access-scene:has(.ocean-film[data-playing="true"])::after {
+    background: linear-gradient(0deg, #041928, #041928e0 13%, #04192824 40%, transparent 68%);
+  }
+}
 @media (max-width: 800px) and (max-height: 670px) {
   .player-access { padding-top: calc(env(safe-area-inset-top) + 17svh); }
   .access-scene { height: calc(env(safe-area-inset-top) + 34svh); }

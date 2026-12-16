@@ -44,9 +44,18 @@ for (const creature of ["tiger-shark", "reef-manta", "french-angelfish"]) {
   const { isOpaque } = await sharp(path.join(dist, asset)).stats();
   assert.ok(isOpaque, `Expected the complete illustrated habitat for ${creature}`);
 }
-for (const filename of await readdir(path.join(dist, "assets"))) {
+const builtAssets = await readdir(path.join(dist, "assets"));
+for (const orientation of ["portrait", "landscape"]) {
+  const clip = builtAssets.find(name => name.startsWith(`ocean-sunset-${orientation}-`) && name.endsWith(".mp4"));
+  assert.ok(clip, `Missing offline ocean footage for ${orientation}.`);
+  const source = await stat(path.join(appRoot, "src", "media", `ocean-sunset-${orientation}.mp4`));
+  const bundled = await stat(path.join(dist, "assets", clip));
+  assert.ok(bundled.size === source.size && bundled.size > 0, `Incomplete ocean footage for ${orientation}.`);
+  totalBytes += bundled.size;
+}
+for (const filename of builtAssets) {
   if (!filename.endsWith(".js")) continue;
   const code = await readFile(path.join(dist, "assets", filename), "utf8");
   assert.ok(!/googletagmanager\.com|google-analytics\.com|SUPABASE_SERVICE_ROLE_KEY/.test(code), `Website analytics or server secrets entered ${filename}`);
 }
-console.log(`Offline bundle verified: ${allCards.length} cards, ${prebuiltDecks.length} deck boxes, ${manifest.length} assets, ${(totalBytes / 1024 / 1024).toFixed(1)} MiB of bundled artwork.`);
+console.log(`Offline bundle verified: ${allCards.length} cards, ${prebuiltDecks.length} deck boxes, ${manifest.length} art assets and 2 ocean clips, ${(totalBytes / 1024 / 1024).toFixed(1)} MiB of bundled media.`);
