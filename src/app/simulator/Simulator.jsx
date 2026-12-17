@@ -14,6 +14,9 @@ import Link from "next/link";
 import RulesChat from "@/components/rules/RulesChat";
 import BugReportDialog from "@/components/feedback/BugReportDialog";
 import MobileHandDock from "./MobileHandDock";
+import LivingReefScene from "./LivingReefScene";
+import LivingReefControls, { REEF_ARENAS, REEF_ARENA_STORAGE_KEY } from "./LivingReefControls";
+import { REEF_VIEWS, reefCameraViewForArena, readReefViewPreference, writeReefViewPreference } from "./livingReefPreferences.mjs";
 import { findNearestHandDropElement } from "./mobileHandDrop.mjs";
 import MobileHandCardPopover from "./MobileHandCardPopover";
 import MobileEdgeZones from "./MobileEdgeZones";
@@ -4681,6 +4684,30 @@ export default function Simulator({
     : "normal";
   const accessibilityReducedMotion = accessibilitySettings?.reducedMotion === true;
   const accessibilityHighContrast = accessibilitySettings?.highContrast === true;
+  const [reefArena, setReefArena] = useState("reef");
+  const [reefCameraView, setReefCameraView] = useState("top-down");
+  const effectiveReefCameraView = reefCameraViewForArena(reefCameraView, reefArena);
+  const [reefViewHidden, setReefViewHidden] = useState(false);
+  const [reefSceneStatus, setReefSceneStatus] = useState("unconfigured");
+  const reefSceneReady = previewExperience && reefSceneStatus === "ready";
+  useEffect(() => {
+    if (!previewExperience) return;
+    setReefCameraView(readReefViewPreference(simulatorStorage));
+    try {
+      const savedArena = simulatorStorage?.getItem(REEF_ARENA_STORAGE_KEY);
+      if (REEF_ARENAS.some((entry) => entry.id === savedArena)) setReefArena(savedArena);
+    } catch { /* Optional visual preference. */ }
+  }, [previewExperience, simulatorStorage]);
+  function changeReefArena(arena) {
+    if (!REEF_ARENAS.some((entry) => entry.id === arena)) return;
+    setReefArena(arena);
+    try { simulatorStorage?.setItem(REEF_ARENA_STORAGE_KEY, arena); } catch { /* Optional persistence. */ }
+  }
+  function changeReefCameraView(view) {
+    if (!REEF_VIEWS.some((entry) => entry.id === view)) return;
+    setReefCameraView(view);
+    writeReefViewPreference(simulatorStorage, view);
+  }
   const [storyPlayerDeckSnapshot] = useState(() => (
     storyMode?.playerDeckSnapshot
       ? resolveStoryPlayerDeckSnapshot(
@@ -22383,6 +22410,44 @@ export default function Simulator({
     || simulatorExitConfirmationOpen
     || tutorialExitConfirmationOpen
   ));
+  // The scene is decorative. All mandatory local and online decisions remain
+  // in the existing simulator; a renderer cannot submit game actions.
+  const reefOnlineChoicePending = Boolean(online && (
+    onlineChoices || pendingSearch || inspectDeck || pendingOrder || queuedAttack
+    || online.error || remote?.turnDrawSelection?.target
+    || onlineActions.some(({ action }) => ["effect", "discardExcess"].includes(action.type))
+  ));
+  const reefViewMustShowCards = v2TopChromeHidden || boardInteractionOverlayActive
+    || reefOnlineChoicePending || Boolean(eventOverlay) || Boolean(gameResult)
+    || Boolean(modal) || Boolean(playingCardId) || Boolean(attackContext)
+    || Boolean(pendingCreatureAction) || Boolean(searchContext)
+    || Boolean(mobileHandDrag) || Boolean(compactTurnSequence);
+  const reefCardsHidden = reefSceneReady && reefViewHidden && !reefViewMustShowCards;
+  useEffect(() => {
+    if (!reefSceneReady || reefViewMustShowCards) setReefViewHidden(false);
+  }, [reefSceneReady, reefViewMustShowCards]);
+  useEffect(() => {
+    if (!reefCardsHidden) return;
+    function restoreCards(event) {
+      if (event.key === "Escape") setReefViewHidden(false);
+    }
+    window.addEventListener("keydown", restoreCards);
+    return () => window.removeEventListener("keydown", restoreCards);
+  }, [reefCardsHidden]);
+  // Pass only public board zones. Local AI state contains private hand/deck
+  // identities; appRuntime also carries account storage and online actions.
+  const livingReefPlayer = useMemo(() => ({
+    corals: playerCorals,
+    habitatInstances: playerHabitatInstances,
+    reefCreatureInstances: playerReefCreatureInstances,
+    orphanCreatures: playerOrphanCreatureInstances,
+  }), [playerCorals, playerHabitatInstances, playerReefCreatureInstances, playerOrphanCreatureInstances]);
+  const livingReefOpponent = useMemo(() => opponentSetupConcealed ? null : ({
+    corals: opponent.corals,
+    habitatInstances: opponent.habitatInstances,
+    reefCreatureInstances: opponent.reefCreatureInstances,
+    orphanCreatures: opponent.orphanCreatures,
+  }), [opponentSetupConcealed, opponent]);
   const simulatorResumeCheckpointStable = simulatorResumeEnabled && isSimulatorResumeCheckpointStable({
     resumeCheckpointReady,
     resumeDecisionResolved: resumeDecisionResolved && resumeDecisionResolvedRef.current,
@@ -23097,9 +23162,36 @@ export default function Simulator({
     </button>
   ) : null;
   return (
-    <main data-app-match-setup={appRuntime && v2NewGameSetupActive ? "" : undefined}
+    <main data-reef-scene-ready={reefSceneReady ? "true" : undefined}
+      data-app-match-setup={appRuntime && v2NewGameSetupActive ? "" : undefined}
       data-online-match={onlineMatch?.kind} data-online-turn={remote ? (remote.isPlayerTurn ? "mine" : "theirs") : undefined}
       className={`seapals-game-shell fixed inset-0 z-30 overflow-hidden bg-[#061522] p-2 text-slate-100 sm:p-3${previewExperience ? " seapals-simulator-preview" : ""}${embeddedLesson ? " seapals-embedded-lesson" : ""}${embeddedCompactConditionPanelTeaching ? " seapals-condition-teaching" : ""}${compactRpSourcePresentationActive ? " seapals-rp-source-focus" : ""}${tutorialHelpFloating ? " seapals-tutorial-help-floating" : ""}${tutorialHelpInline ? " seapals-tutorial-help-inline" : ""}${accessibilityReducedMotion ? " seapals-reduced-motion" : ""}${accessibilityHighContrast ? " seapals-high-contrast" : ""}`}>
+      {previewExperience ? (
+        <LivingReefScene
+          key={onlineMatch?.id ?? localMatch?.id ?? "current-match"}
+          player={livingReefPlayer}
+          opponent={livingReefOpponent}
+          condition={activeCondition}
+          cardsById={cardsById}
+          arena={reefArena}
+          cameraView={effectiveReefCameraView}
+          reducedMotion={accessibilityReducedMotion}
+          paused={resumeHydrationPending || Boolean(resumeCheckpoint)}
+          onStatusChange={setReefSceneStatus}
+        />
+      ) : null}
+      {previewExperience && !reefViewMustShowCards ? (
+        <LivingReefControls
+          arena={reefArena}
+          cameraView={effectiveReefCameraView}
+          cardsHidden={reefCardsHidden}
+          sceneStatus={reefSceneStatus}
+          onArenaChange={changeReefArena}
+          onViewChange={changeReefCameraView}
+          onToggleCards={() => { if (reefSceneReady) setReefViewHidden((hidden) => !hidden); }}
+          onExit={() => { setReefViewHidden(false); requestSimulatorExit(); }}
+        />
+      ) : null}
       {online && !gameResult && !openingCoinBoardActive && <>
         <OnlineMatchStatus online={online} placing={Boolean(playingCardId || compactTurnSequence)} />
         {!pendingSearch && !inspectDeck && !pendingOrder && !remote?.turnDrawSelection?.target && !compactTurnSequence && !eventOverlay && !inspectedCard && !combatResultCheckpoint && (!queuedAttack || onlineChoices) && <OnlineDecision online={online} selection={onlineChoices}
@@ -23110,6 +23202,21 @@ export default function Simulator({
           onInspect={cardId => setInspectedCard({ owner: "reference", cardId, reference: true })} />}
       </>}
       <style jsx global>{`
+        .seapals-simulator-preview > #seapals-game-interface { position: relative; z-index: 1; }
+        .seapals-simulator-preview[data-reef-scene-ready="true"] #seapals-game-interface :is(.seapals-arena-frame, .seapals-board-surround, .seapals-board-stack, .seapals-board-pane, .seapals-ecosystem-ocean) {
+          background: transparent;
+          box-shadow: none;
+        }
+        .seapals-simulator-preview[data-reef-scene-ready="true"] #seapals-game-interface .seapals-opponent-ocean-backdrop { display: none; }
+        .seapals-simulator-preview[data-reef-scene-ready="true"] #seapals-game-interface .seapals-board-pane { border-color: transparent; }
+        .seapals-simulator-preview[data-reef-scene-ready="true"] #seapals-game-interface :is(.seapals-reef-divider) {
+          background: rgba(3, 32, 44, .62);
+          box-shadow: none;
+          backdrop-filter: blur(8px);
+        }
+        .seapals-simulator-preview #seapals-game-interface[data-reef-cards-hidden="true"],
+        .seapals-simulator-preview #seapals-game-interface[data-reef-cards-hidden="true"] * { visibility: hidden !important; }
+
         .seapals-weakness-camera-focus {
           transition: transform 480ms cubic-bezier(.2, .8, .2, 1);
         }
@@ -27253,7 +27360,7 @@ export default function Simulator({
           }
         }
       `}</style>
-      <section className={`grid h-full min-h-0 gap-3${previewExperience ? "" : " xl:grid-cols-[minmax(0,1fr)_20rem] xl:grid-rows-[minmax(0,1fr)_9rem_auto]"}`} aria-hidden={resumeHydrationPending || resumeCheckpoint ? "true" : undefined} inert={resumeHydrationPending || Boolean(resumeCheckpoint) || undefined}>
+      <section className={`grid h-full min-h-0 gap-3${previewExperience ? "" : " xl:grid-cols-[minmax(0,1fr)_20rem] xl:grid-rows-[minmax(0,1fr)_9rem_auto]"}`} id="seapals-game-interface" data-reef-cards-hidden={reefCardsHidden ? "true" : undefined} aria-hidden={reefCardsHidden || resumeHydrationPending || resumeCheckpoint ? "true" : undefined} inert={reefCardsHidden || resumeHydrationPending || Boolean(resumeCheckpoint) || undefined}>
         <div className={`seapals-hud-panel seapals-arena-frame relative flex h-full min-h-0 flex-col rounded-2xl border border-cyan-400/25 p-3 shadow-2xl${previewExperience ? "" : " xl:col-start-1 xl:row-span-3 xl:row-start-1"}`}>
           {!v2TopChromeHidden ? (
           <div className="seapals-simulator-header mb-2 flex flex-col gap-2 md:flex-row md:items-center md:justify-between" data-mobile-overlay-header={previewExperience ? "true" : undefined}>
@@ -27615,7 +27722,7 @@ export default function Simulator({
             <button type="button" data-tutorial-coach-anchor="opponent-board-tab" aria-pressed={mobileBoardView === "opponent"} onClick={() => setMobileBoardView("opponent")} disabled={Boolean(playingCardId)} title={playingCardId ? "Finish placing this card in Your Reef first." : undefined} className={`rounded-lg px-3 py-2 text-xs font-black uppercase tracking-wider transition disabled:cursor-not-allowed disabled:opacity-40 ${mobileBoardView === "opponent" ? "bg-rose-400 text-slate-950 shadow-lg" : "text-slate-300 hover:bg-white/5"}`}>{opponentHudLabel}{opponentThinking ? " • Thinking" : ""}</button>
           </div> : null}
 
-          <div className="min-h-0 w-full flex-1 rounded-2xl border border-cyan-300/20 bg-[#06111d] shadow-[0_18px_60px_rgba(0,0,0,.35)]">
+          <div className="seapals-board-surround min-h-0 w-full flex-1 rounded-2xl border border-cyan-300/20 bg-[#06111d] shadow-[0_18px_60px_rgba(0,0,0,.35)]">
             <div
               ref={mobileBoardStackRef}
               className="seapals-board-stack relative h-full min-h-0 overflow-hidden rounded-2xl bg-[#071724]"

@@ -1,0 +1,115 @@
+.controls {
+  position: absolute;
+  z-index: 95;
+  top: calc(4.25rem + env(safe-area-inset-top, 0px));
+  right: max(4rem, env(safe-area-inset-right, 0px));
+  display: grid;
+  grid-auto-flow: column;
+  align-items: center;
+  gap: .375rem;
+  color: #e6ffff;
+}
+
+.controls.exploring {
+  top: max(.75rem, env(safe-area-inset-top, 0px));
+  right: max(1rem, env(safe-area-inset-right, 0px));
+}
+
+.arena,
+.toggle,
+.exit {
+  min-height: 44px;
+  border: 1px solid #a5f3fc70;
+  border-radius: 999px;
+  background: #052d3de8;
+  box-shadow: 0 4px 16px #00121d35;
+  backdrop-filter: blur(10px);
+  color: #e6ffff;
+  font-size: .875rem;
+  font-weight: 700;
+}
+
+.arena { position: relative; }
+.view { display: flex; align-items: center; padding-left: .75rem; }
+.viewLabel { color: #a3dae2; font-size: .75rem; }
+.arena select {
+  min-height: 44px;
+  max-width: 8.25rem;
+  appearance: none;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  padding: .5rem 1.8rem .5rem .875rem;
+  font: inherit;
+  cursor: pointer;
+}
+.view select { max-width: 10rem; padding-left: .5rem; }
+.arena option { color: #e6ffff; background: #052d3d; }
+.arena > svg {
+  position: absolute;
+  top: 50%;
+  right: .6rem;
+  width: 1rem;
+  height: 1rem;
+  transform: translateY(-50%);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  pointer-events: none;
+}
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-width: 44px;
+  padding: .5rem .65rem;
+  cursor: pointer;
+}
+.toggle svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.toggle:has(span) { padding-right: .875rem; }
+.toggle:focus-visible,
+.arena select:focus-visible,
+.exit:focus-visible { outline: 3px solid #fde68a; outline-offset: 3px; }
+.exit {
+  position: absolute;
+  z-index: 95;
+  top: max(.75rem, env(safe-area-inset-top, 0px));
+  left: max(.75rem, env(safe-area-inset-left, 0px));
+  padding: .5rem .875rem;
+  cursor: pointer;
+}
+.caption {
+  position: absolute;
+  z-index: 2;
+  bottom: max(1.5rem, env(safe-area-inset-bottom, 0px));
+  left: 1rem;
+  right: 1rem;
+  color: #edffff;
+  text-align: center;
+  font-size: 1rem;
+  font-weight: 700;
+  text-shadow: 0 2px 8px #001723;
+  pointer-events: none;
+}
+.caption span { display: block; margin-top: .25rem; font-size: .875rem; font-weight: 500; }
+.srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (max-width: 600px) {
+  .controls:not(.exploring) .view { padding-left: 0; }
+  .controls:not(.exploring) .viewLabel { display: none; }
+  .controls.exploring { grid-template-columns: auto auto; grid-auto-flow: row; }
+  .exploring .view { grid-column: 1 / -1; grid-row: 2; justify-self: end; }
+  .exploring .toggle { grid-column: 2; grid-row: 1; }
+}
+
+@media (max-width: 370px) {
+  .controls:not(.exploring) { gap: .25rem; }
+  .controls:not(.exploring) .arena select { max-width: 7.25rem; font-size: .8125rem; padding-left: .625rem; padding-right: 1.5rem; }
+  .controls:not(.exploring):has(.view) .arena:not(.view) select { max-width: 5rem; padding-left: .5rem; padding-right: 1.25rem; }
+  .controls.exploring { top: calc(4rem + env(safe-area-inset-top, 0px)); }
+}
+
+.toggle:disabled { opacity: .5; cursor: default; }
+.status { position: absolute; top: calc(100% + .35rem); right: 0; padding: .2rem .6rem; border-radius: 999px; background: #052d3de8; font-size: .75rem; white-space: nowrap; }

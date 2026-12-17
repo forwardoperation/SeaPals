@@ -1,0 +1,6 @@
+.scene { position:absolute; inset:0; z-index:0; overflow:hidden; pointer-events:none; background:radial-gradient(ellipse at 42% 35%, #41aa9e55, transparent 65%),var(--reef-water,#087b8c); transition:background-color 2s ease; }
+.canvas,.canvas canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+.scene:not([data-reef-status="ready"]) { visibility:hidden; }
+.water { position:absolute; inset:0; background:linear-gradient(125deg,transparent 15%,#acffef08 22%,transparent 30%,#c0fff208 36%,transparent 42%); mix-blend-mode:screen; }
+.vignette { position:absolute; inset:0; background:radial-gradient(ellipse at 50% 42%,transparent 28%,#001c3240 100%); box-shadow:inset 0 0 70px #00172333; }
+@media (prefers-reduced-motion:reduce) { .scene { transition:none; } }

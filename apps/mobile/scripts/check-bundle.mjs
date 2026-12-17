@@ -4,6 +4,7 @@ import path from "node:path";
 import assert from "node:assert/strict";
 import { createJiti } from "jiti";
 import sharp from "sharp";
+import { validateReefBundle } from "./reef-assets.mjs";
 
 const appRoot = fileURLToPath(new URL("..", import.meta.url));
 const dist = path.join(appRoot, "dist");
@@ -12,7 +13,7 @@ assert.equal(config.webDir, "dist");
 assert.ok(!config.server?.url, "Release builds must bundle the game instead of loading a website.");
 const html = await readFile(path.join(dist, "index.html"), "utf8");
 assert.ok(!/<(?:script|link)[^>]+(?:src|href)=["']https?:/i.test(html), "App boot must not need a CDN.");
-assert.match(html, /connect-src 'self'/);
+assert.match(html, /connect-src 'self' blob: data:;/);
 const manifest = JSON.parse(await readFile(path.join(dist, "offline-assets.json"), "utf8"));
 const manifestPaths = new Set(manifest.map((asset) => asset.path));
 let totalBytes = 0;
@@ -35,6 +36,7 @@ for (const card of allCards) {
   const image = getCardImage(card).split("?")[0];
   assert.ok(manifestPaths.has(image), `Card art is missing from the offline bundle: ${card.id} (${image})`);
 }
+const reefModels = await validateReefBundle(dist, manifestPaths);
 const builtAssets = await readdir(path.join(dist, "assets"));
 assert.ok(builtAssets.some(name => /^ocean-still-.*\.webp$/.test(name)), "Missing ocean fallback frame.");
 assert.ok(!Array.from(manifestPaths).some(name => /ocean-dive-floor|home-learn\.webp|aquarium-.*-v1\.webp|promo\/.*-scene\.webp/.test(name)), "Old menu artwork is still bundled.");
@@ -51,4 +53,4 @@ for (const filename of builtAssets) {
   const code = await readFile(path.join(dist, "assets", filename), "utf8");
   assert.ok(!/googletagmanager\.com|google-analytics\.com|SUPABASE_SERVICE_ROLE_KEY/.test(code), `Website analytics or server secrets entered ${filename}`);
 }
-console.log(`Offline bundle verified: ${allCards.length} cards, ${prebuiltDecks.length} deck boxes, ${manifest.length} art assets and 2 ocean clips, ${(totalBytes / 1024 / 1024).toFixed(1)} MiB of bundled media.`);
+console.log(`Offline bundle verified: ${allCards.length} cards, ${prebuiltDecks.length} deck boxes, ${reefModels} self-contained reef models, ${manifest.length} art assets and 2 ocean clips, ${(totalBytes / 1024 / 1024).toFixed(1)} MiB of bundled media.`);

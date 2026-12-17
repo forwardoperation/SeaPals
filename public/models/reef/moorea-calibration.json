@@ -1,0 +1,1271 @@
+{
+  "sourceMap": "/Game/CinematicReef/Maps/Moorea_ForeReef",
+  "sourceAssetsSaved": false,
+  "sourceCalibrationSha256": "72e570d4951ff6a28c214b1371b3c3ad6a89c052be01f44489c2670c5a5e9fa1",
+  "sourcePlacementCount": 7702,
+  "floorReferenceCm": -1680.320930480957,
+  "floorReference": {
+    "method": "Median of all original source Sand_Grooves vertex world heights from the complete unreduced Unreal GLB export",
+    "meshes": [
+      "SM_Moorea_Sand_Grooves"
+    ],
+    "vertexCount": 158301,
+    "rangeCm": {
+      "min": -1819.2562103271484,
+      "p10": -1770.789909362793,
+      "median": -1680.320930480957,
+      "p90": -1579.549503326416,
+      "max": -1546.2328910827637
+    },
+    "sourceExportSha256": "ed5e84f3edfd46ada9d601d6d6ed2d85c8a7b268b570a24d6e3a3b5c036c95ee"
+  },
+  "coordinates": {
+    "units": "metres",
+    "formula": "clientX=(UE_X-centerX)/100; clientY=(UE_Z-floorReferenceCm)/100; clientZ=(UE_Y-centerY)/100",
+    "screenRightUnreal": [
+      1,
+      0,
+      0
+    ],
+    "screenUpUnreal": [
+      0,
+      -1,
+      0
+    ],
+    "screenDownClient": [
+      0,
+      0,
+      1
+    ],
+    "note": "This is the requested top-down presentation mapping. Do not reuse the earlier UE_Y -> negative client_Z conversion for light or placement vectors."
+  },
+  "sunlight": {
+    "actor": "DirectionalLight",
+    "locationCm": [
+      17960,
+      -46070,
+      940
+    ],
+    "propagationDirectionWorld": [
+      -0.5272821133781658,
+      -0.4119579362964467,
+      -0.7431448254773942
+    ],
+    "surfaceToLightDirectionWorld": [
+      0.5272821133781658,
+      0.4119579362964467,
+      0.7431448254773942
+    ],
+    "lightRightWorld": [
+      0.6156614753256582,
+      -0.7880107536067213,
+      2.7755575615628914e-17
+    ],
+    "lightUpWorld": [
+      -0.5856061139633773,
+      -0.45752563963404147,
+      0.669130606358858
+    ],
+    "properties": {
+      "intensity": 65000,
+      "light_color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "light_source_angle": 5,
+      "light_function_scale": [
+        1024,
+        1024,
+        1024
+      ],
+      "light_function_material": "/Game/Materials/M_Caustics.M_Caustics",
+      "volumetric_scattering_intensity": 0.6000000238418579,
+      "cast_volumetric_shadow": true
+    },
+    "propagationDirectionClient": [
+      -0.5272821133781658,
+      -0.7431448254773942,
+      -0.4119579362964467
+    ],
+    "surfaceToLightDirectionClient": [
+      0.5272821133781658,
+      0.7431448254773942,
+      0.4119579362964467
+    ],
+    "shadowTravelScreen": "upper-left",
+    "threePlacement": "light.position = light.target.position + surfaceToLightDirectionClient * chosenDistance"
+  },
+  "sourceCoralGroups": {
+    "branchingcolonies": {
+      "count": 3300,
+      "intrinsicHorizontalSpanCm": {
+        "min": 34.31319633471721,
+        "p10": 39.60675106907831,
+        "median": 59.66164268079373,
+        "p90": 71.24591579886928,
+        "max": 73.5118973722725
+      },
+      "worldHorizontalAabbDiameterCm": {
+        "min": 35.66939189921686,
+        "p10": 50.97783393480095,
+        "median": 77.71639877071539,
+        "p90": 97.70995644892318,
+        "max": 107.73683116184839
+      },
+      "worldHeightCm": {
+        "min": 21.036954556458795,
+        "p10": 33.16866094695322,
+        "median": 50.28848408129534,
+        "p90": 71.20681260440968,
+        "max": 104.49677581768265
+      },
+      "baseWorldZCm": {
+        "min": -1822.6726375027704,
+        "p10": -1723.0140838499208,
+        "median": -1612.7344115162855,
+        "p90": -1506.1601182764605,
+        "max": -1362.0343599974954
+      }
+    },
+    "massivecoral": {
+      "count": 707,
+      "intrinsicHorizontalSpanCm": {
+        "min": 30.658353200215316,
+        "p10": 36.54875909415533,
+        "median": 51.07761737519808,
+        "p90": 59.79975451031666,
+        "max": 61.31159712016237
+      },
+      "worldHorizontalAabbDiameterCm": {
+        "min": 33.50262177096738,
+        "p10": 44.56503004955812,
+        "median": 62.76938745644293,
+        "p90": 76.73221414584404,
+        "max": 82.59286814765801
+      },
+      "worldHeightCm": {
+        "min": 15.858070793449087,
+        "p10": 25.28310399498928,
+        "median": 36.957227335286234,
+        "p90": 51.45613241523688,
+        "max": 75.64225860380589
+      },
+      "baseWorldZCm": {
+        "min": -1798.9097154123997,
+        "p10": -1738.8266040504077,
+        "median": -1632.8498856014305,
+        "p90": -1516.282386964951,
+        "max": -1391.9606930682837
+      }
+    },
+    "foregroundbranching": {
+      "count": 92,
+      "intrinsicHorizontalSpanCm": {
+        "min": 37.19156046098587,
+        "p10": 44.24215049271767,
+        "median": 55.71915660202956,
+        "p90": 65.93203502156837,
+        "max": 68.49444484674355
+      },
+      "worldHorizontalAabbDiameterCm": {
+        "min": 42.81983403803679,
+        "p10": 55.89654810509164,
+        "median": 71.15339214434061,
+        "p90": 90.54788663412874,
+        "max": 100.86731105221406
+      },
+      "worldHeightCm": {
+        "min": 24.832409735329065,
+        "p10": 33.548636327511325,
+        "median": 44.98500589278899,
+        "p90": 60.33515298057705,
+        "max": 75.6134521469869
+      },
+      "baseWorldZCm": {
+        "min": -1689.1881883901422,
+        "p10": -1625.5916518672943,
+        "median": -1594.451836415556,
+        "p90": -1583.8402371794741,
+        "max": -1579.7827068899946
+      }
+    },
+    "plates": {
+      "count": 855,
+      "intrinsicHorizontalSpanCm": {
+        "min": 50.63023141609709,
+        "p10": 67.70657266022945,
+        "median": 93.41962670664017,
+        "p90": 124.53407165998283,
+        "max": 148.81156152091683
+      },
+      "worldHorizontalAabbDiameterCm": {
+        "min": 57.35622593281005,
+        "p10": 88.85491013412539,
+        "median": 126.22705444633175,
+        "p90": 170.04151391651902,
+        "max": 215.07403745416013
+      },
+      "worldHeightCm": {
+        "min": 23.25765324257577,
+        "p10": 42.52258462960454,
+        "median": 71.52518655913013,
+        "p90": 106.48878207156204,
+        "max": 198.72888291941945
+      },
+      "baseWorldZCm": {
+        "min": -1834.249864803374,
+        "p10": -1727.2951005471843,
+        "median": -1613.7543953976701,
+        "p90": -1524.27230832092,
+        "max": -1390.3326069590528
+      }
+    },
+    "rubble_encrusting": {
+      "count": 216,
+      "intrinsicHorizontalSpanCm": {
+        "min": 52.89636072213477,
+        "p10": 58.05640260004577,
+        "median": 70.75270924374954,
+        "p90": 82.55008179709372,
+        "max": 84.19731143353602
+      },
+      "worldHorizontalAabbDiameterCm": {
+        "min": 54.46605401060515,
+        "p10": 71.47157642191632,
+        "median": 90.5983143100566,
+        "p90": 107.25306151948644,
+        "max": 119.27692726582609
+      },
+      "worldHeightCm": {
+        "min": 7.732213453307622,
+        "p10": 18.928862554733314,
+        "median": 34.120024828626924,
+        "p90": 58.805947356790284,
+        "max": 111.07232640143616
+      },
+      "baseWorldZCm": {
+        "min": -1823.5243375539555,
+        "p10": -1731.881513251486,
+        "median": -1593.9154508531162,
+        "p90": -1526.3244546166668,
+        "max": -1417.991931279906
+      }
+    }
+  },
+  "cardRecommendations": {
+    "staghorn-coral": {
+      "sourceGroup": "branchingcolonies",
+      "mappingScope": "Saved Pocillopora branching-colony growth form; not an exact Acropora species model",
+      "targetDiameterMeters": 0.5966164268079374,
+      "referenceHeightMeters": 0.5028848408129534,
+      "stageScaleMultipliers": [
+        0.9,
+        1,
+        1.1
+      ],
+      "stageDiameterMeters": [
+        0.5369547841271436,
+        0.5966164268079374,
+        0.6562780694887311
+      ],
+      "stageReferenceHeightMeters": [
+        0.45259635673165804,
+        0.5028848408129534,
+        0.5531733248942488
+      ],
+      "rule": "Normalize GLB horizontal bounding span, then apply these physical metres uniformly. Preserve model proportions; source height is a reference, not permission to stretch a different species. No additional random scale outside the ±10% stage envelope."
+    },
+    "brain-coral": {
+      "sourceGroup": "massivecoral",
+      "mappingScope": "Saved Porites massive-colony growth form; not an exact brain-coral species model",
+      "targetDiameterMeters": 0.5107761737519808,
+      "referenceHeightMeters": 0.36957227335286236,
+      "stageScaleMultipliers": [
+        0.9,
+        1,
+        1.1
+      ],
+      "stageDiameterMeters": [
+        0.45969855637678275,
+        0.5107761737519808,
+        0.5618537911271789
+      ],
+      "stageReferenceHeightMeters": [
+        0.33261504601757613,
+        0.36957227335286236,
+        0.40652950068814864
+      ],
+      "rule": "Normalize GLB horizontal bounding span, then apply these physical metres uniformly. Preserve model proportions; source height is a reference, not permission to stretch a different species. No additional random scale outside the ±10% stage envelope."
+    }
+  },
+  "frames": {
+    "moorea-portrait": {
+      "camera": {
+        "projection": "orthographic",
+        "centerCm": [
+          20700,
+          -49000,
+          -300
+        ],
+        "orthoWidthCm": 2800,
+        "orthoHeightCm": 4977.777777777777,
+        "aspect": 0.5625,
+        "pitch": -90,
+        "yaw": -90,
+        "roll": 0,
+        "fStop": 8,
+        "screenRightWorldAxis": "+X",
+        "screenUpWorldAxis": "-Y",
+        "screenRightVector": [
+          1.0000000000000004,
+          -4.440892098500626e-16,
+          1.1102230246251565e-16
+        ],
+        "screenUpVector": [
+          1.1102230246251565e-16,
+          -1.0000000000000004,
+          -4.440892098500626e-16
+        ],
+        "nominalHeightAboveReefCm": 1300
+      },
+      "widthMeters": 28,
+      "heightMeters": 49.77777777777777,
+      "cameraHeightMeters": 13.80320930480957,
+      "groups": {
+        "branchingcolonies": {
+          "count": 801,
+          "intrinsicHorizontalSpanCm": {
+            "min": 34.364776408211085,
+            "p10": 39.60801357726595,
+            "median": 59.63330519139126,
+            "p90": 70.41423233690874,
+            "max": 73.49586945455523
+          },
+          "worldHorizontalAabbDiameterCm": {
+            "min": 36.6918923330777,
+            "p10": 51.03480642097202,
+            "median": 77.45018271192384,
+            "p90": 96.89648433100956,
+            "max": 107.73683116184839
+          },
+          "worldHeightCm": {
+            "min": 22.836576119092797,
+            "p10": 34.29343850152827,
+            "median": 51.36023249554955,
+            "p90": 73.74957469435708,
+            "max": 101.73287118482722
+          },
+          "baseWorldZCm": {
+            "min": -1811.5821198547733,
+            "p10": -1734.081942327644,
+            "median": -1652.369133674393,
+            "p90": -1565.5078153669106,
+            "max": -1384.9557292681366
+          }
+        },
+        "massivecoral": {
+          "count": 174,
+          "intrinsicHorizontalSpanCm": {
+            "min": 30.673260749724722,
+            "p10": 36.54331321538014,
+            "median": 50.63258919612544,
+            "p90": 59.88790567565431,
+            "max": 61.31159712016237
+          },
+          "worldHorizontalAabbDiameterCm": {
+            "min": 33.50262177096738,
+            "p10": 46.270845589683816,
+            "median": 62.26257057495968,
+            "p90": 76.32613632781904,
+            "max": 81.8631332668665
+          },
+          "worldHeightCm": {
+            "min": 15.858070793449087,
+            "p10": 26.309776048832624,
+            "median": 36.941893466278316,
+            "p90": 53.78725113997339,
+            "max": 70.36659210571406
+          },
+          "baseWorldZCm": {
+            "min": -1798.9097154123997,
+            "p10": -1748.1136179627565,
+            "median": -1659.674204955943,
+            "p90": -1589.936250409027,
+            "max": -1483.8569036384768
+          }
+        },
+        "plates": {
+          "count": 221,
+          "intrinsicHorizontalSpanCm": {
+            "min": 52.27847330723061,
+            "p10": 66.88078888267376,
+            "median": 93.08949390025353,
+            "p90": 125.21746250740846,
+            "max": 147.5806836180407
+          },
+          "worldHorizontalAabbDiameterCm": {
+            "min": 66.40643509503207,
+            "p10": 87.24641734594115,
+            "median": 124.95278140957817,
+            "p90": 168.5808716731408,
+            "max": 209.07200265630672
+          },
+          "worldHeightCm": {
+            "min": 24.289555759123687,
+            "p10": 41.20300619301406,
+            "median": 74.05041451972193,
+            "p90": 112.34592664788829,
+            "max": 160.13168456691005
+          },
+          "baseWorldZCm": {
+            "min": -1779.5538702341742,
+            "p10": -1740.1152879439067,
+            "median": -1660.4353604685507,
+            "p90": -1568.6262399775324,
+            "max": -1406.6606096600522
+          }
+        }
+      },
+      "heightField": {
+        "url": "/models/reef/moorea-portrait-height.png",
+        "minHeightMeters": -1.14,
+        "maxHeightMeters": 3.31,
+        "width": 576,
+        "height": 1024,
+        "floorReferenceCm": -1680.320930480957,
+        "encoding": "UNORM8 linear grayscale: height=minHeightMeters+red*(maxHeightMeters-minHeightMeters)",
+        "colorSpace": "linear-data",
+        "textureSettings": "NoColorSpace; ClampToEdgeWrapping; LinearFilter; same flipY convention as the matching background image",
+        "rowOrigin": "top-left",
+        "quantizationStepMeters": 0.017450980392156864,
+        "bytes": 275504,
+        "sha256": "1302b21316d111885dae8b0d5dc9855b3065339b2fac5750b970aeb72274c4c8",
+        "sourceDepthSha256": "f6199034b4071713ad09aaf17867448f7ca33e4e2c8a116fb5a445d05b3f2316",
+        "sourceImageSha256": "a5e71ebbb29d3796188aa7f75703af8aaf82f308cf3995dc693232af19b2a2a3",
+        "camera": {
+          "projection": "orthographic",
+          "centerCm": [
+            20700,
+            -49000,
+            -300
+          ],
+          "orthoWidthCm": 2800,
+          "orthoHeightCm": 4977.777777777777,
+          "aspect": 0.5625,
+          "pitch": -90,
+          "yaw": -90,
+          "roll": 0,
+          "fStop": 8,
+          "screenRightWorldAxis": "+X",
+          "screenUpWorldAxis": "-Y",
+          "screenRightVector": [
+            1.0000000000000004,
+            -4.440892098500626e-16,
+            1.1102230246251565e-16
+          ],
+          "screenUpVector": [
+            1.1102230246251565e-16,
+            -1.0000000000000004,
+            -4.440892098500626e-16
+          ],
+          "nominalHeightAboveReefCm": 1300
+        },
+        "scope": "First opaque reef surface, including original static coral. Animals and water surface excluded. Capture uses original full source geometry."
+      }
+    },
+    "moorea-landscape": {
+      "camera": {
+        "projection": "orthographic",
+        "centerCm": [
+          20700,
+          -49000,
+          -300
+        ],
+        "orthoWidthCm": 5000,
+        "orthoHeightCm": 2812.5,
+        "aspect": 1.7777777777777777,
+        "pitch": -90,
+        "yaw": -90,
+        "roll": 0,
+        "fStop": 8,
+        "screenRightWorldAxis": "+X",
+        "screenUpWorldAxis": "-Y",
+        "screenRightVector": [
+          1.0000000000000004,
+          -4.440892098500626e-16,
+          1.1102230246251565e-16
+        ],
+        "screenUpVector": [
+          1.1102230246251565e-16,
+          -1.0000000000000004,
+          -4.440892098500626e-16
+        ],
+        "nominalHeightAboveReefCm": 1300
+      },
+      "widthMeters": 50,
+      "heightMeters": 28.125,
+      "cameraHeightMeters": 13.80320930480957,
+      "groups": {
+        "branchingcolonies": {
+          "count": 824,
+          "intrinsicHorizontalSpanCm": {
+            "min": 34.31319633471721,
+            "p10": 38.66990081531358,
+            "median": 59.677102680166726,
+            "p90": 71.02430985411559,
+            "max": 73.5118973722725
+          },
+          "worldHorizontalAabbDiameterCm": {
+            "min": 36.6918923330777,
+            "p10": 49.744550681793406,
+            "median": 76.97454767497948,
+            "p90": 97.29339605370296,
+            "max": 107.73683116184839
+          },
+          "worldHeightCm": {
+            "min": 21.036954556458795,
+            "p10": 31.891683496339624,
+            "median": 50.123638780820556,
+            "p90": 70.16290937580655,
+            "max": 101.73287118482722
+          },
+          "baseWorldZCm": {
+            "min": -1771.5913206589528,
+            "p10": -1715.0038567299555,
+            "median": -1651.8646897692456,
+            "p90": -1579.4040792293613,
+            "max": -1362.0343599974954
+          }
+        },
+        "massivecoral": {
+          "count": 173,
+          "intrinsicHorizontalSpanCm": {
+            "min": 31.357319552562817,
+            "p10": 36.11703733749227,
+            "median": 50.46815844992464,
+            "p90": 59.826207278973,
+            "max": 61.31159712016237
+          },
+          "worldHorizontalAabbDiameterCm": {
+            "min": 33.50262177096738,
+            "p10": 47.40759173532861,
+            "median": 61.63273133284383,
+            "p90": 76.70059330566656,
+            "max": 82.59286814765801
+          },
+          "worldHeightCm": {
+            "min": 15.858070793449087,
+            "p10": 24.97736815626981,
+            "median": 35.75720000129036,
+            "p90": 52.40330805154272,
+            "max": 70.36659210571406
+          },
+          "baseWorldZCm": {
+            "min": -1775.644214231948,
+            "p10": -1746.7440569338394,
+            "median": -1642.162346165014,
+            "p90": -1595.3991141591262,
+            "max": -1391.9606930682837
+          }
+        },
+        "plates": {
+          "count": 243,
+          "intrinsicHorizontalSpanCm": {
+            "min": 54.38694259334487,
+            "p10": 68.62235330171043,
+            "median": 94.66279708560423,
+            "p90": 125.1567392175923,
+            "max": 148.81156152091683
+          },
+          "worldHorizontalAabbDiameterCm": {
+            "min": 67.18361083138007,
+            "p10": 90.20833024297318,
+            "median": 127.99199825052347,
+            "p90": 167.946389576231,
+            "max": 212.14651204429538
+          },
+          "worldHeightCm": {
+            "min": 24.289555759123687,
+            "p10": 41.536093521296564,
+            "median": 70.80568633317966,
+            "p90": 111.36659844586876,
+            "max": 160.13168456691005
+          },
+          "baseWorldZCm": {
+            "min": -1779.5538702341742,
+            "p10": -1735.5039841435846,
+            "median": -1669.6012168304378,
+            "p90": -1539.1401042286243,
+            "max": -1390.3326069590528
+          }
+        }
+      },
+      "heightField": {
+        "url": "/models/reef/moorea-landscape-height.png",
+        "minHeightMeters": -0.82,
+        "maxHeightMeters": 3.73,
+        "width": 1024,
+        "height": 576,
+        "floorReferenceCm": -1680.320930480957,
+        "encoding": "UNORM8 linear grayscale: height=minHeightMeters+red*(maxHeightMeters-minHeightMeters)",
+        "colorSpace": "linear-data",
+        "textureSettings": "NoColorSpace; ClampToEdgeWrapping; LinearFilter; same flipY convention as the matching background image",
+        "rowOrigin": "top-left",
+        "quantizationStepMeters": 0.01784313725490196,
+        "bytes": 293298,
+        "sha256": "60d713c696a0cd5fafbf3888fd4d153314d9855c4e479aa38e80e75090408f64",
+        "sourceDepthSha256": "94dcce994d1483eaff2769392df78406521d4657ab613a31aea079b0369ad579",
+        "sourceImageSha256": "30f6737fde64ed812b32400109ec552b3984ef7caed233808682393b23afed2e",
+        "camera": {
+          "projection": "orthographic",
+          "centerCm": [
+            20700,
+            -49000,
+            -300
+          ],
+          "orthoWidthCm": 5000,
+          "orthoHeightCm": 2812.5,
+          "aspect": 1.7777777777777777,
+          "pitch": -90,
+          "yaw": -90,
+          "roll": 0,
+          "fStop": 8,
+          "screenRightWorldAxis": "+X",
+          "screenUpWorldAxis": "-Y",
+          "screenRightVector": [
+            1.0000000000000004,
+            -4.440892098500626e-16,
+            1.1102230246251565e-16
+          ],
+          "screenUpVector": [
+            1.1102230246251565e-16,
+            -1.0000000000000004,
+            -4.440892098500626e-16
+          ],
+          "nominalHeightAboveReefCm": 1300
+        },
+        "scope": "First opaque reef surface, including original static coral. Animals and water surface excluded. Capture uses original full source geometry."
+      }
+    },
+    "deep-portrait": {
+      "camera": {
+        "projection": "orthographic",
+        "centerCm": [
+          23000,
+          -49000,
+          -300
+        ],
+        "orthoWidthCm": 2800,
+        "orthoHeightCm": 4977.777777777777,
+        "aspect": 0.5625,
+        "pitch": -90,
+        "yaw": -90,
+        "roll": 0,
+        "fStop": 8,
+        "screenRightWorldAxis": "+X",
+        "screenUpWorldAxis": "-Y",
+        "screenRightVector": [
+          1.0000000000000004,
+          -4.440892098500626e-16,
+          1.1102230246251565e-16
+        ],
+        "screenUpVector": [
+          1.1102230246251565e-16,
+          -1.0000000000000004,
+          -4.440892098500626e-16
+        ],
+        "nominalHeightAboveReefCm": 1300
+      },
+      "widthMeters": 28,
+      "heightMeters": 49.77777777777777,
+      "cameraHeightMeters": 13.80320930480957,
+      "groups": {
+        "branchingcolonies": {
+          "count": 806,
+          "intrinsicHorizontalSpanCm": {
+            "min": 34.33492213277786,
+            "p10": 39.43610259104098,
+            "median": 59.65766725238356,
+            "p90": 71.44201496491448,
+            "max": 73.5118973722725
+          },
+          "worldHorizontalAabbDiameterCm": {
+            "min": 36.84957834419038,
+            "p10": 50.73541737361302,
+            "median": 77.30581785498725,
+            "p90": 98.39631528308928,
+            "max": 107.10078181751305
+          },
+          "worldHeightCm": {
+            "min": 22.564807058614406,
+            "p10": 33.57818042973031,
+            "median": 50.69807036376267,
+            "p90": 72.70077609444172,
+            "max": 99.61049100385071
+          },
+          "baseWorldZCm": {
+            "min": -1811.5821198547733,
+            "p10": -1731.5244984741425,
+            "median": -1662.1271036099797,
+            "p90": -1562.9412811533423,
+            "max": -1362.0343599974954
+          }
+        },
+        "massivecoral": {
+          "count": 263,
+          "intrinsicHorizontalSpanCm": {
+            "min": 30.658353200215316,
+            "p10": 35.63584473707602,
+            "median": 50.07491929520188,
+            "p90": 59.88211552348765,
+            "max": 61.31159712016237
+          },
+          "worldHorizontalAabbDiameterCm": {
+            "min": 35.22928838151711,
+            "p10": 42.714835084027435,
+            "median": 61.82084217395459,
+            "p90": 77.36065964427108,
+            "max": 82.59286814765801
+          },
+          "worldHeightCm": {
+            "min": 17.426387832023238,
+            "p10": 24.22061725097806,
+            "median": 36.3175626555726,
+            "p90": 52.45932330023843,
+            "max": 70.30016655273926
+          },
+          "baseWorldZCm": {
+            "min": -1798.9097154123997,
+            "p10": -1750.1931340895467,
+            "median": -1687.5748311009875,
+            "p90": -1593.761309940829,
+            "max": -1391.9606930682837
+          }
+        },
+        "plates": {
+          "count": 190,
+          "intrinsicHorizontalSpanCm": {
+            "min": 54.38694259334487,
+            "p10": 70.70079705256511,
+            "median": 94.8100720653936,
+            "p90": 125.28180690831411,
+            "max": 148.78476720996733
+          },
+          "worldHorizontalAabbDiameterCm": {
+            "min": 67.55513957628136,
+            "p10": 93.41068385576219,
+            "median": 130.15241449864516,
+            "p90": 170.96484632104003,
+            "max": 200.8474980786268
+          },
+          "worldHeightCm": {
+            "min": 30.308710423226557,
+            "p10": 48.636495251025195,
+            "median": 73.91778917586328,
+            "p90": 109.22654839532355,
+            "max": 198.72888291941945
+          },
+          "baseWorldZCm": {
+            "min": -1800.699227953779,
+            "p10": -1740.07019628264,
+            "median": -1669.5795136957458,
+            "p90": -1557.2410641095016,
+            "max": -1390.3326069590528
+          }
+        }
+      },
+      "heightField": {
+        "url": "/models/reef/deep-portrait-height.png",
+        "minHeightMeters": -1.14,
+        "maxHeightMeters": 3.75,
+        "width": 576,
+        "height": 1024,
+        "floorReferenceCm": -1680.320930480957,
+        "encoding": "UNORM8 linear grayscale: height=minHeightMeters+red*(maxHeightMeters-minHeightMeters)",
+        "colorSpace": "linear-data",
+        "textureSettings": "NoColorSpace; ClampToEdgeWrapping; LinearFilter; same flipY convention as the matching background image",
+        "rowOrigin": "top-left",
+        "quantizationStepMeters": 0.01917647058823529,
+        "bytes": 259768,
+        "sha256": "4ac7dc3dff0285e84c47f9d26cd36cbb69d360418748c284aba191780c654780",
+        "sourceDepthSha256": "1c6e02997c94fdf52d3d6127d0c0bb0f8f3bdecc10b9e5a6f1cb0f2ea2d60a86",
+        "sourceImageSha256": "b58029f6fd556f942aa360577c5febc169e4661fea111b476a899239dc9f5a16",
+        "camera": {
+          "projection": "orthographic",
+          "centerCm": [
+            23000,
+            -49000,
+            -300
+          ],
+          "orthoWidthCm": 2800,
+          "orthoHeightCm": 4977.777777777777,
+          "aspect": 0.5625,
+          "pitch": -90,
+          "yaw": -90,
+          "roll": 0,
+          "fStop": 8,
+          "screenRightWorldAxis": "+X",
+          "screenUpWorldAxis": "-Y",
+          "screenRightVector": [
+            1.0000000000000004,
+            -4.440892098500626e-16,
+            1.1102230246251565e-16
+          ],
+          "screenUpVector": [
+            1.1102230246251565e-16,
+            -1.0000000000000004,
+            -4.440892098500626e-16
+          ],
+          "nominalHeightAboveReefCm": 1300
+        },
+        "scope": "First opaque reef surface, including original static coral. Animals and water surface excluded. Capture uses original full source geometry."
+      }
+    },
+    "deep-landscape": {
+      "camera": {
+        "projection": "orthographic",
+        "centerCm": [
+          23000,
+          -49000,
+          -300
+        ],
+        "orthoWidthCm": 4000,
+        "orthoHeightCm": 2250,
+        "aspect": 1.7777777777777777,
+        "pitch": -90,
+        "yaw": -90,
+        "roll": 0,
+        "fStop": 8,
+        "screenRightWorldAxis": "+X",
+        "screenUpWorldAxis": "-Y",
+        "screenRightVector": [
+          1.0000000000000004,
+          -4.440892098500626e-16,
+          1.1102230246251565e-16
+        ],
+        "screenUpVector": [
+          1.1102230246251565e-16,
+          -1.0000000000000004,
+          -4.440892098500626e-16
+        ],
+        "nominalHeightAboveReefCm": 1300
+      },
+      "widthMeters": 40,
+      "heightMeters": 22.5,
+      "cameraHeightMeters": 13.80320930480957,
+      "groups": {
+        "branchingcolonies": {
+          "count": 457,
+          "intrinsicHorizontalSpanCm": {
+            "min": 34.564842589061314,
+            "p10": 39.41854199492781,
+            "median": 59.73441802780441,
+            "p90": 71.34358700337357,
+            "max": 73.5118973722725
+          },
+          "worldHorizontalAabbDiameterCm": {
+            "min": 39.04169805557467,
+            "p10": 50.587387132563165,
+            "median": 77.2471193585261,
+            "p90": 98.4996038580066,
+            "max": 105.60465985140763
+          },
+          "worldHeightCm": {
+            "min": 22.874005521369554,
+            "p10": 33.59277666359922,
+            "median": 50.69755280023696,
+            "p90": 71.63498833400045,
+            "max": 94.1206976492208
+          },
+          "baseWorldZCm": {
+            "min": -1770.2456180628249,
+            "p10": -1732.7084514480007,
+            "median": -1671.9024345742564,
+            "p90": -1597.4867983125744,
+            "max": -1362.0343599974954
+          }
+        },
+        "massivecoral": {
+          "count": 97,
+          "intrinsicHorizontalSpanCm": {
+            "min": 31.588801379193686,
+            "p10": 35.67351014654992,
+            "median": 49.96270882876704,
+            "p90": 59.03262202645906,
+            "max": 61.31159712016237
+          },
+          "worldHorizontalAabbDiameterCm": {
+            "min": 36.62429243038059,
+            "p10": 44.273855523226665,
+            "median": 60.66215882607139,
+            "p90": 76.85408996695769,
+            "max": 82.59286814765801
+          },
+          "worldHeightCm": {
+            "min": 17.426387832023238,
+            "p10": 24.2815161087618,
+            "median": 35.304439568104726,
+            "p90": 51.994374817073,
+            "max": 64.95626420551025
+          },
+          "baseWorldZCm": {
+            "min": -1767.0810025508576,
+            "p10": -1744.4028358246744,
+            "median": -1667.4977424545168,
+            "p90": -1625.342752976949,
+            "max": -1391.9606930682837
+          }
+        },
+        "plates": {
+          "count": 127,
+          "intrinsicHorizontalSpanCm": {
+            "min": 54.38694259334487,
+            "p10": 68.9170374113937,
+            "median": 93.29209371114871,
+            "p90": 124.5612369549634,
+            "max": 146.73487219481828
+          },
+          "worldHorizontalAabbDiameterCm": {
+            "min": 67.55513957628136,
+            "p10": 90.87382124029682,
+            "median": 131.28767434725523,
+            "p90": 170.2117462204107,
+            "max": 208.1093437358395
+          },
+          "worldHeightCm": {
+            "min": 31.835698778212873,
+            "p10": 42.48251234181066,
+            "median": 71.2392361962784,
+            "p90": 106.44716469486352,
+            "max": 160.13168456691005
+          },
+          "baseWorldZCm": {
+            "min": -1779.5538702341742,
+            "p10": -1741.5085166933175,
+            "median": -1682.120608012092,
+            "p90": -1627.9841907123784,
+            "max": -1390.3326069590528
+          }
+        }
+      },
+      "heightField": {
+        "url": "/models/reef/deep-landscape-height.png",
+        "minHeightMeters": -0.78,
+        "maxHeightMeters": 3.73,
+        "width": 1024,
+        "height": 576,
+        "floorReferenceCm": -1680.320930480957,
+        "encoding": "UNORM8 linear grayscale: height=minHeightMeters+red*(maxHeightMeters-minHeightMeters)",
+        "colorSpace": "linear-data",
+        "textureSettings": "NoColorSpace; ClampToEdgeWrapping; LinearFilter; same flipY convention as the matching background image",
+        "rowOrigin": "top-left",
+        "quantizationStepMeters": 0.01768627450980392,
+        "bytes": 260525,
+        "sha256": "6d9afe52e8aa326c1ece77d18e3311cb4d1c72811eb3aa387da793813238d42b",
+        "sourceDepthSha256": "c4e9b338ba2d59ada63f5f3f1daee4ad9ec540db58709304fe806d9f850bbe98",
+        "sourceImageSha256": "b4aa7857f387a17219f802483f206965e7eae47cee7e3f3adc04c5be21f46876",
+        "camera": {
+          "projection": "orthographic",
+          "centerCm": [
+            23000,
+            -49000,
+            -300
+          ],
+          "orthoWidthCm": 4000,
+          "orthoHeightCm": 2250,
+          "aspect": 1.7777777777777777,
+          "pitch": -90,
+          "yaw": -90,
+          "roll": 0,
+          "fStop": 8,
+          "screenRightWorldAxis": "+X",
+          "screenUpWorldAxis": "-Y",
+          "screenRightVector": [
+            1.0000000000000004,
+            -4.440892098500626e-16,
+            1.1102230246251565e-16
+          ],
+          "screenUpVector": [
+            1.1102230246251565e-16,
+            -1.0000000000000004,
+            -4.440892098500626e-16
+          ],
+          "nominalHeightAboveReefCm": 1300
+        },
+        "scope": "First opaque reef surface, including original static coral. Animals and water surface excluded. Capture uses original full source geometry."
+      }
+    }
+  },
+  "fog": {
+    "source": [
+      {
+        "actor": "Moorea_UnderwaterVolume",
+        "locationCm": [
+          0,
+          0,
+          0
+        ],
+        "properties": {
+          "visible": true,
+          "fog_density": 1,
+          "fog_height_falloff": 1,
+          "fog_inscattering_luminance": [
+            0.027320999652147293,
+            0.04373500123620033,
+            0.201555997133255,
+            1
+          ],
+          "fog_max_opacity": 1,
+          "start_distance": 0,
+          "enable_volumetric_fog": true,
+          "volumetric_fog_scattering_distribution": 0.6499999761581421,
+          "volumetric_fog_albedo": [
+            0,
+            130,
+            235,
+            255
+          ],
+          "volumetric_fog_extinction_scale": 1,
+          "volumetric_fog_distance": 15000,
+          "volumetric_fog_start_distance": 0,
+          "volumetric_fog_near_fade_in_distance": 2000
+        }
+      }
+    ],
+    "water": [
+      {
+        "actor": "WaterBodyOcean",
+        "underwaterPostProcessEnabled": false,
+        "underwaterMaterial": "/Game/CinematicReef/Materials/MI_Moorea_WaterOptics.MI_Moorea_WaterOptics"
+      }
+    ],
+    "postProcessVolumes": [
+      {
+        "actor": "Moorea_PT_CinematicWater",
+        "enabled": false,
+        "weight": 1,
+        "blendables": [
+          {
+            "weight": 1,
+            "object": "/Game/CinematicReef/Materials/MI_CinematicWater.MI_CinematicWater"
+          }
+        ]
+      },
+      {
+        "actor": "Moorea_UnderwaterDistanceFade",
+        "enabled": false,
+        "weight": 1,
+        "blendables": [
+          {
+            "weight": 1,
+            "object": "/Game/CinematicReef/Materials/MI_Moorea_DistanceFade.MI_Moorea_DistanceFade"
+          }
+        ]
+      },
+      {
+        "actor": "Moorea_CinematicGrade",
+        "enabled": true,
+        "weight": 1,
+        "blendables": []
+      }
+    ],
+    "nearFadeInterpretation": "UE scales each volumetric integration slice by saturate(accumulatedDepth/2000cm). This is not a hard 20m cutoff. At the ~13.8m camera-to-sand distance, endpoint weight is ~0.69 and the mean slice weight is substantially lower.",
+    "suggestedClientCalibration": {
+      "waterLevelMeters": 16.80320930480957,
+      "referenceCameraHeightMeters": 13.80320930480957,
+      "physicalUnit": "metres",
+      "useHeightMask": true,
+      "note": "Apply fog by camera-to-surface path and height below the waterline, not image vignette or fixed RGB tint. A shorter near-fade is an intentional presentation adjustment, not the saved Unreal setting."
+    }
+  },
+  "boundsMethod": "Transform all eight corners of each saved mesh bound by each actual instance world transform. Static-mesh bounds may include declared bounds extensions; this is not a surface-area or biological-size claim.",
+  "diameterMethod": "Use intrinsic horizontal span to avoid 20–35% AABB inflation from rotated rectangular source bounds; world AABB distributions are included for auditing.",
+  "heightFields": {
+    "moorea-portrait": {
+      "url": "/models/reef/moorea-portrait-height.png",
+      "minHeightMeters": -1.14,
+      "maxHeightMeters": 3.31,
+      "width": 576,
+      "height": 1024,
+      "floorReferenceCm": -1680.320930480957,
+      "encoding": "UNORM8 linear grayscale: height=minHeightMeters+red*(maxHeightMeters-minHeightMeters)",
+      "colorSpace": "linear-data",
+      "textureSettings": "NoColorSpace; ClampToEdgeWrapping; LinearFilter; same flipY convention as the matching background image",
+      "rowOrigin": "top-left",
+      "quantizationStepMeters": 0.017450980392156864,
+      "bytes": 275504,
+      "sha256": "1302b21316d111885dae8b0d5dc9855b3065339b2fac5750b970aeb72274c4c8",
+      "sourceDepthSha256": "f6199034b4071713ad09aaf17867448f7ca33e4e2c8a116fb5a445d05b3f2316",
+      "sourceImageSha256": "a5e71ebbb29d3796188aa7f75703af8aaf82f308cf3995dc693232af19b2a2a3",
+      "camera": {
+        "projection": "orthographic",
+        "centerCm": [
+          20700,
+          -49000,
+          -300
+        ],
+        "orthoWidthCm": 2800,
+        "orthoHeightCm": 4977.777777777777,
+        "aspect": 0.5625,
+        "pitch": -90,
+        "yaw": -90,
+        "roll": 0,
+        "fStop": 8,
+        "screenRightWorldAxis": "+X",
+        "screenUpWorldAxis": "-Y",
+        "screenRightVector": [
+          1.0000000000000004,
+          -4.440892098500626e-16,
+          1.1102230246251565e-16
+        ],
+        "screenUpVector": [
+          1.1102230246251565e-16,
+          -1.0000000000000004,
+          -4.440892098500626e-16
+        ],
+        "nominalHeightAboveReefCm": 1300
+      },
+      "scope": "First opaque reef surface, including original static coral. Animals and water surface excluded. Capture uses original full source geometry."
+    },
+    "moorea-landscape": {
+      "url": "/models/reef/moorea-landscape-height.png",
+      "minHeightMeters": -0.82,
+      "maxHeightMeters": 3.73,
+      "width": 1024,
+      "height": 576,
+      "floorReferenceCm": -1680.320930480957,
+      "encoding": "UNORM8 linear grayscale: height=minHeightMeters+red*(maxHeightMeters-minHeightMeters)",
+      "colorSpace": "linear-data",
+      "textureSettings": "NoColorSpace; ClampToEdgeWrapping; LinearFilter; same flipY convention as the matching background image",
+      "rowOrigin": "top-left",
+      "quantizationStepMeters": 0.01784313725490196,
+      "bytes": 293298,
+      "sha256": "60d713c696a0cd5fafbf3888fd4d153314d9855c4e479aa38e80e75090408f64",
+      "sourceDepthSha256": "94dcce994d1483eaff2769392df78406521d4657ab613a31aea079b0369ad579",
+      "sourceImageSha256": "30f6737fde64ed812b32400109ec552b3984ef7caed233808682393b23afed2e",
+      "camera": {
+        "projection": "orthographic",
+        "centerCm": [
+          20700,
+          -49000,
+          -300
+        ],
+        "orthoWidthCm": 5000,
+        "orthoHeightCm": 2812.5,
+        "aspect": 1.7777777777777777,
+        "pitch": -90,
+        "yaw": -90,
+        "roll": 0,
+        "fStop": 8,
+        "screenRightWorldAxis": "+X",
+        "screenUpWorldAxis": "-Y",
+        "screenRightVector": [
+          1.0000000000000004,
+          -4.440892098500626e-16,
+          1.1102230246251565e-16
+        ],
+        "screenUpVector": [
+          1.1102230246251565e-16,
+          -1.0000000000000004,
+          -4.440892098500626e-16
+        ],
+        "nominalHeightAboveReefCm": 1300
+      },
+      "scope": "First opaque reef surface, including original static coral. Animals and water surface excluded. Capture uses original full source geometry."
+    },
+    "deep-portrait": {
+      "url": "/models/reef/deep-portrait-height.png",
+      "minHeightMeters": -1.14,
+      "maxHeightMeters": 3.75,
+      "width": 576,
+      "height": 1024,
+      "floorReferenceCm": -1680.320930480957,
+      "encoding": "UNORM8 linear grayscale: height=minHeightMeters+red*(maxHeightMeters-minHeightMeters)",
+      "colorSpace": "linear-data",
+      "textureSettings": "NoColorSpace; ClampToEdgeWrapping; LinearFilter; same flipY convention as the matching background image",
+      "rowOrigin": "top-left",
+      "quantizationStepMeters": 0.01917647058823529,
+      "bytes": 259768,
+      "sha256": "4ac7dc3dff0285e84c47f9d26cd36cbb69d360418748c284aba191780c654780",
+      "sourceDepthSha256": "1c6e02997c94fdf52d3d6127d0c0bb0f8f3bdecc10b9e5a6f1cb0f2ea2d60a86",
+      "sourceImageSha256": "b58029f6fd556f942aa360577c5febc169e4661fea111b476a899239dc9f5a16",
+      "camera": {
+        "projection": "orthographic",
+        "centerCm": [
+          23000,
+          -49000,
+          -300
+        ],
+        "orthoWidthCm": 2800,
+        "orthoHeightCm": 4977.777777777777,
+        "aspect": 0.5625,
+        "pitch": -90,
+        "yaw": -90,
+        "roll": 0,
+        "fStop": 8,
+        "screenRightWorldAxis": "+X",
+        "screenUpWorldAxis": "-Y",
+        "screenRightVector": [
+          1.0000000000000004,
+          -4.440892098500626e-16,
+          1.1102230246251565e-16
+        ],
+        "screenUpVector": [
+          1.1102230246251565e-16,
+          -1.0000000000000004,
+          -4.440892098500626e-16
+        ],
+        "nominalHeightAboveReefCm": 1300
+      },
+      "scope": "First opaque reef surface, including original static coral. Animals and water surface excluded. Capture uses original full source geometry."
+    },
+    "deep-landscape": {
+      "url": "/models/reef/deep-landscape-height.png",
+      "minHeightMeters": -0.78,
+      "maxHeightMeters": 3.73,
+      "width": 1024,
+      "height": 576,
+      "floorReferenceCm": -1680.320930480957,
+      "encoding": "UNORM8 linear grayscale: height=minHeightMeters+red*(maxHeightMeters-minHeightMeters)",
+      "colorSpace": "linear-data",
+      "textureSettings": "NoColorSpace; ClampToEdgeWrapping; LinearFilter; same flipY convention as the matching background image",
+      "rowOrigin": "top-left",
+      "quantizationStepMeters": 0.01768627450980392,
+      "bytes": 260525,
+      "sha256": "6d9afe52e8aa326c1ece77d18e3311cb4d1c72811eb3aa387da793813238d42b",
+      "sourceDepthSha256": "c4e9b338ba2d59ada63f5f3f1daee4ad9ec540db58709304fe806d9f850bbe98",
+      "sourceImageSha256": "b4aa7857f387a17219f802483f206965e7eae47cee7e3f3adc04c5be21f46876",
+      "camera": {
+        "projection": "orthographic",
+        "centerCm": [
+          23000,
+          -49000,
+          -300
+        ],
+        "orthoWidthCm": 4000,
+        "orthoHeightCm": 2250,
+        "aspect": 1.7777777777777777,
+        "pitch": -90,
+        "yaw": -90,
+        "roll": 0,
+        "fStop": 8,
+        "screenRightWorldAxis": "+X",
+        "screenUpWorldAxis": "-Y",
+        "screenRightVector": [
+          1.0000000000000004,
+          -4.440892098500626e-16,
+          1.1102230246251565e-16
+        ],
+        "screenUpVector": [
+          1.1102230246251565e-16,
+          -1.0000000000000004,
+          -4.440892098500626e-16
+        ],
+        "nominalHeightAboveReefCm": 1300
+      },
+      "scope": "First opaque reef surface, including original static coral. Animals and water surface excluded. Capture uses original full source geometry."
+    }
+  }
+}

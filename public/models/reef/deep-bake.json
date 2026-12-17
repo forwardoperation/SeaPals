@@ -1,0 +1,369 @@
+{
+  "sourceMap": "/Game/CinematicReef/Maps/Moorea_ForeReef",
+  "arena": "deep",
+  "renderer": "Unreal native realtime deferred MRQ",
+  "sourceChangesSaved": false,
+  "sourceInstanceCount": 7691,
+  "environmentOnly": true,
+  "frames": {
+    "portrait": {
+      "url": "/models/reef/deep-portrait.webp",
+      "width": 1080,
+      "height": 1920,
+      "camera": {
+        "projection": "orthographic",
+        "centerCm": [
+          23000,
+          -49000,
+          -300
+        ],
+        "orthoWidthCm": 2800,
+        "orthoHeightCm": 4977.777777777777,
+        "aspect": 0.5625,
+        "pitch": -90,
+        "yaw": -90,
+        "roll": 0,
+        "fStop": 8,
+        "screenRightWorldAxis": "+X",
+        "screenUpWorldAxis": "-Y",
+        "screenRightVector": [
+          1.0000000000000004,
+          -4.440892098500626e-16,
+          1.1102230246251565e-16
+        ],
+        "screenUpVector": [
+          1.1102230246251565e-16,
+          -1.0000000000000004,
+          -4.440892098500626e-16
+        ],
+        "nominalHeightAboveReefCm": 1300
+      },
+      "sourceSha256": "cfcadea5177ef4d5d5708181ce4ece9b4f4fca5860b23378f2fff230f5da5831",
+      "heightField": {
+        "url": "/models/reef/deep-portrait-height.png",
+        "minHeightMeters": -1.14,
+        "maxHeightMeters": 3.75,
+        "width": 576,
+        "height": 1024,
+        "floorReferenceCm": -1680.320930480957,
+        "sha256": "4ac7dc3dff0285e84c47f9d26cd36cbb69d360418748c284aba191780c654780"
+      }
+    },
+    "landscape": {
+      "url": "/models/reef/deep-landscape.webp",
+      "width": 1920,
+      "height": 1080,
+      "camera": {
+        "projection": "orthographic",
+        "centerCm": [
+          23000,
+          -49000,
+          -300
+        ],
+        "orthoWidthCm": 4000,
+        "orthoHeightCm": 2250,
+        "aspect": 1.7777777777777777,
+        "pitch": -90,
+        "yaw": -90,
+        "roll": 0,
+        "fStop": 8,
+        "screenRightWorldAxis": "+X",
+        "screenUpWorldAxis": "-Y",
+        "screenRightVector": [
+          1.0000000000000004,
+          -4.440892098500626e-16,
+          1.1102230246251565e-16
+        ],
+        "screenUpVector": [
+          1.1102230246251565e-16,
+          -1.0000000000000004,
+          -4.440892098500626e-16
+        ],
+        "nominalHeightAboveReefCm": 1300
+      },
+      "sourceSha256": "399c7339265c4b7191dcfec2e997da856e4804fabea3ec06ea3960d86cb693fb",
+      "heightField": {
+        "url": "/models/reef/deep-landscape-height.png",
+        "minHeightMeters": -0.78,
+        "maxHeightMeters": 3.73,
+        "width": 1024,
+        "height": 576,
+        "floorReferenceCm": -1680.320930480957,
+        "sha256": "6d9afe52e8aa326c1ece77d18e3311cb4d1c72811eb3aa387da793813238d42b"
+      }
+    }
+  },
+  "temporaryRenderAdjustments": {
+    "lights": [
+      {
+        "actor": "DirectionalLight",
+        "originalLightFunction": "/Game/Materials/M_Caustics.M_Caustics",
+        "lightFunctionDisabled": true,
+        "originalSourceAngle": 5,
+        "sourceAngle": 8,
+        "unchangedIntensity": 65000
+      }
+    ],
+    "reason": "Clean source-detail base for client-side animated caustics"
+  },
+  "arenaArtDirection": {
+    "description": "Night-lit eastern bank of the original reef; not a separately authored abyss biome",
+    "sunLux": 8000,
+    "sunLinearColor": [
+      0.2,
+      0.45,
+      1
+    ],
+    "skyIntensity": 0.24
+  },
+  "limitation": "Static source lighting and terrain; runtime card creatures, corals and conditions are separate local layers. This is not a packaged Unreal runtime.",
+  "coralFloorBlend": {
+    "version": "reef-coral-floor-blend-v1",
+    "configSha256": "008e8f9134d979414874893cc03cb66ac72c19bee86f9a8e134cdbe101e57606",
+    "sourceAssetsSaved": false,
+    "mapSaved": false,
+    "geometryChanged": false,
+    "heightFieldsReusable": true,
+    "reviewPackage": "/Game/__SeaRealmReviewSession_343f15a8b2",
+    "variants": [
+      {
+        "name": "Pale maze ridges",
+        "sourceVariant": 5,
+        "baseColor": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_5_BaseColor",
+        "normal": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_5_Normal",
+        "orm": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_5_OcclusionRoughnessMetallic",
+        "height": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_5_Displacement",
+        "uvScale": 1.2,
+        "rotationDegrees": 17
+      },
+      {
+        "name": "Mottled encrusting colonies",
+        "sourceVariant": 6,
+        "baseColor": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_6_BaseColor",
+        "normal": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_6_Normal",
+        "orm": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_6_OcclusionRoughnessMetallic",
+        "height": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_6_Displacement",
+        "uvScale": 1,
+        "rotationDegrees": -31
+      },
+      {
+        "name": "Rounded warm polyps",
+        "sourceVariant": 4,
+        "baseColor": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_4_BaseColor",
+        "normal": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_4_Normal",
+        "orm": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_4_OcclusionRoughnessMetallic",
+        "height": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_4_Displacement",
+        "uvScale": 1.15,
+        "rotationDegrees": 63
+      }
+    ],
+    "materials": [
+      {
+        "sourceInstance": "/Game/CinematicReef/Materials/MI_Carbonate_Sand.MI_Carbonate_Sand",
+        "sourceMaster": "/Game/Fab/Materials/Standard/M_MS_Srf.M_MS_Srf",
+        "reviewInstance": "/Game/__SeaRealmReviewSession_343f15a8b2/MI_sand_CoralBlend.MI_sand_CoralBlend",
+        "reviewMaster": "/Game/__SeaRealmReviewSession_343f15a8b2/M_sand_CoralBlend.M_sand_CoralBlend",
+        "controls": {
+          "Seed": 2718,
+          "PatchMeters": 2.4,
+          "Warp": 1.4,
+          "Edge": 0.09,
+          "HeightBlend": 0.2,
+          "VariantCount": 3,
+          "Threshold": 0.67,
+          "MaxBlend": 0.65
+        },
+        "dataMaps": [
+          {
+            "path": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_5_OcclusionRoughnessMetallic",
+            "srgb": true,
+            "compression": "<TextureCompressionSettings.TC_DEFAULT: 0>",
+            "sampler": "SAMPLERTYPE_COLOR",
+            "rawValuesRecoveredFromSrgb": true,
+            "sourceModified": false
+          },
+          {
+            "path": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_5_Displacement",
+            "srgb": true,
+            "compression": "<TextureCompressionSettings.TC_DEFAULT: 0>",
+            "sampler": "SAMPLERTYPE_COLOR",
+            "rawValuesRecoveredFromSrgb": true,
+            "sourceModified": false
+          },
+          {
+            "path": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_6_OcclusionRoughnessMetallic",
+            "srgb": true,
+            "compression": "<TextureCompressionSettings.TC_DEFAULT: 0>",
+            "sampler": "SAMPLERTYPE_COLOR",
+            "rawValuesRecoveredFromSrgb": true,
+            "sourceModified": false
+          },
+          {
+            "path": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_6_Displacement",
+            "srgb": true,
+            "compression": "<TextureCompressionSettings.TC_DEFAULT: 0>",
+            "sampler": "SAMPLERTYPE_COLOR",
+            "rawValuesRecoveredFromSrgb": true,
+            "sourceModified": false
+          },
+          {
+            "path": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_4_OcclusionRoughnessMetallic",
+            "srgb": true,
+            "compression": "<TextureCompressionSettings.TC_DEFAULT: 0>",
+            "sampler": "SAMPLERTYPE_COLOR",
+            "rawValuesRecoveredFromSrgb": true,
+            "sourceModified": false
+          },
+          {
+            "path": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_4_Displacement",
+            "srgb": true,
+            "compression": "<TextureCompressionSettings.TC_DEFAULT: 0>",
+            "sampler": "SAMPLERTYPE_COLOR",
+            "rawValuesRecoveredFromSrgb": true,
+            "sourceModified": false
+          }
+        ],
+        "newTextureSamplerSource": "Shared Wrap",
+        "sourceHeightUsedOnlyForBlend": true,
+        "geometryChanged": false,
+        "sourceSaved": false
+      },
+      {
+        "sourceInstance": "/Game/CinematicReef/Materials/MI_Limestone_ScannedPBR.MI_Limestone_ScannedPBR",
+        "sourceMaster": "/Game/CinematicReef/Materials/M_Limestone_ScannedPBR.M_Limestone_ScannedPBR",
+        "reviewInstance": "/Game/__SeaRealmReviewSession_343f15a8b2/MI_limestone_CoralBlend.MI_limestone_CoralBlend",
+        "reviewMaster": "/Game/__SeaRealmReviewSession_343f15a8b2/M_limestone_CoralBlend.M_limestone_CoralBlend",
+        "controls": {
+          "Seed": 2718,
+          "PatchMeters": 2.4,
+          "Warp": 1.4,
+          "Edge": 0.09,
+          "HeightBlend": 0.2,
+          "VariantCount": 3,
+          "Threshold": 0.54,
+          "MaxBlend": 1
+        },
+        "dataMaps": [
+          {
+            "path": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_5_OcclusionRoughnessMetallic",
+            "srgb": true,
+            "compression": "<TextureCompressionSettings.TC_DEFAULT: 0>",
+            "sampler": "SAMPLERTYPE_COLOR",
+            "rawValuesRecoveredFromSrgb": true,
+            "sourceModified": false
+          },
+          {
+            "path": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_5_Displacement",
+            "srgb": true,
+            "compression": "<TextureCompressionSettings.TC_DEFAULT: 0>",
+            "sampler": "SAMPLERTYPE_COLOR",
+            "rawValuesRecoveredFromSrgb": true,
+            "sourceModified": false
+          },
+          {
+            "path": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_6_OcclusionRoughnessMetallic",
+            "srgb": true,
+            "compression": "<TextureCompressionSettings.TC_DEFAULT: 0>",
+            "sampler": "SAMPLERTYPE_COLOR",
+            "rawValuesRecoveredFromSrgb": true,
+            "sourceModified": false
+          },
+          {
+            "path": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_6_Displacement",
+            "srgb": true,
+            "compression": "<TextureCompressionSettings.TC_DEFAULT: 0>",
+            "sampler": "SAMPLERTYPE_COLOR",
+            "rawValuesRecoveredFromSrgb": true,
+            "sourceModified": false
+          },
+          {
+            "path": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_4_OcclusionRoughnessMetallic",
+            "srgb": true,
+            "compression": "<TextureCompressionSettings.TC_DEFAULT: 0>",
+            "sampler": "SAMPLERTYPE_COLOR",
+            "rawValuesRecoveredFromSrgb": true,
+            "sourceModified": false
+          },
+          {
+            "path": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_4_Displacement",
+            "srgb": true,
+            "compression": "<TextureCompressionSettings.TC_DEFAULT: 0>",
+            "sampler": "SAMPLERTYPE_COLOR",
+            "rawValuesRecoveredFromSrgb": true,
+            "sourceModified": false
+          }
+        ],
+        "newTextureSamplerSource": "Shared Wrap",
+        "sourceHeightUsedOnlyForBlend": true,
+        "geometryChanged": false,
+        "sourceSaved": false
+      }
+    ],
+    "components": [
+      {
+        "actor": "SM_Moorea_Sand_Grooves",
+        "mesh": "/Game/CinematicReef/Terrain/SM_Moorea_Sand_Grooves.SM_Moorea_Sand_Grooves",
+        "slot": 0,
+        "sourceMaterial": "/Game/CinematicReef/Materials/MI_Carbonate_Sand.MI_Carbonate_Sand",
+        "reviewMaterial": "/Game/__SeaRealmReviewSession_343f15a8b2/MI_sand_CoralBlend.MI_sand_CoralBlend",
+        "target": "sand"
+      },
+      {
+        "actor": "Moorea_ConnectedBank_West",
+        "mesh": "/Game/CinematicReef/Terrain/Relief/SM_Moorea_CarbonateSpur_A.SM_Moorea_CarbonateSpur_A",
+        "slot": 0,
+        "sourceMaterial": "/Game/CinematicReef/Materials/MI_Limestone_ScannedPBR.MI_Limestone_ScannedPBR",
+        "reviewMaterial": "/Game/__SeaRealmReviewSession_343f15a8b2/MI_limestone_CoralBlend.MI_limestone_CoralBlend",
+        "target": "limestone"
+      },
+      {
+        "actor": "SM_Moorea_CarbonateSpur_C",
+        "mesh": "/Game/CinematicReef/Terrain/Relief/SM_Moorea_CarbonateSpur_C.SM_Moorea_CarbonateSpur_C",
+        "slot": 0,
+        "sourceMaterial": "/Game/CinematicReef/Materials/MI_Limestone_ScannedPBR.MI_Limestone_ScannedPBR",
+        "reviewMaterial": "/Game/__SeaRealmReviewSession_343f15a8b2/MI_limestone_CoralBlend.MI_limestone_CoralBlend",
+        "target": "limestone"
+      },
+      {
+        "actor": "SM_Moorea_CarbonateSpur_B",
+        "mesh": "/Game/CinematicReef/Terrain/Relief/SM_Moorea_CarbonateSpur_B.SM_Moorea_CarbonateSpur_B",
+        "slot": 0,
+        "sourceMaterial": "/Game/CinematicReef/Materials/MI_Limestone_ScannedPBR.MI_Limestone_ScannedPBR",
+        "reviewMaterial": "/Game/__SeaRealmReviewSession_343f15a8b2/MI_limestone_CoralBlend.MI_limestone_CoralBlend",
+        "target": "limestone"
+      },
+      {
+        "actor": "Moorea_ConnectedBank_Back",
+        "mesh": "/Game/CinematicReef/Terrain/Relief/SM_Moorea_CarbonateSpur_C.SM_Moorea_CarbonateSpur_C",
+        "slot": 0,
+        "sourceMaterial": "/Game/CinematicReef/Materials/MI_Limestone_ScannedPBR.MI_Limestone_ScannedPBR",
+        "reviewMaterial": "/Game/__SeaRealmReviewSession_343f15a8b2/MI_limestone_CoralBlend.MI_limestone_CoralBlend",
+        "target": "limestone"
+      },
+      {
+        "actor": "SM_Moorea_UndercutLedge_A",
+        "mesh": "/Game/CinematicReef/Terrain/Relief/SM_Moorea_UndercutLedge_A.SM_Moorea_UndercutLedge_A",
+        "slot": 0,
+        "sourceMaterial": "/Game/CinematicReef/Materials/MI_Limestone_ScannedPBR.MI_Limestone_ScannedPBR",
+        "reviewMaterial": "/Game/__SeaRealmReviewSession_343f15a8b2/MI_limestone_CoralBlend.MI_limestone_CoralBlend",
+        "target": "limestone"
+      },
+      {
+        "actor": "SM_Moorea_CarbonateSpur_A",
+        "mesh": "/Game/CinematicReef/Terrain/Relief/SM_Moorea_CarbonateSpur_A.SM_Moorea_CarbonateSpur_A",
+        "slot": 0,
+        "sourceMaterial": "/Game/CinematicReef/Materials/MI_Limestone_ScannedPBR.MI_Limestone_ScannedPBR",
+        "reviewMaterial": "/Game/__SeaRealmReviewSession_343f15a8b2/MI_limestone_CoralBlend.MI_limestone_CoralBlend",
+        "target": "limestone"
+      },
+      {
+        "actor": "SM_Moorea_Limestone_Substrate",
+        "mesh": "/Game/CinematicReef/Terrain/SM_Moorea_Limestone_Substrate.SM_Moorea_Limestone_Substrate",
+        "slot": 0,
+        "sourceMaterial": "/Game/CinematicReef/Materials/MI_Limestone_ScannedPBR.MI_Limestone_ScannedPBR",
+        "reviewMaterial": "/Game/__SeaRealmReviewSession_343f15a8b2/MI_limestone_CoralBlend.MI_limestone_CoralBlend",
+        "target": "limestone"
+      }
+    ]
+  }
+}

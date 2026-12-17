@@ -2,6 +2,7 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { createJiti } from "jiti";
 import sharp from "sharp";
+import { reefAssetFiles, reefContentTypes } from "./reef-assets.mjs";
 
 async function filesIn(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -38,6 +39,9 @@ export function mobileAssets(repositoryRoot) {
         if (/\.(?:png|webp|jpe?g|svg)$/i.test(file)) selected.add(file);
       }
     }
+    // Native builds embed the authored models and Unreal-baked environment.
+    // Hosted /app builds keep using the website's root /models/reef directory.
+    for (const file of await reefAssetFiles(publicRoot)) selected.add(file);
     const sourceRoots = ["src/app/simulator", "src/components/rules", "apps/mobile/src"];
     for (const root of sourceRoots) {
       for (const file of await filesIn(path.join(repositoryRoot, root))) {
@@ -114,11 +118,11 @@ export function mobileAssets(repositoryRoot) {
     },
     handleHotUpdate({ file }) {
       // A scene can start referencing an existing public image while Vite is running.
-      if (/\.(?:jsx?|mjs|css)$/.test(file)) assetFiles = undefined;
+      if (/\.(?:jsx?|mjs|css)$/.test(file) || file.startsWith(path.join(publicRoot, "models/reef") + path.sep)) assetFiles = undefined;
     },
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
-        if (!req.url?.startsWith("/images/") && !req.url?.startsWith("/deck-boxes/")) return next();
+        if (!req.url?.startsWith("/images/") && !req.url?.startsWith("/deck-boxes/") && !req.url?.startsWith("/models/reef/")) return next();
         try {
           const relative = decodeURIComponent(req.url.split("?")[0]).slice(1);
           const deckBox = deckBoxes.get(relative);
@@ -129,8 +133,8 @@ export function mobileAssets(repositoryRoot) {
           }
           const filename = path.resolve(publicRoot, relative);
           if (!(await assets()).includes(filename)) return next();
-          const types = { ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml", ".jpg": "image/jpeg" };
-          res.setHeader("Content-Type", types[path.extname(filename)] ?? "application/octet-stream");
+          const types = { ...reefContentTypes, ".svg": "image/svg+xml" };
+          res.setHeader("Content-Type", types[path.extname(filename).toLowerCase()] ?? "application/octet-stream");
           res.end(await readFile(filename));
         } catch (error) { next(error); }
       });

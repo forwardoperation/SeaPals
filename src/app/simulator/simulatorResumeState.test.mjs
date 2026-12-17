@@ -547,7 +547,7 @@ test("Simulator gates normal V2 hydration, restores durable state, and derives o
   assert.match(simulatorSource, /window\.addEventListener\("pagehide", saveCheckpoint\)/);
   assert.match(simulatorSource, /document\.addEventListener\("visibilitychange", saveWhenHidden\)/);
   assert.match(simulatorSource, /const resumeHydrationPending = simulatorResumeEnabled && !resumeCheckpointReady/);
-  assert.match(simulatorSource, /aria-hidden=\{resumeHydrationPending \|\| resumeCheckpoint \? "true" : undefined\}[\s\S]*?inert=\{resumeHydrationPending \|\| Boolean\(resumeCheckpoint\) \|\| undefined\}/);
+  assert.match(simulatorSource, /aria-hidden=\{reefCardsHidden \|\| resumeHydrationPending \|\| resumeCheckpoint \? "true" : undefined\}[\s\S]*?inert=\{reefCardsHidden \|\| resumeHydrationPending \|\| Boolean\(resumeCheckpoint\) \|\| undefined\}/);
   assert.match(simulatorSource, /aria-hidden=\{inspectedCardData \|\| resumeCheckpoint \|\| resumeHydrationPending \? "true" : undefined\}/);
   assert.match(simulatorSource, /inert=\{inspectedCardData \|\| resumeCheckpoint \|\| resumeHydrationPending \|\| undefined\}/);
 
@@ -580,8 +580,8 @@ test("the resume prompt is mandatory, accessible, and blocks the underlying V2 b
   assert.match(simulatorSource, /autoFocus onClick=\{\(\) => restoreSimulatorResumeCheckpoint\(resumeCheckpoint\)\}[\s\S]*?Resume Game/);
   assert.match(simulatorSource, /onClick=\{startNewGameFromResumePrompt\}[\s\S]*?Start New Game/);
   assert.match(simulatorSource, /boardInteractionOverlayActive =[\s\S]*?Boolean\(resumeCheckpoint\)/);
-  assert.match(simulatorSource, /aria-hidden=\{resumeHydrationPending \|\| resumeCheckpoint \? "true" : undefined\}/);
-  assert.match(simulatorSource, /inert=\{resumeHydrationPending \|\| Boolean\(resumeCheckpoint\) \|\| undefined\}/);
+  assert.match(simulatorSource, /aria-hidden=\{reefCardsHidden \|\| resumeHydrationPending \|\| resumeCheckpoint \? "true" : undefined\}/);
+  assert.match(simulatorSource, /inert=\{reefCardsHidden \|\| resumeHydrationPending \|\| Boolean\(resumeCheckpoint\) \|\| undefined\}/);
 });
 
 test("decline, replacement games, completed games, and confirmed quit clear the save at the right boundary", () => {

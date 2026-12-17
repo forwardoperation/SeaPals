@@ -1,0 +1,54 @@
+{
+  "pack": {
+    "name": "Coral Material Pack 1",
+    "publisher": "Fateloom",
+    "url": "https://www.fab.com/listings/7c960e15-100c-4129-9560-410a24d1f606"
+  },
+  "seed": 2718,
+  "patchSizeMeters": 2.4,
+  "warpStrength": 1.4,
+  "edgeWidth": 0.09,
+  "heightBlend": 0.2,
+  "targets": {
+    "limestone": {
+      "threshold": 0.54,
+      "maxBlend": 1.0
+    },
+    "sand": {
+      "threshold": 0.67,
+      "maxBlend": 0.65
+    }
+  },
+  "variants": [
+    {
+      "name": "Pale maze ridges",
+      "sourceVariant": 5,
+      "baseColor": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_5_BaseColor",
+      "normal": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_5_Normal",
+      "orm": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_5_OcclusionRoughnessMetallic",
+      "height": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_5_Displacement",
+      "uvScale": 1.2,
+      "rotationDegrees": 17
+    },
+    {
+      "name": "Mottled encrusting colonies",
+      "sourceVariant": 6,
+      "baseColor": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_6_BaseColor",
+      "normal": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_6_Normal",
+      "orm": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_6_OcclusionRoughnessMetallic",
+      "height": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_6_Displacement",
+      "uvScale": 1.0,
+      "rotationDegrees": -31
+    },
+    {
+      "name": "Rounded warm polyps",
+      "sourceVariant": 4,
+      "baseColor": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_4_BaseColor",
+      "normal": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_4_Normal",
+      "orm": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_4_OcclusionRoughnessMetallic",
+      "height": "/Game/sAh_CoralMaterialPack_1/Materials/Textures/t_texture_4_Displacement",
+      "uvScale": 1.15,
+      "rotationDegrees": 63
+    }
+  ]
+}

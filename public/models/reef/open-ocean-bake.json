@@ -1,0 +1,96 @@
+{
+  "sourceMap": "/Game/CinematicReef/Maps/Moorea_ForeReef",
+  "arena": "open-ocean",
+  "renderer": "Unreal native realtime deferred MRQ",
+  "sourceChangesSaved": false,
+  "sourceInstanceCount": 7691,
+  "environmentOnly": true,
+  "frames": {
+    "portrait": {
+      "url": "/models/reef/open-ocean-portrait.webp",
+      "width": 1080,
+      "height": 1920,
+      "camera": {
+        "projection": "orthographic",
+        "centerCm": [
+          20700,
+          -49000,
+          400
+        ],
+        "orthoWidthCm": 2800,
+        "orthoHeightCm": 4977.777777777777,
+        "aspect": 0.5625,
+        "pitch": -90,
+        "yaw": -90,
+        "roll": 0,
+        "fStop": 8,
+        "screenRightWorldAxis": "+X",
+        "screenUpWorldAxis": "-Y",
+        "screenRightVector": [
+          1.0000000000000004,
+          -4.440892098500626e-16,
+          1.1102230246251565e-16
+        ],
+        "screenUpVector": [
+          1.1102230246251565e-16,
+          -1.0000000000000004,
+          -4.440892098500626e-16
+        ],
+        "nominalHeightAboveReefCm": 1300
+      },
+      "sourceSha256": "1bb7fd23cdc57c26c7c1ecb80b02b78df18f87fa86cce0d08514ffcf0b9f7d22"
+    },
+    "landscape": {
+      "url": "/models/reef/open-ocean-landscape.webp",
+      "width": 1920,
+      "height": 1080,
+      "camera": {
+        "projection": "orthographic",
+        "centerCm": [
+          20700,
+          -49000,
+          400
+        ],
+        "orthoWidthCm": 5000,
+        "orthoHeightCm": 2812.5,
+        "aspect": 1.7777777777777777,
+        "pitch": -90,
+        "yaw": -90,
+        "roll": 0,
+        "fStop": 8,
+        "screenRightWorldAxis": "+X",
+        "screenUpWorldAxis": "-Y",
+        "screenRightVector": [
+          1.0000000000000004,
+          -4.440892098500626e-16,
+          1.1102230246251565e-16
+        ],
+        "screenUpVector": [
+          1.1102230246251565e-16,
+          -1.0000000000000004,
+          -4.440892098500626e-16
+        ],
+        "nominalHeightAboveReefCm": 1300
+      },
+      "sourceSha256": "12413480409e7feb6ffc2ddfdfbf8d916fbe4b0b95d2c99ba350083840bf72ce"
+    }
+  },
+  "temporaryRenderAdjustments": {
+    "lights": [
+      {
+        "actor": "DirectionalLight",
+        "originalLightFunction": "/Game/Materials/M_Caustics.M_Caustics",
+        "lightFunctionDisabled": true,
+        "originalSourceAngle": 5,
+        "sourceAngle": 8,
+        "unchangedIntensity": 65000
+      }
+    ],
+    "reason": "Clean source-detail base for client-side animated caustics"
+  },
+  "arenaArtDirection": {
+    "description": "Original ocean surface viewed top-down with all seabed and reef meshes hidden in memory",
+    "cameraAboveSurfaceCm": 400
+  },
+  "limitation": "Static source lighting and terrain; runtime card creatures, corals and conditions are separate local layers. This is not a packaged Unreal runtime."
+}

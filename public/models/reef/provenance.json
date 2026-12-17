@@ -1,0 +1,281 @@
+{
+  "version": 1,
+  "prepared": "2026-12-16",
+  "notes": [
+    "Original source files preserved.",
+    "Models contain embedded textures, uncompressed glTF 2 geometry, and no network dependencies.",
+    "The blacktip uses the editable homepage shark rig and speed/steering-driven body, tail and fin poses. The blue whale uses a locally authored 16-bone dorsoventral stroke with a feathering fluke and paired pectoral steering."
+  ],
+  "models": [
+    {
+      "file": "blacktip-reef-shark.glb",
+      "source": "Editable homepage Tripo blacktip reef shark",
+      "species": "Carcharhinus melanopterus",
+      "triangles": 17999,
+      "vertices": 8967,
+      "bones": 16,
+      "bytes": 3473888,
+      "sha256": "73946cbd34ccfda4a398402408f34b56322e57567b77e266b19e20812b7a3e46",
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "origin": "bounds-center",
+      "animation": "Swim",
+      "animationDurationSeconds": 1.0666666666666667,
+      "animationMethod": "Homepage traveling spine tangents, trailing turn history, head counterpose, upper-lobe flex, paired fin steering; integrated speed-driven phase. World translation is supplied by the arena.",
+      "textures": "Original Tripo packed maps; encoded-space Lanczos resize; normal green flipped DirectX to OpenGL; no source material tint.",
+      "sourcePreserved": true,
+      "sourceLimitation": "Reference-informed anatomical reconstruction, not a scan or scientific certification.",
+      "sourcePath": "Blacktip-Moorea.blend",
+      "sourceSha256": "de892bcc72977ceb7dcb03fd308d7d5f7adbcda468fcd378f5c00e2d5780aa5d",
+      "runtimePose": "livingReefSharkPose.mjs"
+    },
+    {
+      "file": "blue-whale.glb",
+      "source": "Existing user-owned Tripo Studio model",
+      "sourceId": "d2a932a2-19db-44d6-bad0-0fb9d26d8dc1",
+      "triangles": 18000,
+      "bytes": 1029320,
+      "sha256": "8a8016bde6d8e2b318dcce698811bc1189c35ff223c882d344ad99020754d6d1",
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "origin": "bounds-center",
+      "animation": "Swim",
+      "animationMethod": "Locally authored 16-bone dorsoventral stroke: shoulder/head response, traveling spine tangents, peduncle, feathered flukes and paired pectorals; no root translation.",
+      "normals": "Welded UV-split vertices before decimation; recomputed smooth normals after orientation",
+      "animationDurationSeconds": 5.2,
+      "morphTargets": 0,
+      "animationInterpolation": "CUBICSPLINE quaternion, 65 keys per joint, cyclic values and derivatives",
+      "vertices": 11263,
+      "bones": 16,
+      "runtimePose": "livingReefWhalePose.mjs"
+    },
+    {
+      "file": "brain-coral.glb",
+      "source": "Original user-owned Tripo Studio mesh; rebuilt directly from full-resolution source to avoid inherited seam damage.",
+      "sourceId": "7a78d150-c614-4ca8-88a5-b5698d5c2c4c",
+      "triangles": 5000,
+      "bytes": 354072,
+      "sha256": "283ebdcc27f96cdb768bfac61c5da300db233bbb08bec10d341319860469fbe3",
+      "forwardAxis": null,
+      "upAxis": "y",
+      "origin": "base-center",
+      "animation": null,
+      "animationMethod": null,
+      "sourceFile": "blue coral 3d model.glb",
+      "sourcePath": "blue coral 3d model.glb",
+      "sourcePreserved": true,
+      "textureSize": 512,
+      "geometryProcessing": "Weld source seams before decimation; clear custom normals and recompute smooth face normals. Fit original delivery bounds.",
+      "textureProcessing": "Source encoded pixels resized directly with Lanczos to512; JPEG88 4:4:4; PBR channel layout preserved.",
+      "usage": "Full-detail close-view delivery model."
+    },
+    {
+      "file": "staghorn-coral.glb",
+      "source": "Original user-owned Tripo Studio mesh; rebuilt directly from full-resolution source to avoid inherited seam damage.",
+      "sourceId": "287b0ece-e7d2-4b6b-ad38-7ed8e855fbbd",
+      "triangles": 5000,
+      "bytes": 321952,
+      "sha256": "fac8c2b8f257b0deed25ce8644cbce6649be75da91ae21d50cfa82b1c91af51f",
+      "forwardAxis": null,
+      "upAxis": "y",
+      "origin": "base-center",
+      "animation": null,
+      "animationMethod": null,
+      "sourceFile": "coral branch 3d model.glb",
+      "sourcePath": "coral branch 3d model.glb",
+      "sourcePreserved": true,
+      "textureSize": 512,
+      "geometryProcessing": "Weld source seams before decimation; clear custom normals and recompute smooth face normals. Fit original delivery bounds.",
+      "textureProcessing": "Source encoded pixels resized directly with Lanczos to512; JPEG88 4:4:4; PBR channel layout preserved.",
+      "usage": "Full-detail close-view delivery model."
+    },
+    {
+      "file": "yellow-tang.glb",
+      "source": "Existing user-owned local Blender export",
+      "triangles": 598,
+      "bytes": 53868,
+      "sha256": "8b05e779032765280f589c899398d4e40f9b1dc653149285fb9a2307b9abf672",
+      "forwardAxis": "unverified",
+      "upAxis": "y",
+      "origin": "bounds-center",
+      "animation": null
+    },
+    {
+      "file": "blacktip-reef-shark-lod1.glb",
+      "source": "Editable homepage Tripo blacktip reef shark",
+      "sourceFile": "blacktip-reef-shark.glb",
+      "triangles": 5998,
+      "vertices": 2967,
+      "bones": 16,
+      "bytes": 1161032,
+      "sha256": "b912332d22815f53c314230fc4e49c087d077eaf6a0aecc154a98c69c70655fd",
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "origin": "bounds-center",
+      "animation": "Swim",
+      "animationDurationSeconds": 1.0666666666666667,
+      "textures": "Original Tripo packed maps; encoded-space Lanczos resize; normal green flipped DirectX to OpenGL; no source material tint.",
+      "usage": "Only when small on screen; retain hero asset for close passes. Choose by projected size because camera is orthographic.",
+      "sourcePreserved": true,
+      "animationMethod": "Homepage traveling spine tangents, trailing turn history, head counterpose, upper-lobe flex, paired fin steering; integrated speed-driven phase. World translation is supplied by the arena.",
+      "sourcePath": "Blacktip-Moorea.blend",
+      "sourceSha256": "de892bcc72977ceb7dcb03fd308d7d5f7adbcda468fcd378f5c00e2d5780aa5d",
+      "runtimePose": "livingReefSharkPose.mjs"
+    },
+    {
+      "file": "blue-whale-lod1.glb",
+      "source": "Geometry reduced from the preserved original blue-whale delivery; new articulated swim authored on both hero and LOD without changing their basis geometry or textures.",
+      "sourceFile": "artifacts/reef-scene/whale-motion/blue-whale-previous.glb",
+      "sourceSha256": "21a839812771406c1d45e181ab958af9f23a770ade69412862887a41c828cc2c",
+      "triangles": 8000,
+      "vertices": 5588,
+      "bones": 16,
+      "bytes": 556828,
+      "sha256": "93e0766cd8a7a32f23c50e600f465ad54f2f870404f15f50a4a8a1e9425d3f6f",
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "origin": "bounds-center",
+      "animation": "Swim",
+      "animationDurationSeconds": 5.2,
+      "textures": "Original embedded PBR pixels resized directly to512px; JPEG88 4:4:4, no color-space rebake.",
+      "usage": "Only when small on screen; retain hero asset for close passes. Choose by projected size because camera is orthographic.",
+      "sourcePreserved": true,
+      "animationMethod": "Locally authored 16-bone dorsoventral stroke: shoulder/head response, traveling spine tangents, peduncle, feathered flukes and paired pectorals; no root translation.",
+      "morphTargets": 0,
+      "animationInterpolation": "CUBICSPLINE quaternion, 65 keys per joint, cyclic values and derivatives",
+      "runtimePose": "livingReefWhalePose.mjs"
+    },
+    {
+      "file": "brain-coral-lod1.glb",
+      "source": "Original user-owned Tripo Studio mesh; rebuilt directly from full-resolution source to avoid inherited seam damage.",
+      "sourceId": "7a78d150-c614-4ca8-88a5-b5698d5c2c4c",
+      "sourceFile": "blue coral 3d model.glb",
+      "sourcePath": "blue coral 3d model.glb",
+      "triangles": 1500,
+      "bytes": 111720,
+      "sha256": "edbf68ff61f422aa37df023e31d0a812e0bcdbad10c5e686dfc8eaf18c69a20e",
+      "upAxis": "y",
+      "origin": "base-center",
+      "animation": null,
+      "animationMethod": null,
+      "sourcePreserved": true,
+      "textureSize": 256,
+      "geometryProcessing": "Weld source seams before decimation; clear custom normals and recompute smooth face normals. Fit original delivery bounds.",
+      "textureProcessing": "Source encoded pixels resized directly with Lanczos to256; JPEG88 4:4:4; PBR channel layout preserved.",
+      "usage": "Small on-screen coral below48CSSpixels."
+    },
+    {
+      "file": "staghorn-coral-lod1.glb",
+      "source": "Original user-owned Tripo Studio mesh; rebuilt directly from full-resolution source to avoid inherited seam damage.",
+      "sourceId": "287b0ece-e7d2-4b6b-ad38-7ed8e855fbbd",
+      "sourceFile": "coral branch 3d model.glb",
+      "sourcePath": "coral branch 3d model.glb",
+      "triangles": 1998,
+      "bytes": 129144,
+      "sha256": "8fad18e58156fdd4bac424eed6457d5d19d8cbb6a5a49f1ec2522b858f39767d",
+      "upAxis": "y",
+      "origin": "base-center",
+      "animation": null,
+      "animationMethod": null,
+      "sourcePreserved": true,
+      "textureSize": 256,
+      "geometryProcessing": "Weld source seams before decimation; clear custom normals and recompute smooth face normals. Fit original delivery bounds.",
+      "textureProcessing": "Source encoded pixels resized directly with Lanczos to256; JPEG88 4:4:4; PBR channel layout preserved.",
+      "usage": "Small on-screen coral below48CSSpixels."
+    },
+    {
+      "sourceId": "8f4adccc-847e-4c42-857a-89725c76388a",
+      "sourceFile": "herring-original.glb",
+      "sourceSha256": "55125c487466060fa8a6d36085046ab204d0b43f4156a19310160d1581f32e1d",
+      "sourceForwardAxis": "+z",
+      "sourceTriangles": 246306,
+      "triangles": 800,
+      "verticesBeforeUvSplits": 402,
+      "materials": 1,
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "length": 1,
+      "origin": "bounds-center",
+      "animation": null,
+      "deformation": "Runtime instanced vertex shader, no skeleton or morph targets",
+      "sourceNormalizedBoundsBlender": {
+        "min": [
+          -0.08457183092832565,
+          -0.5,
+          -0.1361389011144638
+        ],
+        "max": [
+          0.08457183092832565,
+          0.5,
+          0.1361389011144638
+        ]
+      },
+      "reducedBoundsBlender": {
+        "min": [
+          -0.08454488962888718,
+          -0.5011259913444519,
+          -0.13627129793167114
+        ],
+        "max": [
+          0.08519009500741959,
+          0.5006452202796936,
+          0.13822466135025024
+        ]
+      },
+      "geometryProcessing": "Weld coincident geometry across UV seams before quadric decimation; recompute smooth normals; preserve UV corner data",
+      "geometryFile": "herring-school-geometry.glb",
+      "bytes": 237472,
+      "sha256": "ea3efb606ecf1e441292e4bc6acbe2dd5db83473847ce603114abeffe380483e",
+      "atlasProcessing": "CPU selected-to-active projection of original base color, scalar PBR map and tangent normal appearance into a clean 512px atlas; 800-triangle positions unchanged",
+      "bakedGeometryFile": "herring-school-baked.glb",
+      "bakedBytes": 1031452,
+      "bakedSha256": "f88fa61ebbe5ffd653bfba2be9dc397a3c0ee31dec19c98b6a5b4836c77fe95a",
+      "file": "herring-school.glb",
+      "textureSize": 256,
+      "textures": [
+        {
+          "size": [
+            256,
+            256
+          ],
+          "mimeType": "image/png",
+          "bytes": 103096,
+          "sourceAlphaRange": [
+            255,
+            255
+          ]
+        },
+        {
+          "size": [
+            256,
+            256
+          ],
+          "mimeType": "image/jpeg",
+          "bytes": 30481,
+          "sourceAlphaRange": [
+            255,
+            255
+          ]
+        },
+        {
+          "size": [
+            256,
+            256
+          ],
+          "mimeType": "image/png",
+          "bytes": 73019,
+          "sourceAlphaRange": [
+            255,
+            255
+          ]
+        }
+      ],
+      "textureProcessing": "CPU-projected source atlas resized with Lanczos; base color JPEG90 4:4:4; normal/scalar maps lossless PNG; PBR map semantics preserved",
+      "sourcePreserved": true,
+      "opaque": true,
+      "source": "User-owned Tripo Studio herring, exported from the exact requested workspace model",
+      "sourceUrl": "https://studio.tripo3d.ai/workspace/generate/8f4adccc-847e-4c42-857a-89725c76388a",
+      "runtimePose": "livingReefSwim.mjs: herring profile, per-instance vertex deformation"
+    }
+  ]
+}

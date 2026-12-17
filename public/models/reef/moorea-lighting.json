@@ -1,0 +1,166 @@
+{
+  "sourceProject": "Ocean",
+  "sourceMap": "/Game/CinematicReef/Maps/Moorea_ForeReef",
+  "sourceAssetsSaved": false,
+  "sourceMaterial": "/Game/Materials/M_Caustics.M_Caustics",
+  "sourceTexture": "/Game/Textures/T_Caustics_BC.T_Caustics_BC",
+  "texture": {
+    "url": "/models/reef/moorea-caustics.webp",
+    "width": 1024,
+    "height": 1024,
+    "colorSpace": "srgb",
+    "wrap": "repeat",
+    "bytes": 256142,
+    "sha256": "dcd20b27c6e0a49f275fba25b2f5de835365cf4aed00d0969d3cc9ef9d94c6f0",
+    "sourceDimensions": [
+      4096,
+      4096
+    ],
+    "sourceSha256": "fef77f8eb31ec3b6ca0b645623435d29940fcf27512b85ee952fdb04c000a8c5",
+    "conversion": "Original Unreal PNG resized with Lanczos3 to 1024 square, then lossless WebP encoding"
+  },
+  "caustics": {
+    "formula": "20 * T(uv + time*pan[0]) * T(uv + time*pan[1]) * T(uv + time*pan[2])",
+    "panUvPerSecond": [
+      [
+        0.012000000104308128,
+        0.013399999588727951
+      ],
+      [
+        0.04800000041723251,
+        0
+      ],
+      [
+        0,
+        -0.03999999910593033
+      ]
+    ],
+    "strengthParameter": {
+      "name": "cas",
+      "value": 20
+    },
+    "sampleColorSpace": "Decode sRGB to linear before multiplying the three samples",
+    "lightFunctionScaleCm": [
+      1024,
+      1024,
+      1024
+    ],
+    "lightRotationPitchYawRollDegrees": [
+      -48.00000000000001,
+      -141.99999999999997,
+      -2.3766321935046638e-15
+    ],
+    "planeAxesWorld": {
+      "u": [
+        -0.5856061139633771,
+        -0.4575256396340418,
+        0.6691306063588581
+      ],
+      "v": [
+        0.6156614753256587,
+        -0.7880107536067216,
+        0
+      ]
+    },
+    "projection": "Directional-light local Z/Y plane divided by 1024 cm; all material UV channels share this projected coordinate. Global UV phase depends on the light origin.",
+    "purpose": "Modulates incident sunlight in Unreal. Client compositing is an approximation; do not describe it as Unreal volumetric relighting."
+  },
+  "directionalLight": {
+    "actor": "DirectionalLight",
+    "rotation": [
+      -48.00000000000001,
+      -141.99999999999997,
+      -2.3766321935046638e-15
+    ],
+    "properties": {
+      "intensity": 65000,
+      "light_color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "light_function_material": "/Game/Materials/M_Caustics.M_Caustics",
+      "light_function_scale": [
+        1024,
+        1024,
+        1024
+      ],
+      "light_function_fade_distance": 150000,
+      "volumetric_scattering_intensity": 0.6000000238418579,
+      "cast_volumetric_shadow": true,
+      "enable_light_shaft_occlusion": false,
+      "occlusion_mask_darkness": 0.05000000074505806,
+      "occlusion_depth_range": 100000,
+      "enable_light_shaft_bloom": false,
+      "bloom_scale": 0.20000000298023224,
+      "bloom_threshold": 0,
+      "bloom_max_brightness": 100,
+      "light_shaft_override_direction": [
+        0,
+        0,
+        0
+      ],
+      "light_source_angle": 5
+    }
+  },
+  "nativeFog": [
+    {
+      "actor": "Moorea_UnderwaterVolume",
+      "location": [
+        0,
+        0,
+        0
+      ],
+      "properties": {
+        "visible": true,
+        "fog_density": 1,
+        "fog_height_falloff": 1,
+        "fog_inscattering_luminance": [
+          0.027320999652147293,
+          0.04373500123620033,
+          0.201555997133255,
+          1
+        ],
+        "fog_max_opacity": 1,
+        "start_distance": 0,
+        "enable_volumetric_fog": true,
+        "volumetric_fog_scattering_distribution": 0.6499999761581421,
+        "volumetric_fog_albedo": [
+          0,
+          130,
+          235,
+          255
+        ],
+        "volumetric_fog_emissive": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "volumetric_fog_extinction_scale": 1,
+        "volumetric_fog_distance": 15000,
+        "volumetric_fog_start_distance": 0,
+        "volumetric_fog_near_fade_in_distance": 2000
+      }
+    }
+  ],
+  "sourceShaftMaterial": {
+    "path": "/Game/UnderwaterLighting/M_PP_UnderwaterLightShafts.M_PP_UnderwaterLightShafts",
+    "instance": {
+      "path": "/Game/UnderwaterLighting/MI_UnderwaterLightShafts.MI_UnderwaterLightShafts",
+      "scalars": {
+        "ShaftIntensity": 0.47999998927116394,
+        "BeamSpacing": 1300,
+        "BeamFocus": 14,
+        "ShaftSpeed": 0.2800000011920929,
+        "WaterLevel": 0,
+        "SeabedDepth": 2000
+      },
+      "vectors": {}
+    },
+    "boundInAuditedPostProcessVolumes": false,
+    "customHlsl": "\nfloat wet=saturate((WaterLevel-Cam.z)/80.0);\nif(wet<0.001) return Scene.rgb;\nfloat3 delta=End-Cam;\nfloat dist=min(length(delta),9000.0);\nfloat3 dir=normalize(delta);\nfloat t=T*ShaftSpeed;\nfloat integral=0.0;\n[unroll] for(int i=0;i<64;i++) {\n float s=(float(i)+0.5)/64.0;\n float3 p=Cam+dir*(s*dist);\n float depth=WaterLevel-p.z;\n float fade=smoothstep(0.0,120.0,depth)*(1.0-smoothstep(SeabedDepth*0.78,SeabedDepth,depth));\n float2 q=(p.xy+depth*float2(0.506,0.484))/max(BeamSpacing,1.0);\n q+=0.10*float2(sin(q.y*2.3+t*0.7),cos(q.x*1.9-t*0.6));\n float a=0.5+0.5*sin(q.x*6.283185+0.65*sin(q.y*2.7+t*0.8)+t*0.18);\n float b=0.5+0.5*sin(q.y*6.283185+0.65*cos(q.x*2.2-t*0.6)-t*0.14);\n float density=pow(saturate(a),BeamFocus)*pow(saturate(b),BeamFocus*0.65);\n integral+=density*fade*exp(-s*dist*0.00012);\n}\nfloat light=(1.0-exp(-integral*dist/64.0/550.0))*ShaftIntensity*wet;\nreturn Scene.rgb+(1.0-saturate(Scene.rgb))*float3(0.50,0.85,0.96)*light;\n",
+    "note": "The available source shaft material is not bound in the audited saved postprocess volumes. Native volumetric fog is enabled; screen-space light-shaft bloom and occlusion flags are disabled."
+  }
+}
