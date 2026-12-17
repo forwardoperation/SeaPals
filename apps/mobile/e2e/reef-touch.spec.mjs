@@ -1,4 +1,5 @@
 import { expect, readPlayerValue, test } from "./signed-in-player.mjs";
+import sharp from "sharp";
 
 async function drag(page, from, to, browserName, lift = false) {
   const start = lift ? { x: from.x, y: from.y - 28 } : from;
@@ -29,18 +30,37 @@ const center = async locator => {
   return { x: x + width / 2, y: y + height / 2 };
 };
 
+// Locate the three cyan dots in the rendered image independently of layout
+// coordinates. A bounding-box-only test can follow a displaced hit target.
+async function paintedGrip(page) {
+  const image = await page.screenshot({ scale: "css" });
+  const { data, info: { width, height, channels } } = await sharp(image).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const x = Math.floor(width / 2);
+  const rows = [];
+  for (let y = Math.floor(height * .15); y < height * .75; y++) {
+    const dot = dx => {
+      const pixel = (y * width + x + dx) * channels;
+      return Math.abs(data[pixel] - 165) < 20 && Math.abs(data[pixel + 1] - 243) < 20 && data[pixel + 2] > 232;
+    };
+    if (dot(-9) && dot(0) && dot(9) && !dot(-5) && !dot(5)) rows.push(y);
+  }
+  expect(rows.length, "three visible grip dots").toBeGreaterThan(0);
+  expect(rows.at(-1) - rows[0]).toBeLessThan(6);
+  return { x, y: (rows[0] + rows.at(-1) + 1) / 2 };
+}
+
 // Re-hit-test every move, including after crossing a pane boundary. A synthetic
 // pointer has no native capture in either engine. This exercises the recovery
 // path separately from Chromium's real browser touch and WebKit's mouse path.
-async function finger(page, type, point, pointerId = 91, isPrimary = true) {
-  await page.evaluate(({ type, point, pointerId, isPrimary }) => {
-    const target = document.elementFromPoint(point.x, point.y);
+async function finger(page, type, point, pointerId = 91, isPrimary = true, sendToWater = false) {
+  await page.evaluate(({ type, point, pointerId, isPrimary, sendToWater }) => {
+    const target = sendToWater ? document.querySelector('[data-hand-drop-zone="ecosystem"]') : document.elementFromPoint(point.x, point.y);
     target.dispatchEvent(new PointerEvent(type, {
       bubbles: true, cancelable: true, composed: true, pointerType: "touch",
       pointerId, isPrimary, clientX: point.x, clientY: point.y,
       buttons: type === "pointerup" || type === "pointercancel" ? 0 : 1,
     }));
-  }, { type, point, pointerId, isPrimary });
+  }, { type, point, pointerId, isPrimary, sendToWater });
 }
 
 async function checkReefDrags(page, browserName) {
@@ -69,15 +89,16 @@ async function checkReefDrags(page, browserName) {
   await finger(page, "pointercancel", { x: 10, y: 10 }, 80);
   const start = await center(card);
   const end = { x: start.x + 64, y: start.y - 12 };
-  await finger(page, "pointerdown", start);
+  // Force the first event onto the scrolling layer under the painted card.
+  await finger(page, "pointerdown", start, 91, true, true);
   await finger(page, "pointermove", end);
   await finger(page, "pointerup", end);
   await expect.poll(async () => Math.abs((await center(card)).x - end.x)).toBeLessThan(3);
   expect(await camera()).toBe(before);
 
-  const grip = await center(divider);
+  const grip = await paintedGrip(page);
   const target = { x: grip.x + 8, y: grip.y - 74 };
-  await finger(page, "pointerdown", grip);
+  await finger(page, "pointerdown", grip, 91, true, true);
   await finger(page, "pointermove", target);
   await finger(page, "pointerup", target);
   await expect.poll(async () => Math.abs((await center(divider)).y - target.y)).toBeLessThan(3);
@@ -132,7 +153,12 @@ test("the background leaves the edge-to-edge divider and setup coral gestures in
   await expect(frame).toHaveCSS("border-top-width","0px");
   await expect(frame).toHaveCSS("border-radius","0px");
   await expect(shell).toHaveCSS("padding-left","0px");
+  await expect(shell).toHaveCSS("position","absolute");
+  // Exercise a notched portrait viewport after the match has already mounted.
+  await page.locator(".app-game-viewport").evaluate(el => el.style.setProperty("--game-safe-top", "59px"));
   const shellBox=await shell.boundingBox(),frameBox=await frame.boundingBox();
+  expect(Math.abs(frameBox.y - shellBox.y - 59)).toBeLessThan(1);
+  expect((await scene.boundingBox()).y).toBeCloseTo(0, 0);
   expect(Math.abs(frameBox.x-shellBox.x)).toBeLessThan(1);
   expect(Math.abs(frameBox.width-shellBox.width)).toBeLessThan(1);
   const divider=page.getByRole("separator",{name:"Resize rival and player reef views"});
@@ -150,10 +176,13 @@ test("the background leaves the edge-to-edge divider and setup coral gestures in
   await expect(options).toHaveCount(0);
   await expect(camera).toBeFocused();
   expect(Number(await divider.getAttribute("aria-valuenow"))).toBe(initialSplit);
-  const box=await divider.boundingBox(),point={x:box.x+box.width/2,y:box.y+box.height/2};
+  const point=await paintedGrip(page);
+  expect(Math.abs((await center(divider)).y-point.y)).toBeLessThan(2);
   expect(await page.evaluate(p=>!!document.elementFromPoint(p.x,p.y)?.closest('[role="separator"]'),point)).toBe(true);
+  expect(await page.evaluate(p=>!!document.elementFromPoint(p.x,p.y-37)?.closest('[role="separator"]'),point)).toBe(false);
   await drag(page,point,{x:point.x,y:point.y+70},browserName);
   await expect.poll(async()=>Number(await divider.getAttribute("aria-valuenow"))).toBeGreaterThan(initialSplit+5);
+  expect(Math.abs((await paintedGrip(page)).y-point.y-70)).toBeLessThan(3);
   const hand=page.locator("[data-mobile-hand-dock]");
   const card=hand.locator('button[data-setup-playable="true"]').filter({hasText:/Coral/i}).first();
   await expect(card).toBeVisible(); await card.scrollIntoViewIfNeeded();

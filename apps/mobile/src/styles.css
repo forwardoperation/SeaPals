@@ -187,8 +187,37 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .replace-match-actions { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; margin-top: 20px; gap: 10px; }
 .app-tabs { display: flex; justify-content: center; position: fixed; bottom: 0; left: 0; right: 0; z-index: 50; border-top: 1px solid #95c9d947; background: #051929f0; padding: 0 max(6px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(6px, env(safe-area-inset-left)); }
 .app-tabs button { width: min(20%, 148px); height: var(--dock); display: flex; gap: 3px; position: relative; flex-direction: column; align-items: center; justify-content: center; background: none; color: #bdcfd7; font: 600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-.app-game-viewport { position: fixed; inset: 0 0 calc(var(--dock) + 1px + env(safe-area-inset-bottom)); contain: layout paint; overflow: hidden; }
-#root .app-game-viewport .seapals-game-shell { height: 100%; max-height: 100%; }
+/* WKWebView has no automatic inset. Keep a single viewport origin for
+   painting and hit testing, including after rotating or leaving a menu. */
+html:has(.app-game-viewport), body:has(.app-game-viewport) { overflow: hidden; overscroll-behavior: none; }
+.app-game-viewport {
+  --game-safe-top: env(safe-area-inset-top, 0px);
+  --game-safe-right: env(safe-area-inset-right, 0px);
+  --game-safe-left: env(safe-area-inset-left, 0px);
+  position: fixed;
+  inset: 0 0 calc(var(--dock) + 1px + env(safe-area-inset-bottom, 0px));
+  contain: layout paint;
+  overflow: clip;
+}
+#root .app-game-viewport .seapals-game-shell {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  max-height: 100%;
+  overflow: clip;
+}
+/* The background fills the screen. Only the playable area avoids the notch.
+   The app tabs already reserve the home indicator below it. */
+.app-game-viewport #seapals-game-interface {
+  box-sizing: border-box;
+  padding: var(--game-safe-top) var(--game-safe-right) 0 var(--game-safe-left);
+}
+.app-game-viewport :is(.online-presence, .online-feedback) { top: calc(var(--game-safe-top) + 10px); }
+.app-game-viewport .seapals-game-shell > [data-reef-camera-control] {
+  top: calc(var(--game-safe-top) + .75rem);
+  left: calc(var(--game-safe-left) + .75rem);
+  right: calc(var(--game-safe-right) + .75rem);
+}
 .app-game-viewport .boot-message { min-height: 100%; }
 .app-game-viewport :is([data-victory-celebration], [data-defeat-presentation]) { height: 100%; min-height: 0; }
 .app-game-viewport :is([data-victory-celebration], [data-defeat-presentation]) [role="dialog"] { max-height: none; }

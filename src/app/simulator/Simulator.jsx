@@ -11841,7 +11841,7 @@ export default function Simulator({
     if (active && active.pointerId !== event.pointerId) return false;
     reefDragRef.current = {
       kind, owner, element, pointerId: event.pointerId, pointerType: event.pointerType,
-      startX: event.clientX, startY: event.clientY,
+      startX: event.clientX, startY: event.clientY, origin: event.target,
     };
     try {
       element.setPointerCapture(event.pointerId);
@@ -11851,12 +11851,12 @@ export default function Simulator({
     return true;
   }
 
-  function handleSlotPointerDown(coralId, slotId, event) {
+  function handleSlotPointerDown(coralId, slotId, event, element = event.currentTarget) {
     const slot = playerCorals.find((coral) => coral.id === coralId)?.slots.find((candidate) => candidate.id === slotId);
     if (!slot || playingCardId || isUpgradingCoral) return;
     event.stopPropagation();
-    const coralElement = event.currentTarget.closest("[data-coral]");
-    const dragElement = event.currentTarget.closest("[data-slot-drag-handle]") ?? event.currentTarget;
+    const coralElement = element.closest("[data-coral]");
+    const dragElement = element.closest("[data-slot-drag-handle]") ?? element;
     if (!coralElement || !claimReefDrag(event, "slot", "player", dragElement)) return;
     slotWasDraggedRef.current = false;
     const nextSlotDragStart = {
@@ -11872,12 +11872,12 @@ export default function Simulator({
     setSlotDragStart(nextSlotDragStart);
   }
 
-  function handleCoralPointerDown(coralId, event) {
+  function handleCoralPointerDown(coralId, event, element = event.currentTarget) {
     event.preventDefault();
     event.stopPropagation();
     if (isUpgradingCoral || tutorialBoardCardFocusActive) return;
     const coral = playerCorals.find((c) => c.id === coralId);
-    if (!coral || !claimReefDrag(event, "coral", "player")) return;
+    if (!coral || !claimReefDrag(event, "coral", "player", element)) return;
     coralWasDraggedRef.current = false;
     setDraggingCoralId(coralId);
     setCoralDragStart({
@@ -11916,10 +11916,10 @@ export default function Simulator({
     setMobileReefSplit(clampMobileReefSplit(((clientY - rect.top) / rect.height) * 100));
   }
 
-  function handleReefDividerPointerDown(event) {
+  function handleReefDividerPointerDown(event, element = event.currentTarget) {
     event.preventDefault();
     event.stopPropagation();
-    if (!claimReefDrag(event, "divider", null)) return;
+    if (!claimReefDrag(event, "divider", null, element)) return;
     setReefDividerDragging(true);
     setMobileReefSplitFromClientY(event.clientY);
   }
@@ -12007,6 +12007,38 @@ export default function Simulator({
     return true;
   }
 
+  // Before starting a pan, check the original contact against the topmost
+  // painted control. A touch can be delivered to the scroll layer below it.
+  // Never re-pick on move: a pan that crosses a card must remain a pan.
+  function recoverReefTouch(owner, event) {
+    if (!event.isPrimary || reefDragRef.current || event.target.closest("button, [data-card-instance-id], [data-slot-drag-handle], [data-hand-drop-coral-id]")) return;
+    const hit = document.elementFromPoint(event.clientX, event.clientY);
+    if (!hit || hit === event.target || !mobileBoardStackRef.current?.contains(hit) || hit.closest("[inert]")) return;
+    const divider = hit.closest(".seapals-reef-divider-handle");
+    if (divider && divider.getAttribute("aria-disabled") !== "true") {
+      handleReefDividerPointerDown(event, divider);
+      return;
+    }
+    if (!event.currentTarget.contains(hit) || isPlacingCoral || isUpgradingCoral || playingCardId) return;
+    const floating = hit.closest("[data-floating-drag-key]");
+    if (floating) {
+      handleFloatingCardPointerDown(floating.dataset.floatingDragKey, event, floating);
+      return;
+    }
+    if (owner !== "player") return;
+    const slot = hit.closest("[data-slot-drag-handle]");
+    const foundation = hit.closest("[data-coral]")?.querySelector("[data-hand-drop-coral-id]");
+    if (!foundation) return;
+    const coral = playerCorals.find(item => String(item.id) === foundation.dataset.handDropCoralId);
+    if (!coral) return;
+    if (slot && !slot.hasAttribute("data-hand-drop-valid") && !hit.closest("[data-combat-target-id^='hosted:']")) {
+      const entry = coral.slots.find(item => String(item.id) === slot.dataset.slotId);
+      if (entry) handleSlotPointerDown(coral.id, entry.id, event, slot);
+    } else if (foundation.contains(hit)) {
+      handleCoralPointerDown(coral.id, event, foundation);
+    }
+  }
+
   function handleBoardPointerDownCapture(owner, event) {
     if (event.pointerType !== "touch" || event.target.closest(".seapals-board-camera-controls")) return;
     if (reefDragRef.current && reefDragRef.current.owner !== owner) {
@@ -12016,6 +12048,8 @@ export default function Simulator({
     const rect = event.currentTarget.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const gesture = getBoardGesture(owner);
+    if (!gesture.pointers.size) recoverReefTouch(owner, event);
+    if (reefDragRef.current?.kind === "divider") return;
     gesture.pointers.set(event.pointerId, getLocalBoardPointer(event, rect));
     if (!gesture.pinching && gesture.pointers.size >= 2) beginTrackedPinch(owner, gesture, rect);
     if (!gesture.pinching) return;
@@ -12272,10 +12306,10 @@ export default function Simulator({
     setOpponentPanStart(null);
   }
 
-  function handleFloatingCardPointerDown(key, event) {
+  function handleFloatingCardPointerDown(key, event, element = event.currentTarget) {
     event.preventDefault();
     event.stopPropagation();
-    if (!claimReefDrag(event, "floating", key.startsWith("opponent-") ? "opponent" : "player")) return;
+    if (!claimReefDrag(event, "floating", key.startsWith("opponent-") ? "opponent" : "player", element)) return;
     const offset = floatingCardOffsets[key] ?? { x: 0, y: 0 };
     floatingCardWasDraggedRef.current = false;
     const zoom = key.startsWith("opponent-") ? opponentCameraRef.current.zoom : playerCameraRef.current.zoom;
@@ -12377,7 +12411,7 @@ export default function Simulator({
       const drag = reefDragRef.current;
       if (drag?.pointerType !== "touch" || event.touches.length !== 1) return;
       const finger = event.touches[0];
-      if (!drag.element.contains(finger.target)) return;
+      if (drag.origin !== finger.target && !drag.element.contains(finger.target)) return;
       if (Math.abs(drag.startX - finger.clientX) + Math.abs(drag.startY - finger.clientY) <= 5 && drag.x == null) return;
       if (event.cancelable) event.preventDefault();
       if (drag.x === finger.clientX && drag.y === finger.clientY) return;
@@ -12390,7 +12424,7 @@ export default function Simulator({
     }
     function touchEnd(event) {
       const drag = reefDragRef.current;
-      if (drag?.pointerType !== "touch" || event.touches.length || !drag.element.contains(event.target)) return;
+      if (drag?.pointerType !== "touch" || event.touches.length || (drag.origin !== event.target && !drag.element.contains(event.target))) return;
       if (drag.owner) {
         const gesture = drag.owner === "player" ? playerGestureRef.current : opponentGestureRef.current;
         gesture.pointers.delete(drag.pointerId);
@@ -26544,7 +26578,24 @@ export default function Simulator({
           -webkit-user-drag: none;
           pointer-events: none;
         }
+        /* The connector wrapper covers the whole coral. Only its handle
+           should be able to win a hit test over a neighboring slot. */
+        [data-slot-drag-handle] { pointer-events: auto; }
+        #simulator-player-reef [data-slot-drag-handle][data-empty-slot]::before {
+          content: "";
+          position: absolute;
+          inset: auto;
+          left: 50%;
+          top: 50%;
+          transform: translate(-50%, -50%);
+          width: max(8rem, var(--empty-slot-touch-size, 0px));
+          height: max(8rem, var(--empty-slot-touch-size, 0px));
+          touch-action: none;
+        }
         @media (pointer: coarse) {
+          #simulator-player-reef [data-empty-slot] {
+            --empty-slot-touch-size: calc(44px / var(--reef-zoom, 1));
+          }
           /* At Fit zoom a card can be narrower than a fingertip. Enlarge
              just the hit area, capped to keep adjacent cards reachable. */
           #simulator-player-reef :is([data-hand-drop-coral-id], [data-slot-drag-handle], .seapals-player-floating-row > div > button)::before {
@@ -28012,6 +28063,7 @@ export default function Simulator({
                                     data-attack-target-instance={attackTarget?.instanceId}
                                     data-tutorial-target={isTarget ? "opponent-board" : undefined}
                                     aria-label={isTarget ? `Attack ${card?.name}` : `Inspect ${card?.name}`}
+                                    data-floating-drag-key={key}
                                     onPointerDown={(event) => handleFloatingCardPointerDown(key, event)}
                                     onPointerMove={handleFloatingCardPointerMove}
                                     onPointerUp={handleFloatingCardPointerUp}
@@ -28355,6 +28407,7 @@ export default function Simulator({
                       style={{
                         transform: `translate(${ecosystemOffset.x}px, ${ecosystemOffset.y}px) scale(${ecosystemZoom})`,
                         "--reef-touch-padding": `${Math.max(0, Math.min(6 / ecosystemZoom, 22 / ecosystemZoom - 90))}px`,
+                        "--reef-zoom": ecosystemZoom,
                         transformOrigin: "center center",
                         cursor: isPanning ? "grabbing" : "grab",
                         userSelect: "none",
@@ -28419,6 +28472,7 @@ export default function Simulator({
                                     data-card-instance-id={instance.instanceId}
                                     data-open-water-positioned={placementPosition ? "true" : undefined}
                                     data-tutorial-action-key={targetSlotId}
+                                    data-floating-drag-key={key}
                                     onPointerDown={(event) => handleFloatingCardPointerDown(key, event)}
                                     onPointerMove={handleFloatingCardPointerMove}
                                     onPointerUp={handleFloatingCardPointerUp}
@@ -28675,13 +28729,14 @@ export default function Simulator({
                                   && index === 0
                                 );
                                 return (
-                                  <div key={slot.id} className="absolute top-0 left-0 h-full w-full">
+                                  <div key={slot.id} className="pointer-events-none absolute top-0 left-0 h-full w-full">
                                     <div
                                       className="pointer-events-none absolute bg-slate-400 opacity-70"
                                       style={getSlotConnectorStyle(position)}
                                     />
                                      <div
                                        data-slot-drag-handle
+                                       data-empty-slot={!slotFilled && !emptyPlacementMode ? "" : undefined}
                                        data-slot-id={slot.id}
                                        data-hand-drop-slot-id={slot.id}
                                        data-v2-lesson-drop-cards={embeddedLessonSlotDropCardIds.join(" ") || undefined}
@@ -28757,26 +28812,23 @@ export default function Simulator({
                                           />
                                           {slot.invasiveOwner === "opponent" ? <span className="absolute left-2 top-2 rounded-full bg-rose-600 px-2 py-1 text-[9px] font-black uppercase text-white shadow-lg">Opponent invader</span> : null}
                                         </button>
-                                      ) : (
+                                      ) : validTarget ? (
                                         <button
                                           type="button"
-                                          disabled={!validTarget}
-                                          aria-label={`${validTarget ? "Place creature in" : "Empty"} ${getCreatureSlotLabel(slot)} slot on ${cardsById[coral.cardId]?.name}`}
+                                          aria-label={`Place creature in ${getCreatureSlotLabel(slot)} slot on ${cardsById[coral.cardId]?.name}`}
                                           onPointerDown={(event) => event.stopPropagation()}
                                           onClick={(event) => {
                                             event.stopPropagation();
                                             placeCardToSlot(slot.id);
                                           }}
-                                          className={`relative flex h-full w-full flex-col items-center justify-center px-2 text-[11px] font-semibold transition ${
-                                            validTarget
-                                              ? "pointer-events-auto cursor-pointer rounded-full border-0 bg-transparent drop-shadow-[0_0_18px_rgba(110,231,183,.9)]"
-                                              : emptyPlacementMode
-                                                ? "pointer-events-none rounded-full border-0 bg-transparent"
-                                                : "pointer-events-none rounded-full border-0 bg-transparent"
-                                          }`}
+                                          className="pointer-events-auto relative flex h-full w-full cursor-pointer items-center justify-center rounded-full border-0 bg-transparent px-2 drop-shadow-[0_0_18px_rgba(110,231,183,.9)]"
                                         >
-                                          <img src={getSlotIconPath(slot)} alt="" className={`pointer-events-none max-w-none select-none object-contain ${validTarget ? "h-44 w-44" : emptyPlacementMode ? "h-28 w-28 opacity-60" : "h-32 w-32 opacity-90"}`} />
+                                          <img src={getSlotIconPath(slot)} alt="" className="pointer-events-none h-44 w-44 max-w-none select-none object-contain" />
                                         </button>
+                                      ) : (
+                                        <img src={getSlotIconPath(slot)} draggable={false}
+                                          alt={`Empty ${getCreatureSlotLabel(slot)} slot on ${cardsById[coral.cardId]?.name}`}
+                                          className={`pointer-events-none max-w-none shrink-0 select-none object-contain ${emptyPlacementMode ? "h-28 w-28 opacity-60" : "h-32 w-32 opacity-90"}`} />
                                       )}
                                       {(slot.hostedCardIds ?? []).some(Boolean) ? <div className="absolute -right-12 top-2 z-30 flex flex-col gap-1 rounded-xl border border-fuchsia-300 bg-fuchsia-50/95 p-1 shadow-lg">{slot.hostedCardIds.map((hostedCardId, hostedIndex) => { if (!hostedCardId) return null; const hostedCard = cardsById[hostedCardId]; const hostedTargetSlotId = getHostedTargetSlotId(slot.id, hostedIndex); return <button key={`${hostedCardId}-${hostedIndex}`} type="button" data-card-id={hostedCardId} data-card-instance-id={`hosted:${slot.id}:${hostedIndex}`} data-combat-target-id={`hosted:${hostedTargetSlotId}`} data-combat-anchor-ids={`${hostedTargetSlotId} hosted:${hostedTargetSlotId}`} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setInspectedCard({ owner: "player", cardId: hostedCardId, coralId: coral.id, slotId: `${slot.id}:hosted:${hostedIndex}`, hostedBySlotId: slot.id }); }} className="seapals-in-play-card relative rounded-lg ring-fuchsia-400 hover:ring-2" title={`Hosted by ${slotCard?.name}`}><InPlayHoverLabel card={hostedCard} zoom={ecosystemZoom} /><img src={hostedCard?.image} alt={hostedCard?.name} className="h-20 w-14 rounded-lg bg-white object-contain" /></button>; })}</div> : null}
                                     </div>

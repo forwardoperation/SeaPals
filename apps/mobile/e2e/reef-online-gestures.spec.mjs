@@ -45,8 +45,8 @@ async function hitPoint(locator) {
   });
 }
 
-async function touchDrag(page, browserName, from, to) {
-  if (browserName === "chromium") {
+async function touchDrag(page, browserName, from, to, sendToWater = false) {
+  if (browserName === "chromium" && !sendToWater) {
     const cdp = await page.context().newCDPSession(page);
     try {
       await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...from, id: 1 }] });
@@ -64,8 +64,8 @@ async function touchDrag(page, browserName, from, to) {
   // TOUCH pointer path, with explicit capture routing, instead of a mouse
   // fallback. This is synthetic coverage; it cannot certify WKWebView's native
   // implicit-capture ordering. Chromium above supplies trusted touch coverage.
-  await page.evaluate(async ({ from, to, id }) => {
-    const start = document.elementFromPoint(from.x, from.y);
+  await page.evaluate(async ({ from, to, id, sendToWater }) => {
+    const start = sendToWater ? document.querySelector('[data-hand-drop-zone="ecosystem"]') : document.elementFromPoint(from.x, from.y);
     if (!start) throw new Error("Missing touch start target");
     const proto = Element.prototype, names = ["setPointerCapture", "releasePointerCapture", "hasPointerCapture"];
     const descriptors = names.map(name => Object.getOwnPropertyDescriptor(proto, name));
@@ -113,7 +113,7 @@ async function touchDrag(page, browserName, from, to) {
     } finally {
       names.forEach((name, index) => Object.defineProperty(proto, name, descriptors[index]));
     }
-  }, { from, to, id: syntheticPointerId++ });
+  }, { from, to, id: syntheticPointerId++, sendToWater });
 }
 
 async function cameras(page) {
@@ -127,6 +127,38 @@ async function cameras(page) {
 
 async function settle(page) {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
+async function checkEmptySlot(page, browserName, board, foundation) {
+  const handles = board.locator("[data-slot-drag-handle]");
+  const positions = () => handles.evaluateAll(nodes => nodes.map(el => [el.style.left, el.style.top]));
+  const index = await handles.evaluateAll(nodes => nodes.findIndex(el => {
+    if (!el.hasAttribute("data-empty-slot")) return false;
+    const rect = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+  }));
+  expect(index, "an exposed empty slot on the player's coral").toBeGreaterThanOrEqual(0);
+  const handle = handles.nth(index);
+  const image = handle.locator(":scope > img");
+  const camera = await cameras(page), host = await foundation.boundingBox();
+  const siblings = async () => (await positions()).filter((_, i) => i !== index);
+  const initialSiblings = await siblings();
+  for (const [direction, sendToWater] of [[1, false], [-1, false], [1, true], [-1, true]]) {
+    const rect = await image.boundingBox();
+    // Start at the center, then return it by dragging the edge of the icon.
+    const from = { x: rect.x + rect.width * (direction === 1 ? .5 : .96), y: rect.y + rect.height / 2 };
+    expect(await handle.evaluate((el, p) => el.contains(document.elementFromPoint(p.x, p.y)), from)).toBe(true);
+    const dx = direction * 22, dy = direction * -12;
+    await touchDrag(page, browserName, from, { x: from.x + dx, y: from.y + dy }, sendToWater);
+    await expect.poll(async () => {
+      const after = await image.boundingBox();
+      return Math.hypot(after.x - rect.x - dx, after.y - rect.y - dy);
+    }, { message: "only the touched empty slot follows the finger" }).toBeLessThan(3);
+    await settle(page);
+    expect(await cameras(page)).toEqual(camera);
+    expect(await foundation.boundingBox()).toEqual(host);
+    expect(await siblings()).toEqual(initialSiblings);
+  }
 }
 
 test("online card and divider touch gestures retain their owner without panning the boards or submitting moves", async ({ page, baseURL, browserName }, info) => {
@@ -165,6 +197,7 @@ test("online card and divider touch gestures retain their owner without panning 
     page.on("request", request => {
       if (request.method() === "POST" && request.url().includes("/api/players/matches")) moves.push(request.postDataJSON());
     });
+    await checkEmptySlot(page, browserName, board, foundation);
     for (const [name, card, dx, dy] of [["foundation", foundation, -26, 20], ["slot", slot, 28, -18], ["floating", floating, -26, 20]]) {
       const before = await card.boundingBox(), camera = await cameras(page), from = await hitPoint(card);
       await touchDrag(page, browserName, from, { x: from.x + dx, y: from.y + dy });
