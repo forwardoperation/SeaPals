@@ -24,7 +24,98 @@ async function drag(page, from, to, browserName, lift = false) {
 }
 const state = async page => (await readPlayerValue(page,"seapals.simulator-v2.resume.v1"))?.state;
 
+const center = async locator => {
+  const { x, y, width, height } = await locator.boundingBox();
+  return { x: x + width / 2, y: y + height / 2 };
+};
+
+// Re-hit-test every move, including after crossing a pane boundary. A synthetic
+// pointer has no native capture in either engine. This exercises the recovery
+// path separately from Chromium's real browser touch and WebKit's mouse path.
+async function finger(page, type, point, pointerId = 91, isPrimary = true) {
+  await page.evaluate(({ type, point, pointerId, isPrimary }) => {
+    const target = document.elementFromPoint(point.x, point.y);
+    target.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, composed: true, pointerType: "touch",
+      pointerId, isPrimary, clientX: point.x, clientY: point.y,
+      buttons: type === "pointerup" || type === "pointercancel" ? 0 : 1,
+    }));
+  }, { type, point, pointerId, isPrimary });
+}
+
+async function checkReefDrags(page, browserName) {
+  const card = page.locator('#simulator-player-reef [data-hand-drop-coral-id]').first();
+  const divider = page.getByRole("separator", { name: "Resize rival and player reef views" });
+  const camera = () => card.evaluate(el => el.closest('[style*="scale("]').style.transform);
+  const initial = await center(card);
+  const before = await camera();
+  const to = { x: initial.x - 54, y: initial.y + 16 };
+  await drag(page, initial, to, browserName);
+  await expect.poll(async () => Math.abs((await center(card)).x - to.x)).toBeLessThan(3);
+  expect(await camera()).toBe(before);
+
+  // A pan interrupted outside the reef must not join the next finger as a pinch.
+  const blank = await page.locator('[data-hand-drop-zone="ecosystem"]').evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    for (let y = rect.top + 20; y < rect.bottom; y += 20) {
+      for (let x = rect.left + 60; x < rect.right - 40; x += 20) {
+        const e = document.elementFromPoint(x, y);
+        if (el.contains(e) && !e.closest('button,[data-coral], [data-card-id], [data-slot-drag-handle]')) return { x, y };
+      }
+    }
+  });
+  expect(blank).toBeTruthy();
+  await finger(page, "pointerdown", blank, 80);
+  await finger(page, "pointercancel", { x: 10, y: 10 }, 80);
+  const start = await center(card);
+  const end = { x: start.x + 64, y: start.y - 12 };
+  await finger(page, "pointerdown", start);
+  await finger(page, "pointermove", end);
+  await finger(page, "pointerup", end);
+  await expect.poll(async () => Math.abs((await center(card)).x - end.x)).toBeLessThan(3);
+  expect(await camera()).toBe(before);
+
+  const grip = await center(divider);
+  const target = { x: grip.x + 8, y: grip.y - 74 };
+  await finger(page, "pointerdown", grip);
+  await finger(page, "pointermove", target);
+  await finger(page, "pointerup", target);
+  await expect.poll(async () => Math.abs((await center(divider)).y - target.y)).toBeLessThan(3);
+  await expect(divider).not.toHaveClass(/is-dragging/);
+
+  // Missing pointer moves must not strand a touch on its original element.
+  const grip2 = await center(divider);
+  await finger(page, "pointerdown", grip2);
+  await divider.evaluate((el, start) => {
+    for (const type of ["touchmove", "touchend"]) {
+      const sample = new Event(type, { bubbles: true, cancelable: true });
+      const point = { clientX: start.x, clientY: start.y + 56, target: el, identifier: 3 };
+      Object.defineProperty(sample, "touches", { value: type === "touchmove" ? [point] : [] });
+      el.dispatchEvent(sample);
+    }
+  }, grip2);
+  await expect.poll(async () => Math.abs((await center(divider)).y - grip2.y - 56)).toBeLessThan(3);
+  await expect(divider).not.toHaveClass(/is-dragging/);
+
+  // Empty water still pans, and a real second contact can still pinch.
+  const water = { x: blank.x + 6, y: (await center(divider)).y + 52 };
+  const baseline = await camera();
+  await finger(page, "pointerdown", water, 92);
+  const moved = { x: water.x + 24, y: water.y + 4 };
+  await finger(page, "pointermove", moved, 92);
+  await expect.poll(camera).not.toBe(baseline);
+  const oneFinger = await camera();
+  const second = { x: moved.x + 56, y: moved.y };
+  await finger(page, "pointerdown", second, 93, false);
+  const wider = { x: second.x + 36, y: second.y };
+  await finger(page, "pointermove", wider, 93, false);
+  await expect.poll(async () => (await camera()).split("scale(")[1]).not.toBe(oneFinger.split("scale(")[1]);
+  await finger(page, "pointerup", wider, 93, false);
+  await finger(page, "pointerup", moved, 92);
+}
+
 test("the background leaves the edge-to-edge divider and setup coral gestures intact", async ({page,context,browserName}, info) => {
+  test.setTimeout(90000);
   const errors=[]; page.on("pageerror",error=>errors.push(error.message));
   await context.route("**/*", route=>new URL(route.request().url()).hostname==="127.0.0.1"?route.continue():route.abort());
   await page.goto("/#casual");
@@ -76,5 +167,6 @@ test("the background leaves the edge-to-edge divider and setup coral gestures in
   expect(after.rp).toBeLessThan(before.rp);
   await expect(page.locator("#simulator-player-reef").locator(`[data-card-id="${cardId}"]`).first()).toBeVisible();
   await page.screenshot({path:info.outputPath("coral-placed-after-divider-drag.png")});
+  await checkReefDrags(page,browserName);
   expect(errors).toEqual([]);
 });

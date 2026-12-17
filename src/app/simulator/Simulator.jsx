@@ -4910,7 +4910,8 @@ export default function Simulator({
   const ecosystemRef = useRef(null);
   const opponentEcosystemRef = useRef(null);
   const mobileBoardStackRef = useRef(null);
-  const reefDividerPointerIdRef = useRef(null);
+  const reefDragRef = useRef(null);
+  const reefInputRef = useRef(null);
   const conditionDetailTriggerRef = useRef(null);
   const coralWasDraggedRef = useRef(false);
   const slotWasDraggedRef = useRef(false);
@@ -11833,13 +11834,30 @@ export default function Simulator({
     queueBubbleBurstAtClientPoint(event.clientX, event.clientY);
   }
 
+  // A drag belongs to its starting control even if WebKit drops capture or
+  // retargets the next event to the water underneath a moving card.
+  function claimReefDrag(event, kind, owner, element = event.currentTarget) {
+    const active = reefDragRef.current;
+    if (active && active.pointerId !== event.pointerId) return false;
+    reefDragRef.current = {
+      kind, owner, element, pointerId: event.pointerId, pointerType: event.pointerType,
+      startX: event.clientX, startY: event.clientY,
+    };
+    try {
+      element.setPointerCapture(event.pointerId);
+    } catch {
+      // Window tracking below also works without native pointer capture.
+    }
+    return true;
+  }
+
   function handleSlotPointerDown(coralId, slotId, event) {
     const slot = playerCorals.find((coral) => coral.id === coralId)?.slots.find((candidate) => candidate.id === slotId);
     if (!slot || playingCardId || isUpgradingCoral) return;
     event.stopPropagation();
     const coralElement = event.currentTarget.closest("[data-coral]");
     const dragElement = event.currentTarget.closest("[data-slot-drag-handle]") ?? event.currentTarget;
-    if (!coralElement) return;
+    if (!coralElement || !claimReefDrag(event, "slot", "player", dragElement)) return;
     slotWasDraggedRef.current = false;
     const nextSlotDragStart = {
       coralId,
@@ -11848,16 +11866,10 @@ export default function Simulator({
       pointerX: event.clientX,
       pointerY: event.clientY,
       coralRect: coralElement.getBoundingClientRect(),
+      slotRect: dragElement.getBoundingClientRect(),
     };
     slotDragStartRef.current = nextSlotDragStart;
     setSlotDragStart(nextSlotDragStart);
-    try {
-      if (dragElement && event.pointerId != null && dragElement.setPointerCapture) {
-        dragElement.setPointerCapture(event.pointerId);
-      }
-    } catch (e) {
-      // ignore pointer capture failures
-    }
   }
 
   function handleCoralPointerDown(coralId, event) {
@@ -11865,7 +11877,7 @@ export default function Simulator({
     event.stopPropagation();
     if (isUpgradingCoral || tutorialBoardCardFocusActive) return;
     const coral = playerCorals.find((c) => c.id === coralId);
-    if (!coral) return;
+    if (!coral || !claimReefDrag(event, "coral", "player")) return;
     coralWasDraggedRef.current = false;
     setDraggingCoralId(coralId);
     setCoralDragStart({
@@ -11875,14 +11887,6 @@ export default function Simulator({
       startX: coral.x,
       startY: coral.y,
     });
-    try {
-      // capture pointer so pointermove/up events continue even if cursor leaves the image
-      if (event.target && event.pointerId != null && event.target.setPointerCapture) {
-        event.target.setPointerCapture(event.pointerId);
-      }
-    } catch (e) {
-      // ignore
-    }
   }
 
   function handleCoralClick(coralId, event) {
@@ -11901,11 +11905,6 @@ export default function Simulator({
     if (coral) setInspectedCard({ owner: "player", cardId: coral.cardId, coralId, slotId: `foundation-${coralId}`, foundation: true });
   }
 
-  function handleCoralDragEnd() {
-    setDraggingCoralId(null);
-    setCoralDragStart(null);
-  }
-
   function handleSlotDragEnd() {
     slotDragStartRef.current = null;
     setSlotDragStart(null);
@@ -11920,26 +11919,23 @@ export default function Simulator({
   function handleReefDividerPointerDown(event) {
     event.preventDefault();
     event.stopPropagation();
-    reefDividerPointerIdRef.current = event.pointerId;
+    if (!claimReefDrag(event, "divider", null)) return;
     setReefDividerDragging(true);
     setMobileReefSplitFromClientY(event.clientY);
-    try {
-      event.currentTarget.setPointerCapture(event.pointerId);
-    } catch (error) {
-      // Pointer capture is an enhancement; dragging still works while the handle remains targeted.
-    }
   }
 
   function handleReefDividerPointerMove(event) {
-    if (reefDividerPointerIdRef.current !== event.pointerId) return;
+    const drag = reefDragRef.current;
+    if (drag?.kind !== "divider" || drag.pointerId !== event.pointerId) return;
     event.preventDefault();
     event.stopPropagation();
     setMobileReefSplitFromClientY(event.clientY);
   }
 
   function handleReefDividerPointerUp(event) {
-    if (reefDividerPointerIdRef.current !== event.pointerId) return;
-    reefDividerPointerIdRef.current = null;
+    const drag = reefDragRef.current;
+    if (drag?.kind !== "divider" || drag.pointerId !== event.pointerId) return;
+    reefDragRef.current = null;
     setReefDividerDragging(false);
   }
 
@@ -11973,6 +11969,7 @@ export default function Simulator({
   }
 
   function cancelBoardObjectGesture(owner) {
+    if (reefDragRef.current?.owner === owner) reefDragRef.current = null;
     setFloatingCardDrag(null);
     floatingCardWasDraggedRef.current = false;
     if (owner === "opponent") {
@@ -12012,6 +12009,10 @@ export default function Simulator({
 
   function handleBoardPointerDownCapture(owner, event) {
     if (event.pointerType !== "touch" || event.target.closest(".seapals-board-camera-controls")) return;
+    if (reefDragRef.current && reefDragRef.current.owner !== owner) {
+      event.stopPropagation();
+      return;
+    }
     const rect = event.currentTarget.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const gesture = getBoardGesture(owner);
@@ -12075,23 +12076,24 @@ export default function Simulator({
       }
       return;
     }
-    const rect = event.currentTarget.getBoundingClientRect();
-    if (gesture.pointers.size >= 2) {
+    const pane = owner === "opponent" ? opponentEcosystemRef.current : ecosystemRef.current;
+    if (pane && gesture.pointers.size >= 2) {
+      const rect = pane.getBoundingClientRect();
       beginTrackedPinch(owner, gesture, rect);
       return;
     }
     gesture.pinching = false;
     gesture.pinch = null;
     gesture.activePair = [];
-    const remaining = [...gesture.pointers.values()][0];
+    const [pointerId, remaining] = gesture.pointers.entries().next().value ?? [];
     const camera = getBoardCamera(owner);
     if (remaining) {
       if (owner === "opponent") {
         setIsOpponentPanning(true);
-        setOpponentPanStart({ x: remaining.clientX, y: remaining.clientY, offsetX: camera.offset.x, offsetY: camera.offset.y });
+        setOpponentPanStart({ pointerId, x: remaining.clientX, y: remaining.clientY, offsetX: camera.offset.x, offsetY: camera.offset.y });
       } else {
         setIsPanning(true);
-        setPanStart({ x: remaining.clientX, y: remaining.clientY, offsetX: camera.offset.x, offsetY: camera.offset.y });
+        setPanStart({ pointerId, x: remaining.clientX, y: remaining.clientY, offsetX: camera.offset.x, offsetY: camera.offset.y });
       }
     } else if (owner === "opponent") {
       gesture.suppressClick = false;
@@ -12131,12 +12133,12 @@ export default function Simulator({
   }
 
   function handleEcosystemPointerDown(event) {
-    if (isPlacingCoral) return;
-    if (event.target.closest("button") || event.target.closest("[data-coral]")) return;
+    if (isPlacingCoral || reefDragRef.current) return;
+    if (event.target.closest("button, [data-coral], [data-card-instance-id], [data-slot-drag-handle]")) return;
     event.preventDefault();
     const camera = playerCameraRef.current;
     setIsPanning(true);
-    setPanStart({ x: event.clientX, y: event.clientY, offsetX: camera.offset.x, offsetY: camera.offset.y });
+    setPanStart({ pointerId: event.pointerId, x: event.clientX, y: event.clientY, offsetX: camera.offset.x, offsetY: camera.offset.y });
     try {
       event.currentTarget?.setPointerCapture?.(event.pointerId);
     } catch (e) {
@@ -12154,16 +12156,19 @@ export default function Simulator({
   }
 
   function handleEcosystemPointerMove(event) {
+    const drag = reefDragRef.current;
+    if (drag && (drag.pointerId !== event.pointerId || drag.owner !== "player" || drag.kind === "floating")) return;
     const activeSlotDrag = slotDragStartRef.current;
-    if (activeSlotDrag) {
+    if (drag?.kind === "slot" && activeSlotDrag) {
       const dragDistance = Math.abs(event.clientX - activeSlotDrag.pointerX) + Math.abs(event.clientY - activeSlotDrag.pointerY);
       if (dragDistance <= 5) return;
       event.preventDefault();
       event.stopPropagation();
       const rect = activeSlotDrag.coralRect;
       slotWasDraggedRef.current = true;
-      const left = ((event.clientX - rect.left) / rect.width) * 100;
-      const top = ((event.clientY - rect.top) / rect.height) * 100;
+      const slot = activeSlotDrag.slotRect;
+      const left = ((slot.left + slot.width / 2 - rect.left + event.clientX - activeSlotDrag.pointerX) / rect.width) * 100;
+      const top = ((slot.top + slot.height / 2 - rect.top + event.clientY - activeSlotDrag.pointerY) / rect.height) * 100;
       repositionPlayerCorals((current) =>
         current.map((coral) =>
           coral.id === activeSlotDrag.coralId
@@ -12178,11 +12183,12 @@ export default function Simulator({
       );
       return;
     }
-    if (coralDragStart) {
-      const rect = event.currentTarget.getBoundingClientRect();
+    if (drag?.kind === "coral" && coralDragStart) {
+      const rect = ecosystemRef.current.getBoundingClientRect();
       const dx = event.clientX - coralDragStart.pointerX;
       const dy = event.clientY - coralDragStart.pointerY;
-      if (Math.abs(dx) + Math.abs(dy) > 5) coralWasDraggedRef.current = true;
+      if (!coralWasDraggedRef.current && Math.abs(dx) + Math.abs(dy) <= 5) return;
+      coralWasDraggedRef.current = true;
       const safeZoom = Math.max(0.01, ecosystemZoom);
       const x = ((coralDragStart.startX / 100) * rect.width + dx / safeZoom) / rect.width * 100;
       const y = ((coralDragStart.startY / 100) * rect.height + dy / safeZoom) / rect.height * 100;
@@ -12195,7 +12201,7 @@ export default function Simulator({
       );
       return;
     }
-    if (!isPanning || !panStart) return;
+    if (drag || !isPanning || panStart?.pointerId !== event.pointerId) return;
     const dx = event.clientX - panStart.x;
     const dy = event.clientY - panStart.y;
     if (Math.abs(dx) + Math.abs(dy) > 4) setPlayerViewportTouched(true);
@@ -12206,6 +12212,10 @@ export default function Simulator({
   }
 
   function handleEcosystemPointerUp(event) {
+    const drag = reefDragRef.current;
+    if (drag && (drag.pointerId !== event.pointerId || drag.owner !== "player" || drag.kind === "floating")) return;
+    if (!drag && panStart?.pointerId !== event.pointerId) return;
+    reefDragRef.current = null;
     const completedSlotGesture = slotDragStartRef.current;
     const completedFoundationDrag = Boolean(coralDragStart && coralWasDraggedRef.current);
     const completedSlotDrag = Boolean(completedSlotGesture && slotWasDraggedRef.current);
@@ -12217,6 +12227,7 @@ export default function Simulator({
     setDraggingCoralId(null);
     setCoralDragStart(null);
     handleSlotDragEnd();
+    if (event.type !== "pointerup") return;
     if (completedFoundationDrag) {
       completeTutorialLayoutLessonAction(GUIDED_ACADEMY_LAYOUT_ACTIONS.MOVE_FOUNDATION);
     } else if (completedSlotDrag) {
@@ -12233,16 +12244,16 @@ export default function Simulator({
   }
 
   function handleOpponentPointerDown(event) {
-    if (event.target.closest("button")) return;
+    if (reefDragRef.current || event.target.closest("button")) return;
     event.preventDefault();
     const camera = opponentCameraRef.current;
     setIsOpponentPanning(true);
-    setOpponentPanStart({ x: event.clientX, y: event.clientY, offsetX: camera.offset.x, offsetY: camera.offset.y });
-    event.currentTarget?.setPointerCapture?.(event.pointerId);
+    setOpponentPanStart({ pointerId: event.pointerId, x: event.clientX, y: event.clientY, offsetX: camera.offset.x, offsetY: camera.offset.y });
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* The pointer can leave the pane. */ }
   }
 
   function handleOpponentPointerMove(event) {
-    if (!isOpponentPanning || !opponentPanStart) return;
+    if (reefDragRef.current || !isOpponentPanning || opponentPanStart?.pointerId !== event.pointerId) return;
     const dx = event.clientX - opponentPanStart.x;
     const dy = event.clientY - opponentPanStart.y;
     if (Math.abs(dx) + Math.abs(dy) > 4) setOpponentViewportTouched(true);
@@ -12255,7 +12266,8 @@ export default function Simulator({
     });
   }
 
-  function handleOpponentPointerUp() {
+  function handleOpponentPointerUp(event) {
+    if (opponentPanStart?.pointerId !== event.pointerId) return;
     setIsOpponentPanning(false);
     setOpponentPanStart(null);
   }
@@ -12263,15 +12275,16 @@ export default function Simulator({
   function handleFloatingCardPointerDown(key, event) {
     event.preventDefault();
     event.stopPropagation();
+    if (!claimReefDrag(event, "floating", key.startsWith("opponent-") ? "opponent" : "player")) return;
     const offset = floatingCardOffsets[key] ?? { x: 0, y: 0 };
     floatingCardWasDraggedRef.current = false;
     const zoom = key.startsWith("opponent-") ? opponentCameraRef.current.zoom : playerCameraRef.current.zoom;
     setFloatingCardDrag({ key, pointerX: event.clientX, pointerY: event.clientY, startX: offset.x, startY: offset.y, zoom });
-    event.currentTarget?.setPointerCapture?.(event.pointerId);
   }
 
   function handleFloatingCardPointerMove(event) {
-    if (!floatingCardDrag) return;
+    const drag = reefDragRef.current;
+    if (!floatingCardDrag || drag?.kind !== "floating" || drag.pointerId !== event.pointerId) return;
     const zoom = Math.max(0.01, floatingCardDrag.zoom ?? 1);
     const x = floatingCardDrag.startX + (event.clientX - floatingCardDrag.pointerX) / zoom;
     const y = floatingCardDrag.startY + (event.clientY - floatingCardDrag.pointerY) / zoom;
@@ -12279,9 +12292,129 @@ export default function Simulator({
     setFloatingCardOffsets((current) => ({ ...current, [floatingCardDrag.key]: { x, y } }));
   }
 
-  function handleFloatingCardPointerUp() {
+  function handleFloatingCardPointerUp(event) {
+    const drag = reefDragRef.current;
+    if (drag?.kind !== "floating" || drag.pointerId !== event.pointerId) return;
+    reefDragRef.current = null;
     setFloatingCardDrag(null);
   }
+
+  function resetReefInput() {
+    reefDragRef.current = null;
+    setReefDividerDragging(false);
+    for (const owner of ["player", "opponent"]) cancelBoardObjectGesture(owner);
+    playerGestureRef.current = createEcosystemGestureState();
+    opponentGestureRef.current = createEcosystemGestureState();
+  }
+
+  // Keep terminal events outside the original pane from leaving a phantom
+  // second finger. Capture loss alone is not an end: iOS can transfer capture
+  // from the touched artwork to the control that owns it.
+  function routeReefPointer(event) {
+    const drag = reefDragRef.current;
+    const moving = event.type === "pointermove";
+    if (event.type === "pointerdown") {
+      if (event.pointerType === "touch" && event.isPrimary &&
+          (drag?.pointerType === "touch" || playerGestureRef.current.pointers.size || opponentGestureRef.current.pointers.size)) {
+        resetReefInput();
+      }
+      return;
+    }
+    if (!moving) {
+      for (const owner of ["player", "opponent"]) {
+        const pane = owner === "player" ? ecosystemRef.current : opponentEcosystemRef.current;
+        if (getBoardGesture(owner).pointers.has(event.pointerId) && !pane?.contains(event.target)) {
+          handleBoardPointerEndCapture(owner, event);
+          if (!drag) {
+            if (owner === "player") handleEcosystemPointerUp(event);
+            else handleOpponentPointerUp(event);
+          }
+        }
+      }
+    }
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    // Some engines send both streams for every sample. Apply each position
+    // once, including when the touch sample precedes its pointer counterpart.
+    if (moving) {
+      if (drag.x === event.clientX && drag.y === event.clientY) {
+        event.stopPropagation();
+        return;
+      }
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+    }
+    // Let React handle a normally captured pointer. Otherwise continue with
+    // the original control rather than whichever pane is now under the finger.
+    if (drag.element.contains(event.target) && event.type !== "pointercancel") return;
+    event.stopPropagation();
+    if (!moving && drag.owner) getBoardGesture(drag.owner).pointers.delete(event.pointerId);
+    forwardReefDrag(drag, event, moving);
+  }
+
+  function forwardReefDrag(drag, event, moving) {
+    if (drag.kind === "divider") {
+      if (moving) handleReefDividerPointerMove(event);
+      else handleReefDividerPointerUp(event);
+    } else if (drag.kind === "floating") {
+      if (moving) handleFloatingCardPointerMove(event);
+      else handleFloatingCardPointerUp(event);
+    } else if (moving) handleEcosystemPointerMove(event);
+    else handleEcosystemPointerUp(event);
+  }
+
+  useLayoutEffect(() => {
+    reefInputRef.current = { routeReefPointer, forwardReefDrag, resetReefInput };
+  });
+
+  useEffect(() => {
+    const route = event => reefInputRef.current.routeReefPointer(event);
+    const reset = () => reefInputRef.current.resetReefInput();
+    const visibility = () => { if (document.hidden) reset(); };
+    // WKWebView can continue delivering TouchEvents to the initial touch
+    // target even when pointer capture fails. Only suppress native scrolling
+    // for this specific drag. Keep taps, hand scrolling and two-finger zoom.
+    function touchMove(event) {
+      const drag = reefDragRef.current;
+      if (drag?.pointerType !== "touch" || event.touches.length !== 1) return;
+      const finger = event.touches[0];
+      if (!drag.element.contains(finger.target)) return;
+      if (Math.abs(drag.startX - finger.clientX) + Math.abs(drag.startY - finger.clientY) <= 5 && drag.x == null) return;
+      if (event.cancelable) event.preventDefault();
+      if (drag.x === finger.clientX && drag.y === finger.clientY) return;
+      drag.x = finger.clientX;
+      drag.y = finger.clientY;
+      reefInputRef.current.forwardReefDrag(drag, {
+        pointerId: drag.pointerId, clientX: finger.clientX, clientY: finger.clientY,
+        preventDefault: () => {}, stopPropagation: () => event.stopPropagation(),
+      }, true);
+    }
+    function touchEnd(event) {
+      const drag = reefDragRef.current;
+      if (drag?.pointerType !== "touch" || event.touches.length || !drag.element.contains(event.target)) return;
+      if (drag.owner) {
+        const gesture = drag.owner === "player" ? playerGestureRef.current : opponentGestureRef.current;
+        gesture.pointers.delete(drag.pointerId);
+      }
+      reefInputRef.current.forwardReefDrag(drag, {
+        pointerId: drag.pointerId, type: event.type === "touchcancel" ? "pointercancel" : "pointerup",
+      }, false);
+    }
+    const events = ["pointerdown", "pointermove", "pointerup", "pointercancel"];
+    for (const type of events) window.addEventListener(type, route, true);
+    window.addEventListener("touchmove", touchMove, { capture: true, passive: false });
+    window.addEventListener("touchend", touchEnd, true);
+    window.addEventListener("touchcancel", touchEnd, true);
+    window.addEventListener("blur", reset);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      for (const type of events) window.removeEventListener(type, route, true);
+      window.removeEventListener("touchmove", touchMove, true);
+      window.removeEventListener("touchend", touchEnd, true);
+      window.removeEventListener("touchcancel", touchEnd, true);
+      window.removeEventListener("blur", reset);
+      document.removeEventListener("visibilitychange", visibility);
+    };
+  }, []);
 
   function openHandCardPopover(cardId, index = null, returnTarget = null) {
     const card = cardsById[cardId];
@@ -21926,8 +22059,7 @@ export default function Simulator({
     });
     setPlayerViewportTouched(Boolean(saved.playerViewportTouched));
     setOpponentViewportTouched(Boolean(saved.opponentViewportTouched));
-    playerGestureRef.current = createEcosystemGestureState();
-    opponentGestureRef.current = createEcosystemGestureState();
+    resetReefInput();
     boardClickSuppressionRef.current = { player: 0, opponent: 0 };
     resolveResumeDecision();
   }
@@ -22083,8 +22215,7 @@ export default function Simulator({
     setEmbeddedLessonPrimerStep(0);
     commitBoardCamera("player", { zoom: initialEcosystemZoom, offset: { x: 0, y: 0 } });
     commitBoardCamera("opponent", { zoom: initialEcosystemZoom, offset: { x: 0, y: 0 } });
-    playerGestureRef.current = createEcosystemGestureState();
-    opponentGestureRef.current = createEcosystemGestureState();
+    resetReefInput();
     boardClickSuppressionRef.current = { player: 0, opponent: 0 };
     setPlayerViewportTouched(false);
     setOpponentViewportTouched(false);
@@ -26401,6 +26532,28 @@ export default function Simulator({
           outline-offset: 2px;
         }
         .seapals-board-pane { min-height: 0; }
+        .seapals-ecosystem-ocean :is(.seapals-in-play-card, [data-slot-drag-handle]),
+        .seapals-reef-divider-handle {
+          touch-action: none;
+          -webkit-touch-callout: none;
+          -webkit-user-select: none;
+          user-select: none;
+        }
+        .seapals-ecosystem-ocean .seapals-in-play-card img,
+        .seapals-reef-divider-handle > span {
+          -webkit-user-drag: none;
+          pointer-events: none;
+        }
+        @media (pointer: coarse) {
+          /* At Fit zoom a card can be narrower than a fingertip. Enlarge
+             just the hit area, capped to keep adjacent cards reachable. */
+          #simulator-player-reef :is([data-hand-drop-coral-id], [data-slot-drag-handle], .seapals-player-floating-row > div > button)::before {
+            content: "";
+            position: absolute;
+            inset: calc(-1 * var(--reef-touch-padding, 0px));
+            touch-action: none;
+          }
+        }
         .seapals-simulator-preview .seapals-board-pane {
           position: relative;
           container-type: size;
@@ -28023,7 +28176,6 @@ export default function Simulator({
                     onPointerMove={handleReefDividerPointerMove}
                     onPointerUp={handleReefDividerPointerUp}
                     onPointerCancel={handleReefDividerPointerUp}
-                    onLostPointerCapture={handleReefDividerPointerUp}
                     aria-disabled={Boolean(compactTurnSequence) || undefined}
                     inert={boardInteractionOverlayActive ? true : undefined}
                   >
@@ -28202,6 +28354,7 @@ export default function Simulator({
                       className={`absolute inset-0 h-full w-full${tutorialBoardCardFocusActive && !accessibilityReducedMotion ? " seapals-weakness-camera-focus" : ""}`}
                       style={{
                         transform: `translate(${ecosystemOffset.x}px, ${ecosystemOffset.y}px) scale(${ecosystemZoom})`,
+                        "--reef-touch-padding": `${Math.max(0, Math.min(6 / ecosystemZoom, 22 / ecosystemZoom - 90))}px`,
                         transformOrigin: "center center",
                         cursor: isPanning ? "grabbing" : "grab",
                         userSelect: "none",
@@ -28408,6 +28561,7 @@ export default function Simulator({
                                 <img
                                   src={getCardImage(coral)}
                                   alt={coral.name}
+                                  draggable={false}
                                   onDragStart={(event) => event.preventDefault()}
                                   className={`absolute inset-0 h-full w-full rounded-[1.5rem] object-contain ${
                                     canUpgradeThisCoral
@@ -28550,10 +28704,6 @@ export default function Simulator({
                                         }
                                         handleSlotPointerDown(coral.id, slot.id, event);
                                       }}
-                                      onPointerMove={handleEcosystemPointerMove}
-                                      onPointerUp={handleEcosystemPointerUp}
-                                      onPointerCancel={handleEcosystemPointerUp}
-                                      onLostPointerCapture={handleSlotDragEnd}
                                       className={`absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center transition ${!slotFilled ? "seapals-in-play-card" : ""}${validTarget ? " seapals-hand-drop-valid" : ""}${mobileHandDrag?.target?.kind === "slot" && mobileHandDrag.target.slotId === slot.id ? " is-hand-drag-target" : ""} ${
                                         slotFilled
                                           ? `h-[220px] w-[180px] rounded-[1.5rem] shadow-2xl ${validHostTarget ? "ring-4 ring-emerald-300" : ""}`
