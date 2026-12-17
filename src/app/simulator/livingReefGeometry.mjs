@@ -12,15 +12,19 @@ export function annotateSchoolGeometry(geometry,{bodyLength=2,profile='tang',for
   if(!(bodyLength>0)||!Number.isFinite(bodyLength))throw new Error('School geometry bodyLength must be positive');
   if(geometry.hasAttribute('reefFin')&&!force)return geometry;
   const position=geometry.getAttribute('position'),normal=geometry.getAttribute('normal'),values=new Float32Array(position.count*4);
+  const deepBody=['tang','damselfish','butterflyfish'].includes(profile);
+  const streamlined=['herring','barracuda','wrasse','grunt'].includes(profile);
   for(let i=0;i<position.count;i++) {
     const p=position.getZ(i)/bodyLength+.5,x=Math.abs(position.getX(i))/bodyLength,y=position.getY(i)/bodyLength;
     // On a streamlined herring, a lateral body surface is not a pectoral fin.
     // Require an outward, near-horizontal fin normal in its ventral gill band.
-    const herringFin=profile==='herring'&&normal?ease(.55,.90,Math.abs(normal.getY(i)))*ease(.035,.075,x)*ease(.24,.32,p)*(1-ease(.52,.62,p))*(1-ease(.01,.055,y))*(1-ease(.10,.16,Math.abs(y))):0;
-    const pectoral=profile==='tang'?ease(.085,.13,x)*ease(.24,.34,p)*(1-ease(.60,.70,p))*(1-ease(.10,.17,Math.abs(y))):herringFin;
+    const herringFin=streamlined&&normal?ease(.55,.90,Math.abs(normal.getY(i)))*ease(.035,.075,x)*ease(.24,.32,p)*(1-ease(.52,.62,p))*(1-ease(.01,.055,y))*(1-ease(.10,.16,Math.abs(y))):0;
+    const pectoral=deepBody?ease(.085,.13,x)*ease(.24,.34,p)*(1-ease(.60,.70,p))*(1-ease(.10,.17,Math.abs(y))):
+      profile==='boxfish'?ease(.155,.205,x)*ease(.30,.41,p)*(1-ease(.58,.64,p))*(1-ease(.08,.135,Math.abs(y))):herringFin;
     const caudal=ease(.74,.84,p);
-    const median=profile==='tang'?Math.sign(y)*ease(.17,.27,Math.abs(y))*ease(.23,.36,p)*(1-ease(.70,.82,p)):
-      profile==='herring'?Math.sign(y)*ease(.095,.17,Math.abs(y))*ease(.36,.45,p)*(1-ease(.68,.78,p)):0;
+    const median=deepBody?Math.sign(y)*ease(.17,.27,Math.abs(y))*ease(.23,.36,p)*(1-ease(.70,.82,p)):
+      profile==='boxfish'?Math.sign(y)*ease(.10,.16,Math.abs(y))*ease(.58,.68,p)*(1-ease(.76,.82,p)):
+      streamlined?Math.sign(y)*ease(.095,.17,Math.abs(y))*ease(.36,.45,p)*(1-ease(.68,.78,p)):0;
     values.set([pectoral,caudal,median,0],i*4);
   }
   geometry.setAttribute('reefFin',new T.Float32BufferAttribute(values,4));return geometry;

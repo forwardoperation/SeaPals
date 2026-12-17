@@ -10,7 +10,7 @@ test('layered fog and coherent swell compose on native, skinned and instanced ma
   const material=new THREE.MeshStandardMaterial();
   material.customProgramCacheKey=()=>'existing-motion-v1';
   caustics.applyMaterial(material);atmosphere.applyMaterial(material);
-  assert.equal(material.customProgramCacheKey(),'existing-motion-v1|reef-water-caustics-v3|reef-height-atmosphere-v5|bleach:0');
+  assert.equal(material.customProgramCacheKey(),'existing-motion-v1|reef-water-caustics-v4|reef-height-atmosphere-v5|bleach:0');
   const shader={uniforms:{},vertexShader:THREE.ShaderLib.standard.vertexShader,fragmentShader:THREE.ShaderLib.standard.fragmentShader};
   material.onBeforeCompile(shader,null);
   assert.ok(shader.vertexShader.includes('instanceMatrix * reefFogPosition'));

@@ -26,7 +26,12 @@ test("local 3D assets render, conditions change, red tide clears life, and the r
   }, { file:rendererFile,snapshot,theme:reefTheme(null) });
   const host=page.locator("#reef-qa");
   await expect(host.locator("canvas")).toHaveCount(1);
-  await expect.poll(()=>host.getAttribute("data-loaded-models"), {timeout:20000}).toBe("5");
+  // This clear-water fixture has four distinct models and no school card.
+  const requested = new Set([...snapshot.corals,...snapshot.creatures].map(entry=>entry.cardId));
+  await expect(host).toHaveAttribute("data-loaded-models",String(requested.size),{timeout:20000});
+  await expect(host).toHaveAttribute("data-reef-missing-models","");
+  await expect(host).toHaveAttribute("data-school-fish","0");
+  await expect(host).toHaveAttribute("data-visible-creatures",String(snapshot.creatures.length));
   await expect.poll(()=>host.getAttribute("data-environment"), {timeout:20000}).toBe("unreal-bake");
   await expect.poll(()=>host.getAttribute("data-triangles")).not.toBe("0");
   await page.screenshot({path:testInfo.outputPath("reef-with-whale.png")});

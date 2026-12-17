@@ -5191,6 +5191,8 @@ export default function Simulator({
       const landed = roll.successful ?? (Boolean(damage) || roll.outcome === "Destroyed");
       beginCombatResultCheckpoint({
         type: "faceoff-result", sourceCardId: roll.attackerId, defenderCardId: roll.targetId,
+        attackerInstanceId: roll.attackerInstanceId, targetInstanceId: roll.targetInstanceId,
+        reefDestroyed: landed && roll.outcome === "Destroyed",
         title: roll.outcome, resultNote: roll.outcome, success: attacking ? landed : !landed,
         primaryAttackRoll: roll.attackNatural, primaryDefenseRoll: roll.defenseNatural,
         attackTotal: roll.attackTotal, defenseTotal: roll.defenseTotal,
@@ -10975,6 +10977,7 @@ export default function Simulator({
         sourceCardId: attacker.id,
         defenderCardId: targetEntry.card.id,
         title: defenderKept ? "Attack Landed — Defender Survived" : "Successful Attack!",
+        attackerInstanceId,
         message,
         checkpointMessage,
         success: true,
@@ -19333,6 +19336,7 @@ export default function Simulator({
           attackerCardId: step.attackerCardId,
           targetInstanceId: step.targetInstanceId ?? null,
           sourceCardId: step.counterCardId ?? step.eventSourceCardId ?? step.attackerCardId,
+          attackerInstanceId: step.counterCardId ? step.targetInstanceId : step.attackerInstanceId ?? step.combatPlan?.attackerInstanceId,
           defenderCardId: step.counterCardId ? step.attackerCardId : step.defenderCardId,
           title: step.resolutionUnsupported ? "Opponent Attack Could Not Resolve" : step.noLegalTarget ? `${cardsById[step.attackerCardId]?.name ?? "On Play Attack"} Found No Valid Target` : step.defenderEvaded ? "Your Creature Evaded" : step.defenderSurvived ? "Your Defender Survived" : step.attackerWins ? `Opponent Attack ${step.attackNumber ?? 1} Succeeded` : `Your Creature Defended Attack ${step.attackNumber ?? 1}`,
           message,
@@ -22439,12 +22443,14 @@ export default function Simulator({
   const livingReefPlayer = useMemo(() => ({
     corals: playerCorals,
     habitatInstances: playerHabitatInstances,
+    conditionDensityUses,
     reefCreatureInstances: playerReefCreatureInstances,
     orphanCreatures: playerOrphanCreatureInstances,
-  }), [playerCorals, playerHabitatInstances, playerReefCreatureInstances, playerOrphanCreatureInstances]);
+  }), [playerCorals, playerHabitatInstances, conditionDensityUses, playerReefCreatureInstances, playerOrphanCreatureInstances]);
   const livingReefOpponent = useMemo(() => opponentSetupConcealed ? null : ({
     corals: opponent.corals,
     habitatInstances: opponent.habitatInstances,
+    conditionDensityUses: opponent.conditionDensityUses,
     reefCreatureInstances: opponent.reefCreatureInstances,
     orphanCreatures: opponent.orphanCreatures,
   }), [opponentSetupConcealed, opponent]);
@@ -23170,7 +23176,9 @@ export default function Simulator({
         <LivingReefScene
           key={onlineMatch?.id ?? localMatch?.id ?? "current-match"}
           player={livingReefPlayer}
+          combatResult={combatResultCheckpoint}
           opponent={livingReefOpponent}
+          persistentConditionIds={persistentConditionIds}
           condition={activeCondition}
           cardsById={cardsById}
           arena={reefArena}
@@ -23180,7 +23188,7 @@ export default function Simulator({
           onStatusChange={setReefSceneStatus}
         />
       ) : null}
-      {previewExperience && !reefViewMustShowCards ? (
+      {previewExperience && reefCardsHidden ? (
         <LivingReefControls
           arena={reefArena}
           cameraView={effectiveReefCameraView}
@@ -23202,7 +23210,6 @@ export default function Simulator({
           onInspect={cardId => setInspectedCard({ owner: "reference", cardId, reference: true })} />}
       </>}
       <style jsx global>{`
-        .seapals-simulator-preview > #seapals-game-interface { position: relative; z-index: 1; }
         .seapals-simulator-preview[data-reef-scene-ready="true"] #seapals-game-interface :is(.seapals-arena-frame, .seapals-board-surround, .seapals-board-stack, .seapals-board-pane, .seapals-ecosystem-ocean) {
           background: transparent;
           box-shadow: none;
@@ -23212,7 +23219,6 @@ export default function Simulator({
         .seapals-simulator-preview[data-reef-scene-ready="true"] #seapals-game-interface :is(.seapals-reef-divider) {
           background: rgba(3, 32, 44, .62);
           box-shadow: none;
-          backdrop-filter: blur(8px);
         }
         .seapals-simulator-preview #seapals-game-interface[data-reef-cards-hidden="true"],
         .seapals-simulator-preview #seapals-game-interface[data-reef-cards-hidden="true"] * { visibility: hidden !important; }
@@ -27359,6 +27365,10 @@ export default function Simulator({
             gap: .2rem;
           }
         }
+        /* Decorative scene layers must not introduce a game containing block. */
+        .seapals-game-shell.seapals-simulator-preview { padding: 0; }
+        .seapals-simulator-preview :is(.seapals-arena-frame, .seapals-board-surround, .seapals-board-stack) { border: 0; border-radius: 0; box-shadow: none; }
+        .seapals-simulator-preview .seapals-reef-divider:has([data-reef-camera-control]) .seapals-reef-divider-condition { left: 3.25rem; width: auto; max-width: none; }
       `}</style>
       <section className={`grid h-full min-h-0 gap-3${previewExperience ? "" : " xl:grid-cols-[minmax(0,1fr)_20rem] xl:grid-rows-[minmax(0,1fr)_9rem_auto]"}`} id="seapals-game-interface" data-reef-cards-hidden={reefCardsHidden ? "true" : undefined} aria-hidden={reefCardsHidden || resumeHydrationPending || resumeCheckpoint ? "true" : undefined} inert={reefCardsHidden || resumeHydrationPending || Boolean(resumeCheckpoint) || undefined}>
         <div className={`seapals-hud-panel seapals-arena-frame relative flex h-full min-h-0 flex-col rounded-2xl border border-cyan-400/25 p-3 shadow-2xl${previewExperience ? "" : " xl:col-start-1 xl:row-span-3 xl:row-start-1"}`}>
@@ -27983,6 +27993,18 @@ export default function Simulator({
 
               {previewExperience ? (
                 <div className="seapals-reef-divider">
+                  {!reefViewMustShowCards && !reefCardsHidden ? (
+                    <LivingReefControls
+                      arena={reefArena}
+                      cameraView={effectiveReefCameraView}
+                      cardsHidden={reefCardsHidden}
+                      sceneStatus={reefSceneStatus}
+                      onArenaChange={changeReefArena}
+                      onViewChange={changeReefCameraView}
+                      onToggleCards={() => { if (reefSceneReady) setReefViewHidden((hidden) => !hidden); }}
+                      onExit={() => { setReefViewHidden(false); requestSimulatorExit(); }}
+                    />
+                  ) : null}
                   <div
                     className={`seapals-reef-divider-handle${reefDividerDragging ? " is-dragging" : ""}`}
                     data-tutorial-coach-anchor="reef-divider"

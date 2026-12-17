@@ -100,6 +100,979 @@
         "url": "/models/reef/staghorn-coral-lod1.glb",
         "maxProjectedPixels": 48
       }
+    },
+    {
+      "key": "pillar-coral",
+      "url": "/models/reef/pillar-coral.glb",
+      "cardIds": [
+        "pillar-coral-base"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "upAxis": "y",
+      "dimensionsMeters": {
+        "diameter": 0.5966164268079373,
+        "height": 1.1489142471596938
+      },
+      "lod": {
+        "url": "/models/reef/pillar-coral-lod1.glb",
+        "maxProjectedPixels": 48
+      }
+    },
+    {
+      "key": "lettuce-coral",
+      "url": "/models/reef/lettuce-coral.glb",
+      "cardIds": [
+        "lettuce-coral-base",
+        "lettuce-coral-stage-1"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "upAxis": "y",
+      "dimensionsMeters": {
+        "diameter": 0.9341962670664017,
+        "height": 0.7956974702645883
+      },
+      "lod": {
+        "url": "/models/reef/lettuce-coral-lod1.glb",
+        "maxProjectedPixels": 48
+      }
+    },
+    {
+      "key": "clubfinger-coral",
+      "url": "/models/reef/clubfinger-coral.glb",
+      "cardIds": [
+        "clubfinger-coral-base",
+        "clubfinger-coral-stage-1"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "upAxis": "y",
+      "dimensionsMeters": {
+        "diameter": 0.5966164268079373,
+        "height": 0.41345105605808874
+      },
+      "lod": {
+        "url": "/models/reef/clubfinger-coral-lod1.glb",
+        "maxProjectedPixels": 48
+      }
+    },
+    {
+      "key": "boulder-star-coral",
+      "url": "/models/reef/boulder-star-coral.glb",
+      "cardIds": [
+        "boulder-star-coral-base",
+        "boulder-star-coral-stage-1",
+        "boulder-star-coral-stage-2"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "upAxis": "y",
+      "dimensionsMeters": {
+        "diameter": 0.5107761737519808,
+        "height": 0.3450793941209402
+      },
+      "lod": {
+        "url": "/models/reef/boulder-star-coral-lod1.glb",
+        "maxProjectedPixels": 48
+      }
+    },
+    {
+      "key": "mustard-hill-coral",
+      "url": "/models/reef/mustard-hill-coral.glb",
+      "cardIds": [
+        "mustard-hill-coral-base"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "upAxis": "y",
+      "dimensionsMeters": {
+        "diameter": 0.5966164268079373,
+        "height": 0.27811629739683397
+      },
+      "lod": {
+        "url": "/models/reef/mustard-hill-coral-lod1.glb",
+        "maxProjectedPixels": 48
+      }
+    },
+    {
+      "key": "elkhorn-coral-base",
+      "url": "/models/reef/elkhorn-coral-base.glb",
+      "cardIds": [
+        "elkhorn-coral-base"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "upAxis": "y",
+      "dimensionsMeters": {
+        "diameter": 0.5966164268079373,
+        "height": 0.3189188258725331
+      },
+      "lod": {
+        "url": "/models/reef/elkhorn-coral-base-lod1.glb",
+        "maxProjectedPixels": 48
+      }
+    },
+    {
+      "key": "elkhorn-coral-stage-1",
+      "url": "/models/reef/elkhorn-coral-stage-1.glb",
+      "cardIds": [
+        "elkhorn-coral-stage-1"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "upAxis": "y",
+      "dimensionsMeters": {
+        "diameter": 0.5966164268079373,
+        "height": 0.49101409546303226
+      },
+      "lod": {
+        "url": "/models/reef/elkhorn-coral-stage-1-lod1.glb",
+        "maxProjectedPixels": 48
+      }
+    },
+    {
+      "key": "elkhorn-coral-stage-2",
+      "url": "/models/reef/elkhorn-coral-stage-2.glb",
+      "cardIds": [
+        "elkhorn-coral-stage-2"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "upAxis": "y",
+      "dimensionsMeters": {
+        "diameter": 0.5966164268079373,
+        "height": 0.4774314599240445
+      },
+      "lod": {
+        "url": "/models/reef/elkhorn-coral-stage-2-lod1.glb",
+        "maxProjectedPixels": 48
+      }
+    },
+    {
+      "key": "cleaner-wrasse",
+      "url": "/models/reef/cleaner-wrasse.glb",
+      "cardIds": [
+        "cleaner-wrasse"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "animation": "NeutralCruise",
+      "lod": {
+        "url": "/models/reef/cleaner-wrasse-lod1.glb",
+        "maxProjectedPixels": 220
+      }
+    },
+    {
+      "key": "lionfish",
+      "url": "/models/reef/lionfish.glb",
+      "cardIds": [
+        "lionfish"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "animation": "NeutralCruise",
+      "lod": {
+        "url": "/models/reef/lionfish-lod1.glb",
+        "maxProjectedPixels": 220
+      }
+    },
+    {
+      "key": "tiger-shark",
+      "url": "/models/reef/tiger-shark.glb",
+      "cardIds": [
+        "tiger-shark"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "animation": "Swim",
+      "swimRig": "moorea-shark",
+      "lod": {
+        "url": "/models/reef/tiger-shark-lod1.glb",
+        "maxProjectedPixels": 220
+      }
+    },
+    {
+      "key": "jellyfish",
+      "url": "/models/reef/box-jellyfish.glb",
+      "cardIds": [
+        "box-jellyfish"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "upAxis": "y",
+      "usage": "Owned Box Jellyfish for the exact played card and the Jelly Field condition.",
+      "anatomy": {
+        "bellRimY": 0.78,
+        "bellRadius": 0.14204,
+        "bellCenterXZ": [
+          0,
+          0
+        ],
+        "minY": 0.0003417388943489641,
+        "maxY": 1.0002593994140625
+      }
+    },
+    {
+      "key": "barracuda",
+      "url": "/models/reef/barracuda.glb",
+      "cardIds": [
+        "great-barracuda",
+        "barracuda-oceanic"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "vertexSwim": "barracuda",
+      "lod": {
+        "url": "/models/reef/barracuda-lod1.glb",
+        "maxProjectedPixels": 220
+      }
+    },
+    {
+      "key": "blue-tang-school",
+      "url": "/models/reef/blue-tang-school.glb",
+      "cardIds": [],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "swimProfile": "tang",
+      "usage": "Owned Atlantic Blue Tang for the ambient instanced school; played cards use a separate skeletal hero."
+    },
+    {
+      "key": "blue-tang",
+      "url": "/models/reef/blue-tang.glb",
+      "cardIds": [
+        "blue-tang"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "animation": "Swim",
+      "swimRig": "reef-fish-v1",
+      "lod": {
+        "url": "/models/reef/blue-tang-lod1.glb",
+        "maxProjectedPixels": 220
+      },
+      "swimProfile": "tang"
+    },
+    {
+      "key": "great-white",
+      "url": "/models/reef/great-white.glb",
+      "cardIds": [
+        "great-white"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "animation": "Swim",
+      "swimRig": "moorea-shark",
+      "lod": {
+        "url": "/models/reef/great-white-lod1.glb",
+        "maxProjectedPixels": 220
+      }
+    },
+    {
+      "key": "hammerhead",
+      "url": "/models/reef/hammerhead.glb",
+      "cardIds": [
+        "hammerhead"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "animation": "Swim",
+      "swimRig": "moorea-shark",
+      "lod": {
+        "url": "/models/reef/hammerhead-lod1.glb",
+        "maxProjectedPixels": 220
+      }
+    },
+    {
+      "key": "bull-shark",
+      "url": "/models/reef/bull-shark.glb",
+      "cardIds": [
+        "bull-shark"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "animation": "Swim",
+      "swimRig": "moorea-shark",
+      "lod": {
+        "url": "/models/reef/bull-shark-lod1.glb",
+        "maxProjectedPixels": 220
+      }
+    },
+    {
+      "key": "basking-shark",
+      "url": "/models/reef/basking-shark.glb",
+      "cardIds": [
+        "basking-shark"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "animation": "Swim",
+      "swimRig": "moorea-shark",
+      "lod": {
+        "url": "/models/reef/basking-shark-lod1.glb",
+        "maxProjectedPixels": 220
+      }
+    },
+    {
+      "key": "whale-shark",
+      "url": "/models/reef/whale-shark.glb",
+      "cardIds": [
+        "whale-shark"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "animation": "Swim",
+      "swimRig": "moorea-shark",
+      "lod": {
+        "url": "/models/reef/whale-shark-lod1.glb",
+        "maxProjectedPixels": 220
+      }
+    },
+    {
+      "key": "french-angelfish",
+      "url": "/models/reef/french-angelfish.glb",
+      "cardIds": [
+        "french-angelfish"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "animation": "Swim",
+      "swimRig": "reef-fish-v1",
+      "lod": {
+        "url": "/models/reef/french-angelfish-lod1.glb",
+        "maxProjectedPixels": 220
+      },
+      "swimProfile": "angelfish"
+    },
+    {
+      "key": "queen-angelfish",
+      "url": "/models/reef/queen-angelfish.glb",
+      "cardIds": [
+        "queen-angelfish"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "animation": "Swim",
+      "swimRig": "reef-fish-v1",
+      "lod": {
+        "url": "/models/reef/queen-angelfish-lod1.glb",
+        "maxProjectedPixels": 220
+      },
+      "swimProfile": "angelfish"
+    },
+    {
+      "key": "fairy-parrotfish",
+      "url": "/models/reef/fairy-parrotfish.glb",
+      "cardIds": [
+        "fairy-parrotfish"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "animation": "Swim",
+      "swimRig": "reef-fish-v1",
+      "lod": {
+        "url": "/models/reef/fairy-parrotfish-lod1.glb",
+        "maxProjectedPixels": 220
+      },
+      "swimProfile": "parrotfish"
+    },
+    {
+      "key": "thresher-shark",
+      "url": "/models/reef/thresher-shark.glb",
+      "cardIds": [
+        "thresher-shark"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "animation": "Swim",
+      "swimRig": "moorea-shark",
+      "lod": {
+        "url": "/models/reef/thresher-shark-lod1.glb",
+        "maxProjectedPixels": 220
+      }
+    },
+    {
+      "key": "nurse-shark",
+      "url": "/models/reef/nurse-shark.glb",
+      "cardIds": [
+        "nurse-shark"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "animation": "Swim",
+      "swimRig": "moorea-shark",
+      "lod": {
+        "url": "/models/reef/nurse-shark-lod1.glb",
+        "maxProjectedPixels": 220
+      }
+    },
+    {
+      "key": "manta-ray",
+      "url": "/models/reef/manta-ray.glb",
+      "cardIds": [
+        "manta-ray"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "animation": "Swim",
+      "swimRig": "reef-ray-v1",
+      "lod": {
+        "url": "/models/reef/manta-ray-lod1.glb",
+        "maxProjectedPixels": 220
+      },
+      "swimProfile": "manta"
+    },
+    {
+      "key": "oceanic-manta-ray",
+      "url": "/models/reef/oceanic-manta-ray.glb",
+      "cardIds": [
+        "oceanic-manta-ray"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "animation": "Swim",
+      "swimRig": "reef-ray-v1",
+      "lod": {
+        "url": "/models/reef/oceanic-manta-ray-lod1.glb",
+        "maxProjectedPixels": 220
+      },
+      "swimProfile": "manta"
+    },
+    {
+      "key": "anemone",
+      "cardIds": [
+        "anemone"
+      ],
+      "url": "/models/reef/anemone.glb",
+      "groundProfile": "anemone"
+    },
+    {
+      "key": "arrow-crab",
+      "cardIds": [
+        "arrow-crab"
+      ],
+      "url": "/models/reef/arrow-crab.glb",
+      "groundProfile": "crab"
+    },
+    {
+      "key": "blue-crab",
+      "cardIds": [
+        "blue-crab"
+      ],
+      "url": "/models/reef/blue-crab.glb",
+      "groundProfile": "crab"
+    },
+    {
+      "key": "cleaner-shrimp",
+      "cardIds": [
+        "cleaner-shrimp"
+      ],
+      "url": "/models/reef/cleaner-shrimp.glb",
+      "groundProfile": "shrimp"
+    },
+    {
+      "key": "crown-of-thorns",
+      "cardIds": [
+        "crown-of-thorns"
+      ],
+      "url": "/models/reef/crown-of-thorns.glb",
+      "groundProfile": "star"
+    },
+    {
+      "key": "flounder",
+      "cardIds": [
+        "flounder"
+      ],
+      "url": "/models/reef/flounder.glb",
+      "groundProfile": "flounder"
+    },
+    {
+      "key": "frogfish",
+      "cardIds": [
+        "frogfish"
+      ],
+      "url": "/models/reef/frogfish.glb",
+      "groundProfile": "frogfish"
+    },
+    {
+      "key": "giant-triton",
+      "cardIds": [
+        "giant-triton"
+      ],
+      "url": "/models/reef/giant-triton.glb",
+      "groundProfile": "snail"
+    },
+    {
+      "key": "goliath-grouper",
+      "cardIds": [
+        "goliath-grouper"
+      ],
+      "url": "/models/reef/goliath-grouper.glb",
+      "vertexSwim": "grunt"
+    },
+    {
+      "key": "green-moray-eel",
+      "cardIds": [
+        "green-moray-eel"
+      ],
+      "url": "/models/reef/green-moray-eel.glb",
+      "groundProfile": "moray"
+    },
+    {
+      "key": "mantis-shrimp",
+      "cardIds": [
+        "mantis-shrimp"
+      ],
+      "url": "/models/reef/mantis-shrimp.glb",
+      "groundProfile": "shrimp"
+    },
+    {
+      "key": "nudibranch",
+      "cardIds": [
+        "nudibranch"
+      ],
+      "url": "/models/reef/nudibranch.glb",
+      "groundProfile": "nudibranch"
+    },
+    {
+      "key": "octopus",
+      "cardIds": [
+        "octopus"
+      ],
+      "url": "/models/reef/octopus.glb",
+      "groundProfile": "octopus"
+    },
+    {
+      "key": "oysters",
+      "cardIds": [
+        "oysters"
+      ],
+      "url": "/models/reef/oysters.glb",
+      "groundProfile": "oysters"
+    },
+    {
+      "key": "sea-urchin",
+      "cardIds": [
+        "sea-urchin"
+      ],
+      "url": "/models/reef/sea-urchin.glb",
+      "groundProfile": "urchin"
+    },
+    {
+      "key": "spectacled-parrotfish",
+      "url": "/models/reef/spectacled-parrotfish.glb",
+      "cardIds": [
+        "spectacled-parrotfish"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "animation": "Swim",
+      "swimRig": "reef-fish-v1",
+      "lod": {
+        "url": "/models/reef/spectacled-parrotfish-lod1.glb",
+        "maxProjectedPixels": 220
+      },
+      "swimProfile": "parrotfish"
+    },
+    {
+      "key": "spanish-hogfish",
+      "cardIds": [
+        "spanish-hogfish"
+      ],
+      "url": "/models/reef/spanish-hogfish.glb",
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "vertexSwim": "wrasse",
+      "lod": {
+        "url": "/models/reef/spanish-hogfish-lod1.glb",
+        "maxProjectedPixels": 160
+      }
+    },
+    {
+      "key": "sargeant-major",
+      "cardIds": [
+        "sargeant-major"
+      ],
+      "url": "/models/reef/sargeant-major.glb",
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "vertexSwim": "damselfish",
+      "lod": {
+        "url": "/models/reef/sargeant-major-lod1.glb",
+        "maxProjectedPixels": 160
+      }
+    },
+    {
+      "key": "bluestriped-grunt",
+      "cardIds": [
+        "bluestriped-grunt"
+      ],
+      "url": "/models/reef/bluestriped-grunt.glb",
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "vertexSwim": "grunt",
+      "lod": {
+        "url": "/models/reef/bluestriped-grunt-lod1.glb",
+        "maxProjectedPixels": 160
+      }
+    },
+    {
+      "key": "bottlenose-dolphin",
+      "url": "/models/reef/bottlenose-dolphin.glb",
+      "cardIds": [
+        "bottlenose-dolphin"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "swimRig": "cetacean",
+      "swimProfile": "bottlenose",
+      "animation": "Swim",
+      "lod": {
+        "url": "/models/reef/bottlenose-dolphin-lod1.glb",
+        "maxProjectedPixels": 220
+      }
+    },
+    {
+      "key": "pilot-whale",
+      "url": "/models/reef/pilot-whale.glb",
+      "cardIds": [
+        "pilot-whale-oceanic"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "swimRig": "cetacean",
+      "swimProfile": "pilot-whale",
+      "animation": "Swim",
+      "lod": {
+        "url": "/models/reef/pilot-whale-lod1.glb",
+        "maxProjectedPixels": 220
+      }
+    },
+    {
+      "key": "orca",
+      "url": "/models/reef/orca.glb",
+      "cardIds": [
+        "killer-whale-oceanic"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "swimRig": "cetacean",
+      "swimProfile": "orca",
+      "animation": "Swim",
+      "lod": {
+        "url": "/models/reef/orca-lod1.glb",
+        "maxProjectedPixels": 220
+      }
+    },
+    {
+      "key": "sperm-whale",
+      "url": "/models/reef/sperm-whale.glb",
+      "cardIds": [
+        "sperm-whale"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "swimRig": "cetacean",
+      "swimProfile": "sperm-whale",
+      "animation": "Swim",
+      "lod": {
+        "url": "/models/reef/sperm-whale-lod1.glb",
+        "maxProjectedPixels": 220
+      }
+    },
+    {
+      "key": "spinner-dolphin",
+      "url": "/models/reef/spinner-dolphin.glb",
+      "cardIds": [
+        "spinner-dolphins"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "swimRig": "cetacean",
+      "swimProfile": "spinner",
+      "animation": "Swim",
+      "lod": {
+        "url": "/models/reef/spinner-dolphin-lod1.glb",
+        "maxProjectedPixels": 220
+      }
+    },
+    {
+      "key": "ocean-sunfish",
+      "url": "/models/reef/ocean-sunfish.glb",
+      "cardIds": [
+        "ocean-sunfish"
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "animation": "Swim",
+      "swimRig": "reef-fish-v1",
+      "lod": {
+        "url": "/models/reef/ocean-sunfish-lod1.glb",
+        "maxProjectedPixels": 220
+      },
+      "swimProfile": "sunfish"
+    },
+    {
+      "key": "clownfish",
+      "cardIds": [
+        "clownfish"
+      ],
+      "url": "/models/reef/clownfish.glb",
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "vertexSwim": "damselfish",
+      "lod": {
+        "url": "/models/reef/clownfish-lod1.glb",
+        "maxProjectedPixels": 160
+      }
+    },
+    {
+      "key": "picasso-triggerfish",
+      "cardIds": [
+        "picasso-triggerfish"
+      ],
+      "url": "/models/reef/picasso-triggerfish.glb",
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "vertexSwim": "boxfish",
+      "lod": {
+        "url": "/models/reef/picasso-triggerfish-lod1.glb",
+        "maxProjectedPixels": 160
+      }
+    },
+    {
+      "key": "longhorn-cowfish",
+      "cardIds": [
+        "longhorn-cowfish"
+      ],
+      "url": "/models/reef/longhorn-cowfish.glb",
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "vertexSwim": "boxfish",
+      "lod": {
+        "url": "/models/reef/longhorn-cowfish-lod1.glb",
+        "maxProjectedPixels": 160
+      }
+    },
+    {
+      "key": "porcupine-fish",
+      "cardIds": [
+        "porcupine-fish"
+      ],
+      "url": "/models/reef/porcupine-fish.glb",
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "vertexSwim": "boxfish",
+      "lod": {
+        "url": "/models/reef/porcupine-fish-lod1.glb",
+        "maxProjectedPixels": 160
+      }
+    },
+    {
+      "key": "spotfin-butterflyfish",
+      "cardIds": [
+        "spotfin-butterflyfish"
+      ],
+      "url": "/models/reef/spotfin-butterflyfish.glb",
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "forwardAxis": "-z",
+      "upAxis": "y",
+      "vertexSwim": "butterflyfish",
+      "lod": {
+        "url": "/models/reef/spotfin-butterflyfish-lod1.glb",
+        "maxProjectedPixels": 160
+      }
     }
   ],
   "environment": {

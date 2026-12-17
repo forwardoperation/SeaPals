@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createJiti } from "jiti";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 // Evaluate the actual JSX without the bundler's CSS-module loader. No component
 // behavior is mocked: the returned React elements retain their real handlers.
@@ -12,7 +14,7 @@ const source = readFileSync(filename, "utf8").replace(
   "const styles = new Proxy({}, { get: (_, name) => name });",
 );
 const jiti = createJiti(import.meta.url, { fsCache: false, jsx: { runtime: "automatic" } });
-const Controls = jiti.evalModule(source, { filename, forceTranspile: true, async: false }).default;
+const { default: Controls, ReefSceneOptions } = jiti.evalModule(source, { filename, forceTranspile: true, async: false });
 
 function elements(node) {
   if (!node || typeof node !== "object") return [];
@@ -20,7 +22,7 @@ function elements(node) {
   return [node, ...elements(node.props?.children)];
 }
 function render(props = {}) {
-  return elements(Controls({ arena: "reef", sceneStatus: "ready", ...props }));
+  return elements(ReefSceneOptions({ arena: "reef", sceneStatus: "ready", ...props }));
 }
 const view = tree => tree.find(node => node.type === "select" && node.props["aria-label"] === "View");
 
@@ -52,7 +54,7 @@ test("other arenas retain arena controls without an unavailable platform choice"
   }
 });
 
-test("view controls preserve scene readiness, show-cards and exit affordances", () => {
+test("scene options preserve scene readiness and the show-cards action", () => {
   const loading = render({ sceneStatus: "loading" });
   assert.equal(loading.find(node => node.type === "button").props.disabled, true);
   assert.ok(loading.some(node => node.props?.role === "status"));
@@ -64,6 +66,19 @@ test("view controls preserve scene readiness, show-cards and exit affordances", 
   assert.equal(showCards.props["aria-pressed"], true);
   assert.equal(showCards.props["aria-controls"], "seapals-game-interface");
   showCards.props.onClick();
-  exploring.find(node => node.props?.["aria-label"] === "Exit simulator").props.onClick();
-  assert.deepEqual(actions, ["cards", "exit"]);
+  assert.deepEqual(actions, ["cards"]);
+});
+
+test("the closed divider control is a camera button without a gameplay overlay", () => {
+  const html = renderToStaticMarkup(createElement(Controls, { arena: "reef", sceneStatus: "ready" }));
+  assert.match(html, /aria-label="Camera and scene options"/);
+  assert.match(html, /aria-expanded="false"/);
+  assert.doesNotMatch(html, /<select|role="dialog"|class="overlay"/);
+});
+
+test("hidden cards keep explicit Show cards and Back outside the inert game", () => {
+  const html = renderToStaticMarkup(createElement(Controls, { arena: "reef", cardsHidden: true, sceneStatus: "ready" }));
+  assert.match(html, /aria-label="Exit simulator"/);
+  assert.match(html, /aria-controls="seapals-game-interface">Show cards/);
+  assert.doesNotMatch(html, /inert|aria-hidden="true"[^>]*>Show cards/);
 });

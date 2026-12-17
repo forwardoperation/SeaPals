@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createWhalePose, WHALE_RIG, whaleLocalPose } from './livingReefWhalePose.mjs';
+import { createWhalePose, WHALE_RIG, whaleLocalPose, whaleStrokePlan } from './livingReefWhalePose.mjs';
 
 function makeRig() {
   const object=new THREE.Group(),byName=new Map();
@@ -71,4 +71,27 @@ test('turn bank lowers the inside pectoral side in the Y-up, -Z-forward frame',(
   const rightRotation=new THREE.Quaternion().setFromEuler(new THREE.Euler(right[0],right[1],right[2]));
   assert.ok(new THREE.Vector3(-1,0,0).applyQuaternion(leftRotation).y<0);
   assert.ok(new THREE.Vector3(1,0,0).applyQuaternion(rightRotation).y<0);
+});
+
+test('whale power bouts ease into a quiet coast with continuous phase and bounded fin changes',()=>{
+ const {object,bones}=makeRig(),controller=createWhalePose({THREE,object,seed:.41});
+ let minAmp=2,maxAmp=0,maxStep=0,previous=snapshot(bones),priorPhase=0;const activities=new Set();
+ for(let i=0;i<7200;i++){
+  controller.update({delta:1/60,speedBodyLengths:.16,driveBodyLengths:.16,turnRate:.08,pitch:.12});
+  minAmp=Math.min(minAmp,controller.stats.amplitude);maxAmp=Math.max(maxAmp,controller.stats.amplitude);activities.add(controller.stats.activity);
+  assert.ok(controller.stats.phase>=priorPhase);priorPhase=controller.stats.phase;
+  const current=snapshot(bones);if(i>0)for(let j=0;j<current.length;j++)maxStep=Math.max(maxStep,Math.abs(current[j]-previous[j]));previous=current;
+ }
+ assert.ok(minAmp<.30&&maxAmp>1);assert.ok(activities.has('glide')&&activities.has('power'));
+ assert.ok(maxStep<.015,'No fin or fluke snap when coasting begins or ends');
+ const before=snapshot(bones),stats={...controller.stats};controller.update({delta:100,moving:false,time:999,cycle:44,turnRate:-.7});
+ assert.deepEqual(snapshot(bones),before);assert.deepEqual(controller.stats,stats);
+});
+
+test('whale variation is deterministic per animal and demanding movement suppresses long coasts',()=>{
+ assert.deepEqual(whaleStrokePlan(17,.23,.16),whaleStrokePlan(17,.23,.16));
+ assert.notDeepEqual(whaleStrokePlan(17,.23,.16),whaleStrokePlan(17,.76,.16));
+ let coast=0,driveCoast=0;
+ for(let t=0;t<80;t+=.1){coast+=whaleStrokePlan(t,.4,.16).glide;driveCoast+=whaleStrokePlan(t,.4,.6).glide;}
+ assert.ok(coast>driveCoast*4);
 });

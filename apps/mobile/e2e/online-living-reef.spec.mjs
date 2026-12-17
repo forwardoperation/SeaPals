@@ -4,6 +4,17 @@ import { applyFriendAction, createFriendGame } from "../../../src/lib/friendMatc
 import { queueCardEffects } from "../../../src/lib/friendMatchEffects.mjs";
 import { matchSessions, playMove, startMatch } from "./match-sessions.mjs";
 
+async function openSceneOptions(page) {
+  const dialog=page.getByRole("dialog", {name:"Scene options",exact:true});
+  if (!(await dialog.count())) await page.getByRole("button", {name:"Camera and scene options",exact:true}).click();
+  await expect(dialog).toBeVisible();
+}
+async function closeSceneOptions(page) {
+  const dialog=page.getByRole("dialog", {name:"Scene options",exact:true});
+  if (await dialog.count()) await dialog.getByRole("button", {name:"Close scene options",exact:true}).click();
+}
+
+
 function opening(decks) {
   let game = createFriendGame(decks, cardsById, () => .25);
   game.conditions = ["clear-water"];
@@ -44,10 +55,12 @@ test("a mandatory online choice restores hidden cards without revealing private 
     });
     const scene = page.locator("[data-living-reef-scene]"), gameUI = page.locator("#seapals-game-interface");
     const visibleCreatures = await scene.getAttribute("data-reef-creatures");
-    await page.getByRole("button", { name: "Hide cards and explore your reef" }).click();
+    await openSceneOptions(page);
+  await page.getByRole("button", { name: "Hide cards and explore your reef" }).click();
     await expect(gameUI).toHaveAttribute("inert", "");
     await expect(gameUI).toBeHidden();
     await expect(page.locator(".online-presence")).toBeVisible();
+    await openSceneOptions(page);
     await page.getByRole("combobox", { name: "Underwater arena" }).selectOption("open-ocean");
     expect(moves).toEqual([]);
     expect(views.get(page).revision).toBe(before.revision);
@@ -98,7 +111,8 @@ test("online hand-limit decisions restore the game and still commit through the 
     await page.locator("[data-compact-condition-continue]").click();
     await expect(page.locator(".seapals-compact-turn-guard")).toHaveCount(0, { timeout: 15000 });
     await expect(page.locator("[data-living-reef-scene]")).toHaveAttribute("data-reef-status", "ready", { timeout: 20000 });
-    await page.getByRole("button", { name: "Hide cards and explore your reef" }).click();
+    await openSceneOptions(page);
+  await page.getByRole("button", { name: "Hide cards and explore your reef" }).click();
     await expect(page.locator("#seapals-game-interface")).toHaveAttribute("inert", "");
     const { rows: [row] } = await fixture.db.query("select game from player_matches where id=$1", [id]);
     const overflow = row.game;

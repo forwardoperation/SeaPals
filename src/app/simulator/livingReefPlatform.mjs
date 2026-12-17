@@ -56,22 +56,27 @@ export function createReefPlatform({THREE:T,scene,causticUniforms=makeCausticUni
       // speeds. Their analytic slopes drive refraction, sun breakup and shafts.
       vec3 wavesAt(vec2 p){
         vec3 sum=vec3(0.);
-        vec2 d=vec2(.94,.34);float k=4.7;float a=dot(p,d)*k-time*.57;
+        vec2 d=vec2(.94,.34);float k=4.7;float a=dot(p,d)*k-time*.74;
         sum+=vec3(sin(a),d*k*cos(a))*.065;
-        d=vec2(-.57,.82);k=8.3;a=dot(p,d)*k-time*.81;
+        d=vec2(-.57,.82);k=8.3;a=dot(p,d)*k-time*1.03;
         sum+=vec3(sin(a),d*k*cos(a))*.029;
-        d=vec2(.37,.93);k=15.6;a=dot(p,d)*k-time*1.07;
+        d=vec2(.37,.93);k=15.6;a=dot(p,d)*k-time*1.39;
         sum+=vec3(sin(a),d*k*cos(a))*.012;
-        d=vec2(-.91,.42);k=27.1;a=dot(p,d)*k-time*1.39;
+        d=vec2(-.91,.42);k=27.1;a=dot(p,d)*k-time*1.81;
         sum+=vec3(sin(a),d*k*cos(a))*.004;
         return sum;
       }
       float shaft(vec2 q,float direction,float spread,float phase){
         float angle=atan(q.y,q.x);
-        float dance=sin(time*.37+phase)*.035+sin(time*.19+phase*2.)*.045;
+        float reach=length(q);
+        float dance=sin(time*.24+phase)*.018+sin(time*.13+phase*2.)*.012;
         float gap=atan(sin(angle-direction-dance),cos(angle-direction-dance));
-        float opening=.52+.48*sin(time*.29+phase);
-        return exp(-.5*gap*gap/(spread*spread))*opening*exp(-length(q)*.72);
+        float opening=.22+.78*smoothstep(-.75,.75,sin(time*.41+phase)+.23*sin(time*.17+phase*2.3));
+        float taper=spread*(.76+.24*smoothstep(.08,1.4,reach));
+        float core=exp(-.5*gap*gap/(taper*taper));
+        float scattered=exp(-.14*gap*gap/(taper*taper));
+        float focus=.88+.12*sin(reach*.8-time*.27+phase);
+        return (core*.66+scattered*.34)*focus*opening*exp(-reach*.88);
       }
       void main(){
         vec2 uv=(vUv-.5)*crop+.5;
@@ -85,9 +90,9 @@ export function createReefPlatform({THREE:T,scene,causticUniforms=makeCausticUni
         vec3 wave=wavesAt(angular*1.2+reefSwellOffset*.012);
         vec2 ripples=vec2(sin(angular.x*71.+angular.y*36.-time*1.7),
           sin(angular.y*59.-angular.x*27.+time*1.31));
-        vec2 refracted=angular+(wave.yz*.045+ripples*.012)*waves;
+        vec2 refracted=angular+(wave.yz*.095+ripples*.009)*waves;
         // Never distort terrain UVs: depth and planted coral stay registered.
-        vec2 waterUv=clamp(uv+wave.yz*.008*waves,vec2(.002),vec2(.998));
+        vec2 waterUv=clamp(uv+(wave.yz*.018+ripples*.002)*waves,vec2(.002),vec2(.998));
         // Refraction cannot drag a foreground rock into a sky-depth pixel.
         if(!terrain&&texture2D(depthMap,waterUv).b>.5)waterUv=uv;
         vec3 base=texture2D(image,terrain?uv:waterUv).rgb;
@@ -119,22 +124,33 @@ export function createReefPlatform({THREE:T,scene,causticUniforms=makeCausticUni
           float slope=dot(wave.yz,vec2(-.6,.9))*waves;
           float crest=.5+.5*slope/(1.+abs(slope));
           float surface=smoothstep(-.05,.65,normalize(viewRay).y);
-          base*=1.+surface*(crest-.5)*(.22+waves*.07);
-          base+=vec3(.014,.040,.055)*pow(crest,5.)*surface*brightness*(1.-night*.92);
+          base*=1.+surface*(crest-.5)*(.38+waves*.09);
+          // Passing reflection facets are visible mainly on the ceiling;
+          // the open water below keeps its clear blue depth and contrast.
+          float facets=pow(clamp(.5+dot(wave.yz,vec2(-.9,.6))*.85,0.,1.),5.);
+          base+=vec3(.026,.065,.082)*facets*surface*brightness*(1.-night*.92);
         }
         if(proceduralSurface>.5){
-          // One warped angular coordinate anchors both disk and every shaft.
+          // Surface refraction breaks up the disk and its nearby glints. The
+          // whole water column must not inherit those high-frequency bends:
+          // shafts share one softly moving origin, then travel nearly straight.
           vec2 q=refracted-(sunUv-.5)*2.*tangents;
           float distance=length(q);
           float halo=exp(-distance*distance/.045);
-          float disk=1.-smoothstep(.021,.031,distance);
-          float rays=shaft(q,-1.57,.075,.7)+shaft(q,-2.07,.13,2.8)*.8
-            +shaft(q,-.99,.11,4.4)*.65+shaft(q,-2.65,.10,6.2)*.4
-            +shaft(q,-.43,.08,8.4)*.3;
-          rays*=smoothstep(.018,.12,distance);
+          float disk=1.-smoothstep(.014,.025,distance);
+          float glitter=pow(.5+.5*sin(angular.x*42.+angular.y*29.-time*1.31+wave.y*5.),8.);
+          glitter*=exp(-distance*distance/.009);
+          vec2 sunAngular=(sunUv-.5)*2.*tangents;
+          vec3 sunWave=wavesAt(sunAngular*1.2+reefSwellOffset*.012);
+          vec2 shaftRay=angular-sunAngular+sunWave.yz*.095*waves;
+          float shaftDistance=length(shaftRay);
+          float rays=shaft(shaftRay,-1.57,.12,.7)+shaft(shaftRay,-2.07,.16,2.8)*.8
+            +shaft(shaftRay,-.99,.14,4.4)*.65+shaft(shaftRay,-2.65,.13,6.2)*.4
+            +shaft(shaftRay,-.43,.11,8.4)*.3;
+          rays*=smoothstep(.018,.14,shaftDistance);
           float path=terrain?1.-exp(-metres*.12):1.;
           base+=vec3(.36,.66,.86)*rays*sunlight*.30*path;
-          if(!terrain)base+=vec3(.78,.91,1.)*(disk*1.1+halo*.17)*sunlight;
+          if(!terrain)base+=vec3(.78,.91,1.)*(disk*1.1+halo*.13+glitter*.13)*sunlight;
         }
         base=base*(1.+lightning*.72)+vec3(.22,.39,.58)*lightning*.30;
         gl_FragColor=vec4(max(base,vec3(0.)),1.);

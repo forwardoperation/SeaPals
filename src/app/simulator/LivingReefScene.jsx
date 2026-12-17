@@ -1,17 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { buildReefSnapshot, reefTheme } from "./livingReefState.mjs";
+import { reefStrikeCue } from "./livingReefStrike.mjs";
 import styles from "./LivingReefScene.module.css";
 
-export default function LivingReefScene({ player, opponent, condition, cardsById, arena = "reef", cameraView = "top-down", reducedMotion = false, paused = false, onStatusChange }) {
+export default function LivingReefScene({ player, opponent, combatResult, condition, cardsById, persistentConditionIds, arena = "reef", cameraView = "top-down", reducedMotion = false, paused = false, onStatusChange }) {
   const host = useRef(null);
   const renderer = useRef(null);
   const [status, setStatus] = useState("loading");
-  const snapshot = useMemo(() => buildReefSnapshot({ player, opponent, cardsById }), [player, opponent, cardsById]);
+  const snapshot = useMemo(() => buildReefSnapshot({ player, opponent, cardsById, persistentConditionIds }), [player, opponent, cardsById, persistentConditionIds]);
   const theme = reefTheme(condition, arena);
+  const [playingStrike, setPlayingStrike] = useState(false);
+  const strike = useMemo(() => reefStrikeCue(combatResult, snapshot.creatures, cardsById), [combatResult, snapshot, cardsById]);
+  const striking = Boolean(playingStrike && strike && status === "ready" && !paused && !reducedMotion);
   const current = useRef(null);
-  current.current = { snapshot, theme, arena, cameraView, reducedMotion, paused, requireBaked: true };
+  current.current = { snapshot, theme, arena, cameraView, reducedMotion, paused, strike, onStrikeActive: setPlayingStrike, requireBaked: true };
 
   useEffect(() => { onStatusChange?.(status); }, [status, onStatusChange]);
 
@@ -24,15 +28,33 @@ export default function LivingReefScene({ player, opponent, condition, cardsById
     return () => { disposed = true; renderer.current?.dispose(); renderer.current = null; };
   }, []);
 
-  useEffect(() => { renderer.current?.update(current.current); }, [snapshot, condition, arena, cameraView, reducedMotion, paused]);
+  useLayoutEffect(() => { renderer.current?.update(current.current); }, [snapshot, condition, arena, cameraView, reducedMotion, paused, strike]);
+  useEffect(() => {
+    if (!striking) return;
+    // Restore the result even if WebGL loses its context or rAF is suspended.
+    const finish = () => { renderer.current?.skipStrike(); setPlayingStrike(false); };
+    const timer = window.setTimeout(finish, 2800);
+    const onKey = event => { if (event.key === "Escape") finish(); };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("visibilitychange", finish);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("visibilitychange", finish);
+      document.querySelector("[data-combat-result-continue]")?.focus({ preventScroll: true });
+    };
+  }, [striking]);
 
   return (
-    <div className={styles.scene} aria-hidden="true" data-living-reef-scene data-reef-status={status} data-reef-arena={arena}
+    <>
+    <div className={styles.scene} aria-hidden="true" data-living-reef-scene data-strike-active={striking ? "true" : undefined} data-reef-status={status} data-reef-arena={arena}
       data-reef-condition={theme.id} data-reef-corals={snapshot.corals.length} data-reef-creatures={theme.hideCreatures ? 0 : snapshot.creatures.length}
       style={{ "--reef-water": theme.water }}>
       <div ref={host} className={styles.canvas} />
       <div className={styles.water} />
       <div className={styles.vignette} />
     </div>
+    {striking && <button type="button" autoFocus className={styles.skip} onClick={() => renderer.current?.skipStrike()}>Skip to results</button>}
+    </>
   );
 }

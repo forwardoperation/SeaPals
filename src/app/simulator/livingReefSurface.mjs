@@ -41,7 +41,11 @@ export function createReefSurface({THREE:T,scene}) {
         // Four fixed octaves carry analytic derivatives. Rotated domains
         // remove an axis-aligned grid without finite-difference resampling.
         for(int octave=0;octave<4;octave++){
-          vec3 n=waterNoise(p);
+          float layer=float(octave);
+          // Independent velocities make the interference evolve locally;
+          // they do not merely pan a fixed noise photograph under the sun.
+          vec2 flow=vec2(.17+layer*.053,-.11+layer*.071)*time;
+          vec3 n=waterNoise(p+flow);
           result.x+=weight*n.x;
           result.yz+=weight*vec2(dot(n.yz,basis[0]),dot(n.yz,basis[1]));
           p=rotation*p+vec2(13.7,7.9);basis=rotation*basis;weight*=.47;
@@ -50,11 +54,14 @@ export function createReefSurface({THREE:T,scene}) {
       }
       float angularGap(float a,float b){return atan(sin(a-b),cos(a-b));}
       float lightFan(vec2 q,float angle,float spread,float phase){
-        float opening=.28+.72*pow(.5+.5*sin(time*.105+phase),1.4);
-        float sway=sin(time*.047+phase)*.075;
+        float opening=.24+.76*pow(.5+.5*sin(time*.24+phase),1.4);
+        float sway=sin(time*.14+phase)*.065;
         float across=angularGap(atan(q.y,q.x),angle+sway);
         float distance=length(q);
-        return exp(-.5*across*across/(spread*spread))*opening
+        float split=spread*(.31+.13*sin(time*.29+phase));
+        float inner=(across-split)/(spread*.35),outer=(across+split)/(spread*.52);
+        float filament=.36+.40*exp(-.5*inner*inner)+.24*exp(-.5*outer*outer);
+        return exp(-.5*across*across/(spread*spread))*opening*filament
           *smoothstep(.06,.3,distance)*exp(-distance*(.7+murk*1.3));
       }
       float suspendedGrain(vec2 p,float layer){
@@ -77,7 +84,7 @@ export function createReefSurface({THREE:T,scene}) {
         float up=view.y*.978+view.z*.208;
         vec2 surfacePoint=view.xz/max(up,.24);
         surfacePoint=surfacePoint*swell.z+swell.xy*.018;
-        float flow=time*(.065+storm*.035);
+        float flow=time*(.095+storm*.045);
         vec2 warp=vec2(sin(surfacePoint.y*3.7+flow*.7)+sin(surfacePoint.x*2.1-flow*.4),
           cos(surfacePoint.x*3.1-flow*.6)+sin(surfacePoint.y*2.5+flow*.5))*.15;
         vec2 q=surfacePoint+warp+vec2(flow*.27,-flow*.18);
@@ -117,7 +124,7 @@ export function createReefSurface({THREE:T,scene}) {
           +lightFan(ray,-2.18,.20,2.9)*.7
           +lightFan(ray,-.96,.15,4.7)*.65;
         // Wide, fading shafts suggest a lit water column without ray marching.
-        color+=mix(windowColor,sunColor,.48)*fans*.34*sunlight*(1.0-night*.75);
+        color+=mix(windowColor,sunColor,.48)*fans*.42*sunlight*(1.0-night*.75);
         float grain=suspendedGrain(p+swell.xy*.009,0.0)
           +suspendedGrain(p*.83-swell.xy*.006,1.0)*.45;
         color+=mix(rimColor,sunColor,.38)*grain*drift*(.28+halo*.8);

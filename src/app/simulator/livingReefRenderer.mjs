@@ -8,7 +8,7 @@ import { createReefBackdrop } from "./livingReefBackdrop.mjs";
 import { createReefCaustics } from "./livingReefCaustics.mjs";
 import { createReefLighting } from "./livingReefLighting.mjs";
 import { createReefAtmosphere } from "./livingReefAtmosphere.mjs";
-import { coralDimensions, reefViewport, REEF_SUN_TO_LIGHT } from "./livingReefCalibration.mjs";
+import { reefViewport, REEF_SUN_TO_LIGHT } from "./livingReefCalibration.mjs";
 import { stormLightning } from "./livingReefWeather.mjs";
 import { createReefMotion } from "./livingReefMotion.mjs";
 import { createReefSharkPose } from "./livingReefSharkPose.mjs";
@@ -18,14 +18,29 @@ import { createReefTransition } from "./livingReefTransition.mjs";
 import { createReefCameras } from "./livingReefCamera.mjs";
 import { createReefSurface } from "./livingReefSurface.mjs";
 import { createReefPlatform } from "./livingReefPlatform.mjs";
-import { createReefCameraNet } from "./livingReefCameraNet.mjs";
+import { createReefCameraNet, createReefNetContactSampler } from "./livingReefCameraNet.mjs";
+import { createCoralGrowth, coralGrowthTransform, measureCoralBase } from "./livingReefCoralGrowth.mjs";
+import { resolveReefModel, reefAssetCoverage } from "./livingReefAssets.mjs";
+import { createAuthoredFishSwim } from "./livingReefAuthoredSwim.mjs";
+import { createAuthoredJellySwim } from "./livingReefJelly.mjs";
+import { createReefFishPose, createReefClipSteering } from "./livingReefFishPose.mjs";
+import { createReefRayPose } from "./livingReefRayPose.mjs";
+import { createCetaceanPose } from "./livingReefCetaceanPose.mjs";
+import { habitatAdded, habitatLight, reefPopulation } from "./livingReefEcology.mjs";
+import { coralSlotDimensions, coralSlotPlacement, coralSlotYaw } from "./livingReefLedge.mjs";
+import { createReefGroundPose, groundStroke, placeGroundLife, updateGroundLife, createMorayCrevice, groundHabitatSites } from "./livingReefGround.mjs";
+import { createColonySite } from "./livingReefContacts.mjs";
+import { swimmerScale } from "./livingReefScale.mjs";
+
+import { createStrikeDirector } from './livingReefStrike.mjs';
+import { platformLanes } from './livingReefPassage.mjs';
 
 const TAU = Math.PI * 2;
 const ASSET_MANIFEST = "/models/reef/manifest.json";
 const color = value => new T.Color(value);
 const viewMode = state => state.cameraView==='platform'?(state.arena==='reef'?'platform':'surface'):state.cameraView==='surface'?'surface':'top-down';
 const sceneKey = state => `${state.arena}:${state.theme.id}:${viewMode(state)}`;
-const copyState = state => ({...state,snapshot:{corals:state.snapshot.corals.map(entry=>({...entry})),creatures:state.snapshot.creatures.map(entry=>({...entry}))}});
+const schoolNames = { fish:'yellow-tang', herring:'tripo-herring', krill:'procedural-krill', 'blue-tang-school':'blue-tang' };
 
 export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
@@ -39,6 +54,12 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
   const veil=document.createElement('div');
   Object.assign(veil.style,{position:'absolute',inset:'0',background:'#04162c',opacity:'0',pointerEvents:'none',zIndex:'1'});
   veil.setAttribute('aria-hidden','true');host.appendChild(veil);
+  const bloom = document.createElement('div');
+  Object.assign(bloom.style,{position:'absolute',inset:'-20%',pointerEvents:'none',opacity:'0',
+    background:'radial-gradient(ellipse closest-side at 50% 54%,#fffefa 0%,#fffbd2 22%,#bffff1 45%,#6de9fc 61%,#bcffffaa 69%,#eaffffdf 70%,#6be7fd66 72%,transparent 100%)'});
+  bloom.setAttribute('aria-hidden','true');host.appendChild(bloom);
+  let celebration = -Infinity;
+  const revealActors=new Set(),revealSchools=new Set();
   const scene = new T.Scene();
   let worldWidth = 32, worldDepth = 48;
   const caustics=createReefCaustics({THREE:T});
@@ -63,7 +84,7 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
   surfaceFill.visible=false;scene.add(surfaceFill,surfaceFill.target);
   const seabed = new T.Group(), reef = new T.Group(), life = new T.Group();
   scene.add(seabed, reef, life);
-  let state = copyState(initial), requestedState=state, stopped = false, lost = false, clock = 0, previousFrame = 0, previousTransitionFrame=0, frame = 0, dirty = true, previousMoving;
+  let state = reefPopulation(initial), requestedState=state, stopped = false, lost = false, clock = 0, previousFrame = 0, previousTransitionFrame=0, frame = 0, dirty = true, previousMoving;
   let renderCount=0,shadowFrameCount=0,lastMetrics=0,frameTotal=0,frameSamples=0,frameMax=0;
   let sunlightBase=initial.theme.brightness;
   let visible = true, environment = null, environmentBounds=null;
@@ -83,16 +104,25 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     if(stopped)return;
     if(arenaChanged||cameraChanged){
       motion.reset();wildlifeEffects.reset();cameraNets.reset();
-      for(const record of creatures.values())record.born=clock;
+      for(const record of creatures.values()){record.born=clock;record.arrival=false;}
       for(const record of corals.values())record.born=clock;
       for(const record of ambientPredators){record.born=clock;record.active=false;}
     }
-    syncModels();anchorCorals();dirty=true;
+    syncModels();dirty=true;
   },onError:()=>{if(!stopped)onStatus('fallback');}});
   const creatures = new Map(), corals = new Map();
-  const templates = new Map(), pendingLoads = new Set(), retired = new T.Group();
+  const colonySites = [], anemones = [], coralSurfaces = new Map();
+  let ledgeHeight;
+  const platformFloor = (x,z) => {
+    const grid=platformDefinition?.netContactGrid;
+    if(!grid||!ledgeHeight)return .22;
+    return ledgeHeight(T.MathUtils.clamp(x,grid.minX,grid.maxX),T.MathUtils.clamp(z,grid.minZ,grid.maxZ));
+  };
+  const templates = new Map(), pendingLoads = new Map(), retired = new T.Group();
   const environmentCorals=[];
-  let tropicalSchool=null,herringSchool=null;
+  const schools = new Map();
+  let activeSchools = [];
+  const newPlays = new Set();
   let modelDefinitions = [];
   // Assets are decoded during preparation; no remote decoder or runtime WASM is needed.
   const loader = new GLTFLoader();
@@ -130,30 +160,47 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
   const decoMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.95});
   if(decoParts.length)decorative.add(new T.Mesh(mergeGeometries(decoParts),decoMat)); decoParts.forEach(g=>g.dispose());
 
-  const fishGeometry=createSchoolFishGeometry({bodyLength:.45,profile:'baitfish'});
   const krillGeometry=createSchoolFishGeometry({bodyLength:.45,profile:'krill'});
-  const fishMaterial=new T.MeshStandardMaterial({color:"#c5e3d4",metalness:.3,roughness:.45});
+  const fishMaterial=new T.MeshStandardMaterial({color:"#efb394",metalness:.3,roughness:.45});
   atmosphere.applyMaterial(fishMaterial,{creature:true});
-  const school=new T.InstancedMesh(fishGeometry,fishMaterial,REEF_SCHOOL_CAPACITY); school.instanceMatrix.setUsage(T.DynamicDrawUsage); life.add(school);
+  const school=new T.InstancedMesh(krillGeometry,fishMaterial,REEF_SCHOOL_CAPACITY);
+  school.instanceMatrix.setUsage(T.DynamicDrawUsage);school.visible=false;life.add(school);
+  schools.set('krill',[school]);
   const ambientPredators=Array.from({length:3},(_,i)=>{
     const group=new T.Group();group.visible=false;life.add(group);
     return {group,visual:null,asset:null,seed:reefHash(`murky-predator-${i}`),born:0,entry:{id:`murky-predator-${i}`,cardId:'reef-shark',species:'shark',large:true,seed:reefHash(`murky-predator-${i}`)}};
   });
 
-  const resolveDefinition = entry => modelDefinitions.find(d=>d.cardIds?.includes(entry.cardId))
-    ?? modelDefinitions.find(d=>d.generic===true&&(d.key===entry.species||d.key===entry.form));
+  const resolveDefinition = entry => resolveReefModel(modelDefinitions,entry,{allowGeneric:!state.requireBaked});
+  const dimensionsForCoral = entry => coralSlotDimensions(entry,{
+    view:viewMode(state),width:worldWidth,depth:worldDepth,definitions:modelDefinitions,habitat:state.coralHabitat,
+  });
+  const assignedModelReady = (entry,record) => {
+    const definition=resolveDefinition(entry);
+    if(!definition)return !state.requireBaked;
+    return !!record.visual.userData.authored&&(record.asset===definition.url||record.asset===definition.lod?.url);
+  };
 
-  function prepareModel(gltf, definition, isCoral = false, seed = .5) {
+  function prepareModel(gltf, definition, isCoral = false, seed = .5, cardId = definition.key) {
     const wrapper=new T.Group(); const object=cloneSkeleton(gltf.scene); wrapper.add(object);
+    const groundController = ['crab','moray'].includes(definition.groundProfile)
+      ? createReefGroundPose({THREE:T,object,profile:definition.groundProfile,cardId,seed}) : null;
     object.traverse(mesh=>{
       if(!mesh.isMesh)return;
       mesh.castShadow=false;mesh.receiveShadow=false;
       const cloneMaterial=material=>{
         const copy=material.clone();
+        // Tripo's packed material maps often assign substantial metallic
+        // response to scales and skin. This scene has no reflected sky probe.
+        if(!isCoral&&'metalness' in copy)copy.metalness=Math.min(.06,copy.metalness);
+        // Compensate for the very low linear reflectance of the navy scans.
+        if(['blue-tang','blue-tang-school','french-angelfish'].includes(definition.key))copy.color?.multiplyScalar(2.35);
         // A tiny eye shell does not warrant a second full-scene transmission
         // pass on a phone. Keep the source model intact and show its iris.
         if(/cornea/i.test(copy.name)&&copy.transmission){copy.transmission=0;copy.transparent=true;copy.opacity=.12;copy.depthWrite=false;}
-        if(copy.color)copy.userData.reefBaseColor=copy.color.clone();caustics.applyMaterial(copy);atmosphere.applyMaterial(copy,{bleachable:isCoral,creature:!isCoral});return copy;
+        if(copy.color)copy.userData.reefBaseColor=copy.color.clone();caustics.applyMaterial(copy);atmosphere.applyMaterial(copy,{bleachable:isCoral,creature:!isCoral});
+        if(definition.groundProfile&&!groundController)groundStroke(copy,definition.groundProfile,seed,reefTime);
+        return copy;
       };
       mesh.material=Array.isArray(mesh.material)?mesh.material.map(cloneMaterial):cloneMaterial(mesh.material);
     });
@@ -163,28 +210,43 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     // measured; otherwise normalization can stretch the shark across the view.
     object.traverse(mesh=>{if(mesh.isSkinnedMesh)mesh.skeleton.update();});
     const box=new T.Box3().setFromObject(object), size=box.getSize(new T.Vector3()), center=box.getCenter(new T.Vector3());
-    if(isCoral)center.y=box.min.y;
+    if(isCoral||definition.groundProfile)center.y=box.min.y;
     const scale=2/Math.max(size.x,size.y,size.z,.001);
     object.position.sub(center); wrapper.scale.setScalar(scale);
     const container=new T.Group();container.add(wrapper);
-    const poseController=definition.key==='shark'?createReefSharkPose({THREE:T,object,seed}):
-      definition.key==='whale'?createWhalePose({THREE:T,object}):null;
+    const poseController=definition.key==='shark'||definition.swimRig==='moorea-shark'?createReefSharkPose({THREE:T,object,seed}):
+      definition.key==='whale'?createWhalePose({THREE:T,object,seed}):
+      definition.swimRig==='reef-fish-v1'?createReefFishPose({THREE:T,object,seed,profile:definition.swimProfile}):
+      definition.swimRig==='reef-ray-v1'?createReefRayPose({THREE:T,object,seed}):
+      definition.swimRig==='cetacean'?createCetaceanPose({THREE:T,object,seed,profile:definition.swimProfile}):
+      definition.key==='jellyfish'?createAuthoredJellySwim({THREE:T,object,seed,anatomy:definition.anatomy}):
+      definition.vertexSwim?createAuthoredFishSwim({THREE:T,object,seed,profile:definition.vertexSwim}):null;
     const mixers=[];
     if(!poseController&&gltf.animations?.length){const mixer=new T.AnimationMixer(object);mixer.clipAction(gltf.animations[0]).play();mixers.push(mixer);}
+    if(mixers.length&&['cleaner-wrasse','lionfish'].includes(definition.key)){
+      container.userData.clipSteering=createReefClipSteering(T,object);
+    }
     container.userData.poseController=poseController;
+    container.userData.groundController=groundController;
     container.userData.mixers=mixers;container.userData.authored=true;
     return container;
   }
 
   function loadDefinition(definition) {
-    if(!definition?.url || templates.has(definition.url) || pendingLoads.has(definition.url))return;
-    pendingLoads.add(definition.url);
-    loader.load(definition.url,gltf=>{
-      pendingLoads.delete(definition.url);
-      if(stopped){disposeTree(gltf.scene);return;}
-      templates.set(definition.url,gltf);syncModels();dirty=true;
-      if(definition.key==="fish"||definition.key==="herring")prepareSchool(gltf,definition);
-    },undefined,()=>{pendingLoads.delete(definition.url);});
+    if(!definition?.url)return false;
+    const {url}=definition;
+    if(templates.has(url))return true;
+    if(pendingLoads.has(url))return pendingLoads.get(url);
+    const request=loader.loadAsync(url).then(gltf=>{
+      if(stopped){disposeTree(gltf.scene);return false;}
+      templates.set(url,gltf);
+      if(Object.hasOwn(schoolNames,definition.key))prepareSchool(gltf,definition);
+      if(definition.key==='jellyfish')wildlifeEffects.setJellyModel(gltf.scene,definition.anatomy);
+      syncModels();dirty=true;
+      return true;
+    },()=>false).finally(()=>pendingLoads.delete(url));
+    pendingLoads.set(url,request);
+    return request;
   }
 
   function replaceAuthored(entry, record) {
@@ -192,7 +254,7 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     let definition=resolveDefinition(entry);
     // Keep a whale crossing close to the camera at full detail. Mid-distance
     // animals use the prepared LOD, with the same rig/clip and silhouette.
-    const projectedMetres=entry.stage===undefined?(entry.large?6.6:4.8):coralDimensions(entry.form,entry.stage).diameter;
+    const projectedMetres=entry.stage===undefined?(definition?.groundProfile?1:2*swimmerScale(entry,viewMode(state),worldWidth)):dimensionsForCoral(entry).diameter;
     const projectedPixels=viewMode(state)!=='top-down'?cameras.projectedPixels(record.group.position,projectedMetres):projectedMetres*host.clientWidth/worldWidth;
     if(definition?.lod?.url && entry.species!=="whale" && projectedPixels<(definition.lod.maxProjectedPixels??220)) definition={...definition,...definition.lod};
     if(!definition || record.asset===definition.url)return;
@@ -200,9 +262,9 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     if(!template){loadDefinition(definition);return;}
     const firstAuthored=!record.visual.userData.authored;
     record.group.remove(record.visual); releaseVisual(record.visual);
-    record.visual=prepareModel(template,definition,entry.stage!==undefined,entry.seed);record.asset=definition.url;
+    record.visual=prepareModel(template,definition,entry.stage!==undefined,entry.seed,entry.cardId);record.asset=definition.url;
     record.group.add(record.visual);
-    if(firstAuthored){record.born=clock;motion.resetCreature(record.group);}
+    if(firstAuthored){record.born=clock;motion.resetCreature(record.group);record.growth?.restart(clock);}
     if(entry.stage!==undefined)measureCoral(record);
   }
 
@@ -229,18 +291,7 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
   }
 
   function measureCoral(record) {
-    record.visual.scale.setScalar(1);record.visual.updateMatrixWorld(true);
-    // Measure in the visual's own space, independent of its parent growth.
-    const inverse=new T.Matrix4().copy(record.group.matrixWorld).invert();
-    const box=new T.Box3(),point=new T.Vector3();
-    record.visual.traverse(mesh=>{
-      if(!mesh.isMesh)return;
-      mesh.geometry.computeBoundingBox();
-      const bounds=mesh.geometry.boundingBox,transform=new T.Matrix4().multiplyMatrices(inverse,mesh.matrixWorld);
-      for(const x of [bounds.min.x,bounds.max.x])for(const y of [bounds.min.y,bounds.max.y])for(const z of [bounds.min.z,bounds.max.z])box.expandByPoint(point.set(x,y,z).applyMatrix4(transform));
-    });
-    const size=box.getSize(new T.Vector3());
-    record.baseSize={diameter:Math.max(size.x,size.z,.001),height:Math.max(size.y,.001)};
+    record.baseSize=measureCoralBase(record.visual);
   }
 
   function releaseVisual(visual) {
@@ -248,42 +299,82 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     visual.userData.swimController?.dispose();
     for(const mixer of visual.userData.mixers??[]){mixer.stopAllAction();mixer.uncacheRoot(mixer.getRoot());}
     if(!visual.userData.authored){disposeTree(visual);return;}
+    visual.userData.groundController?.dispose();
     // Clones own their materials; their geometry and textures belong to the cache.
     const materials=new Set(),skeletons=new Set();
     visual.traverse(obj=>{if(obj.isSkinnedMesh)skeletons.add(obj.skeleton);for(const m of [obj.material].flat().filter(Boolean))materials.add(m);});
     materials.forEach(m=>m.dispose());skeletons.forEach(skeleton=>skeleton.dispose());
   }
 
+  const strike=createStrikeDirector({THREE:T,life,host,release:releaseVisual,scatter:(...args)=>motion.scatter(...args),
+    createActor(entry){
+      let definition=resolveDefinition(entry);
+      if(!definition)return null;
+      if(!templates.has(definition.url)&&definition.lod?.url)definition={...definition,...definition.lod};
+      const template=templates.get(definition.url);
+      if(!template)return null;
+      const group=new T.Group(),visual=prepareModel(template,definition,false,entry.seed,entry.cardId);
+      group.add(visual);
+      return {group,visual,span:creatures.get(entry.id)?.ground?.span??2*swimmerScale(entry,viewMode(state),worldWidth)};
+    }});
+
   function syncModels() {
+    const players=state.snapshot.creatures.filter(entry=>entry.side!=='habitat');
+    const coverage=reefAssetCoverage({...state.snapshot,creatures:players},modelDefinitions);
+    host.dataset.reefMissingModels=coverage.missing.join(',');
     for(const entry of state.snapshot.corals){
       let record=corals.get(entry.id);
       if(!record){
-        const group=new T.Group(), visual=makeCoral(entry.form,entry.seed);group.add(visual);reef.add(group);
+        const group=new T.Group(), visual=state.requireBaked?new T.Group():makeCoral(entry.form,entry.seed);group.add(visual);reef.add(group);
         visual.traverse(obj=>{for(const material of [obj.material].flat().filter(Boolean)){caustics.applyMaterial(material);atmosphere.applyMaterial(material,{bleachable:true});}});
-        group.rotation.y=entry.seed*TAU;
-        record={group,visual,born:clock,stage:entry.stage};group.updateMatrixWorld(true);measureCoral(record);corals.set(entry.id,record);
+        // Face the broad side of the elkhorn fan toward the ledge camera.
+        group.rotation.y=coralSlotYaw(entry);
+        record={group,visual,born:clock,stage:entry.stage,growth:createCoralGrowth({dimensions:dimensionsForCoral(entry),clock,seed:entry.seed})};group.updateMatrixWorld(true);measureCoral(record);corals.set(entry.id,record);
       }
+      record.growth.setTarget(dimensionsForCoral(entry),clock);
+      // The two cameras use different physical scales. Change scale under
+      // the camera fade rather than growing through the neighbouring slots.
+      if(record.view && record.view!==viewMode(state))record.growth.sample(clock,{immediate:true});
+      record.view=viewMode(state);
       record.stage=entry.stage;record.entry=entry;replaceAuthored(entry,record);
     }
     for(const [id,record] of corals)if(!state.snapshot.corals.some(e=>e.id===id)){reef.remove(record.group);releaseVisual(record.visual);corals.delete(id);}
     for(const entry of state.snapshot.creatures){
+      if(entry.side==='habitat'&&!resolveDefinition(entry))continue;
       let record=creatures.get(entry.id);
-      if(!record){const group=new T.Group(),visual=makeCreature(entry.species,entry.seed);visual.traverse(obj=>{for(const material of [obj.material].flat().filter(Boolean)){caustics.applyMaterial(material);atmosphere.applyMaterial(material,{creature:true});}});group.add(visual);life.add(group);record={group,visual,born:clock,entry};creatures.set(entry.id,record);}
-      record.entry=entry;replaceAuthored(entry,record);
+      if(!record){
+        const group=new T.Group(),visual=state.requireBaked?new T.Group():makeCreature(entry.species,entry.seed);
+        visual.traverse(obj=>{for(const material of [obj.material].flat().filter(Boolean)){caustics.applyMaterial(material);atmosphere.applyMaterial(material,{creature:true});}});
+        group.add(visual);life.add(group);
+        record={group,visual,born:clock,entry,arrival:newPlays.delete(entry.id)};
+        creatures.set(entry.id,record);
+      }
+      record.entry=entry;record.groundProfile=resolveDefinition(entry)?.groundProfile;replaceAuthored(entry,record);
+      if(record.groundProfile==='moray')record.crevice??=createMorayCrevice({THREE:T,scene:life});
     }
-    for(const [id,record] of creatures)if(!state.snapshot.creatures.some(e=>e.id===id)){motion.resetCreature(record.group);life.remove(record.group);releaseVisual(record.visual);creatures.delete(id);}
-    if(state.theme.school&&!state.theme.krill&&!herringSchool)loadDefinition(modelDefinitions.find(definition=>definition.key==='herring'));
+    for(const [id,record] of creatures)if(!state.snapshot.creatures.some(e=>e.id===id)){motion.resetCreature(record.group);record.crevice?.dispose();life.remove(record.group);releaseVisual(record.visual);creatures.delete(id);}
+    activeSchools=[];
+    for(const pieces of schools.values())for(const part of pieces)part.visible=false;
+    for(const request of state.schools){
+      const {key}=request,meshes=schools.get(key);
+      if(!meshes){loadDefinition(modelDefinitions.find(definition=>definition.key===key));continue;}
+      for(const part of meshes)part.visible=true;
+      const krill=key==='krill',herring=key==='herring';
+      activeSchools.push({...request,meshes,seed:reefHash(key),profile:krill?'krill':herring?'herring':'tang',
+        schooling:true,bodyLength:krill?.45:2,scaleMin:krill?.5:herring?.18:.15,scaleMax:krill?.7:herring?.315:.23});
+    }
+    if(state.theme.jelly&&wildlifeEffects.jellySource!=='authored')loadDefinition(modelDefinitions.find(definition=>definition.key==='jellyfish'));
     positionCorals();
     anchorCorals();
     syncAmbientPredators();
   }
 
   function positionCorals() {
-    if(viewMode(state)==='platform'&&platformFrame){anchorCorals();return;}
-    const halfWidth=Math.max(1,worldWidth/2-2.5),halfDepth=Math.max(2,worldDepth/2-2.5);
+    if(viewMode(state)==='platform'&&platformFrame)return;
     for(const {group,entry} of corals.values()){
-      group.position.x=(reefHash(`${entry.id}:x`)*2-1)*halfWidth;
-      group.position.z=(entry.side==="player"?1:-1)*(1.8+entry.seed*(halfDepth-1.8));
+      const anchor=coralSlotPlacement(entry,{view:'top-down',width:worldWidth,depth:worldDepth});
+      if(!anchor)continue;
+      group.position.fromArray(anchor.position);
       group.userData.reefFloorOrigin={x:group.position.x,z:group.position.z};
     }
   }
@@ -317,10 +408,14 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     modelDefinitions=Array.isArray(manifest.models)?manifest.models:Object.entries(manifest.models??{}).map(([key,value])=>({key,...value}));
     caustics.load(manifest.lighting?.caustics?.url,()=>{dirty=true;});
     syncModels();
-    loadDefinition(modelDefinitions.find(d=>d.key==="fish"));
     bakedFrames=manifest.environment?.baked??null;
     bakedArenas=manifest.environment?.arenas??null;
     platformDefinition=manifest.environment?.platform??null;
+    if(platformDefinition?.netContactGrid){
+      // Net knot corrections are specific to cord contacts. Walkers follow
+      // the continuous bilinear terrain across each step.
+      ledgeHeight=createReefNetContactSampler({...platformDefinition.netContactGrid,corrections:[]});
+    }
     if(bakedFrames){selectBakedFrame();return;}
     if(state.requireBaked){onStatus("unconfigured");return;}
     onStatus("ready");
@@ -379,21 +474,37 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
       const geometry=mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
       const part=new T.InstancedMesh(geometry,mesh.material,REEF_SCHOOL_CAPACITY);part.instanceMatrix.setUsage(T.DynamicDrawUsage);pieces.push(part);life.add(part);
     });
-    if(definition.key==='herring')herringSchool=pieces;else tropicalSchool=pieces;
+    schools.set(definition.key,pieces);
     retired.add(normalized);dirty=true;
   }
 
   function anchorCorals() {
+    plantColonies();
+    const platform=viewMode(state)==='platform'&&!!platformFrame;
+    colonySites.length=0;
+    for(const record of corals.values()){
+      if(platform&&!record.group.userData.platformAnchored)continue;
+      if(state.requireBaked&&!resolveDefinition(record.entry))continue;
+      const site=record.contact??=createColonySite(record,coralSurfaces);
+      const {x,y,z}=record.group.position, {cardId,form}=record.entry;
+      const target=dimensionsForCoral(record.entry);
+      Object.assign(site,{x,y,z,cardId,form,targetRadius:target.diameter*.5,targetHeight:target.height});
+      colonySites.push(site);
+    }
+    const context={camera,platform,corals:colonySites,anemones,width:worldWidth,depth:worldDepth,
+      overhead:viewMode(state)==='top-down'&&state.arena!=='open-ocean',floor:platform?platformFloor:sampleFloor};
+    motion.setReefSites(context);
+    const grounded=[...creatures.values()].filter(record=>record.groundProfile);
+    if(grounded.length)placeGroundLife(T,grounded,context);
+  }
+
+  function plantColonies() {
     if(viewMode(state)==='platform'&&platformFrame){
       cameraNets.configure({camera,calibration:platformFrame,contactGrid:platformDefinition.netContactGrid});
-      const anchors=platformDefinition.anchors??[];
-      const candidates=anchors.filter(anchor=>{
-        const p=new T.Vector3().fromArray(anchor.position).project(camera);
-        return Math.abs(p.x)<.84&&p.y>-.80&&p.y<.05&&p.z>-1&&p.z<1;
-      });
-      let index=0;
-      for(const {group} of corals.values()){
-        const anchor=candidates[index++];group.userData.platformAnchored=!!anchor;
+      for(const record of corals.values()){
+        const {group,entry}=record;
+        const anchor=coralSlotPlacement(entry,{view:'platform',width:worldWidth,depth:worldDepth,floor:platformFloor});
+        group.userData.platformAnchored=!!anchor;
         if(!anchor)continue;
         group.position.fromArray(anchor.position);group.position.y-=.008;
         group.userData.reefGroundY=group.position.y;
@@ -406,8 +517,11 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
         let x=origin.x,z=origin.z,y=backdrop.heightAt(x,z,worldWidth,worldDepth),score=y;
         // Source height includes existing colonies. Seek a nearby low surface
         // instead of stacking a new coral on top of a captured coral crown.
+        // Keep the search within this slot's unused border, even on a very
+        // narrow split-screen viewport with all neighbouring types present.
+        const margin=Math.min(.83,worldWidth*.016,worldDepth*.014);
         for(let i=0;i<16;i++){
-          const radius=.18+Math.sqrt(i/15)*.65,angle=i*2.39996;
+          const radius=(.2+.8*Math.sqrt(i/15))*margin,angle=i*2.39996;
           const nx=origin.x+Math.cos(angle)*radius,nz=origin.z+Math.sin(angle)*radius;
           const ny=backdrop.heightAt(nx,nz,worldWidth,worldDepth),candidate=ny+radius*.08;
           if(candidate<score){x=nx;z=nz;y=ny;score=candidate;}
@@ -416,7 +530,10 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
       }
       return;
     }
-    if(!environment)return;
+    if(!environment){
+      for(const {group} of corals.values()){group.position.y=floor.position.y;group.userData.reefGroundY=floor.position.y;}
+      return;
+    }
     environment.updateMatrixWorld(true);
     const ground=[];environment.traverse(mesh=>{if(mesh.isMesh&&/Sand|Limestone|Substrate|Carbonate|Bank|Ledge/i.test(mesh.name))ground.push(mesh);});
     if(!ground.length)return;
@@ -444,14 +561,15 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
       const f=new T.Vector3().fromArray(platformFrame.camera.forward),yaw=Math.atan2(-f.x,-f.z);
       const laneWidth=distance=>cameras.frustumAtViewDepth(distance,'platform').width*1.06;
       motion.setRouteProfile({origin:[camera.position.x,0,camera.position.z],yaw,
-        creatures:{shark:{center:[0,0,-30],width:laneWidth(40),depth:18,speed:1.9,sideEntriesOnly:true},whale:{center:[0,0,-62],width:laneWidth(80),depth:14,speed:2.4},default:{center:[0,0,-12],width:laneWidth(18),depth:8,speed:.7,sideEntriesOnly:true}},
+        creatures:platformLanes(laneWidth),
         school:{center:[0,0,-10],width:15,depth:8,heightOffset:-4.7}});
     }else motion.setRouteProfile(null);
     const nearSchool=viewMode(state)==='surface'?cameras.frustumAtHeight(9.5):null;
     motion.setSchoolBounds(nearSchool?{...nearSchool,width:nearSchool.width*.9,depth:nearSchool.depth*.9}:null);
-    wildlifeEffects.resize(worldWidth,worldDepth);wildlifeEffects.refreshTerrain();
-    fitEnvironment();positionCorals();anchorCorals();
+    wildlifeEffects.resize(worldWidth,worldDepth);wildlifeEffects.setCamera(camera,viewMode(state));wildlifeEffects.refreshTerrain();
+    fitEnvironment();
     if(bakedReady)syncModels();
+    else {positionCorals();anchorCorals();}
     selectBakedFrame();
   }
   const resizeObserver=new ResizeObserver(resize);resizeObserver.observe(host);resize();
@@ -484,6 +602,9 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     if(!moving&&!dirty)return;
     dirty=false;if(moving)clock+=delta;
     const theme=state.theme, blend=moving?Math.min(1,delta*1.5):1;
+    const bloomAge=clock-celebration;
+    const awaitingReveal=moving&&bloomAge<.50&&state.thriving;
+    if(!awaitingReveal){revealActors.clear();revealSchools.clear();}
     const lookingUp=viewMode(state)==='surface',platformView=viewMode(state)==='platform',useBaked=bakedReady&&!lookingUp&&!platformView;
     if(useBaked||lookingUp||platformView){scene.background=null;renderer.setClearColor(0,0);}else{if(!scene.background)scene.background=color(theme.water);scene.background.lerp(color(theme.water),blend);}
     backdrop.visible=useBaked;backdrop.update({theme,clock,moving,arena:state.arena});
@@ -506,8 +627,14 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     sunlightBase=T.MathUtils.lerp(sunlightBase,theme.brightness,blend);
     sun.intensity=(theme.id==='midnight'?0:sunlightBase)+stormLight*4.2;
     sun.color.lerp(color(theme.light),blend);ambient.intensity=theme.id==='midnight'?.42:lookingUp?(state.arena==='deep'?1.0:1.8):platformView?1.65:state.arena==="deep"?.65:1.15;
-    ambient.groundColor.set(lookingUp||platformView?'#408caf':'#3b584c');surfaceFill.visible=lookingUp;
-    surfaceFill.intensity=state.arena==='deep'?.35:.8;
+    ambient.groundColor.set(lookingUp||platformView?'#408caf':'#3b584c');surfaceFill.visible=lookingUp||platformView;
+    // The platform looks into the sun. A broad, cool bounce from the shelf
+    // keeps the camera-facing skin readable without adding a shadow pass.
+    if(platformView){
+      surfaceFill.position.copy(camera.position);
+      camera.getWorldDirection(surfaceFill.target.position).multiplyScalar(12).add(camera.position);
+    }else if(lookingUp){surfaceFill.position.set(0,1,4);surfaceFill.target.position.set(0,14,0);}
+    surfaceFill.intensity=state.arena==='deep'?.35:platformView?Math.min(1.22,theme.brightness*.53):.8;
     floor.visible=!lookingUp&&!platformView&&!useBaked&&state.arena!=="open-ocean";reef.visible=!lookingUp&&state.arena!=="open-ocean";
     decorative.visible=!platformView&&!useBaked&&!environment;
     if(environment){environment.visible=state.arena==="reef";decorative.visible=state.arena==="deep";}
@@ -518,13 +645,16 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     if(environment)environment.traverse(obj=>{if(obj.isMesh)for(const m of [obj.material].flat()){if(!m?.userData.reefBaseColor)continue;m.color.copy(m.userData.reefBaseColor).lerp(coralTint,theme.bleach?.9:theme.disease?.65:0);}});
     for(const item of environmentCorals){item.object.rotation.x=item.x;item.object.rotation.z=item.z;}
     for(const record of corals.values()){
-      const dimensions=coralDimensions(record.entry.form,record.stage);
-      const arrival=reduced()||state.paused?1:Math.min(1,Math.max(0,(clock-record.born)/(2.1+record.entry.seed)));
-      const settled=arrival*arrival*(3-2*arrival);
-      record.group.scale.setScalar(.85+.15*settled);
-      record.group.position.y=(record.group.userData.reefGroundY??0)+(1-settled)*5;
-      record.group.visible=arrival>0&&(!platformView||record.group.userData.platformAnchored)&&(!resolveDefinition(record.entry)||record.visual.userData.authored);
-      record.visual.scale.set(dimensions.diameter/record.baseSize.diameter,dimensions.height/record.baseSize.height,dimensions.diameter/record.baseSize.diameter);
+      const dimensions=record.growth.sample(clock,{immediate:reduced()||state.paused});
+      const growth=coralGrowthTransform(dimensions,record.baseSize);
+      record.group.position.y=record.group.userData.reefGroundY??0;
+      record.group.visible=dimensions.height>0&&(!platformView||record.group.userData.platformAnchored)&&assignedModelReady(record.entry,record);
+      if(record.contact){
+        record.contact.radius=record.group.visible?dimensions.diameter*.5:0;
+        record.contact.height=record.group.visible?dimensions.height:0;
+      }
+      record.visual.scale.set(growth.scaleX,growth.scaleY,growth.scaleZ);
+      record.visual.position.y=growth.offsetY;
       const sway=reefCoralSway(record.entry.form,theme,clock,record.born);
       record.group.rotation.x=sway.x;record.group.rotation.z=sway.z;
       record.visual.traverse(obj=>{for(const m of [obj.material].flat().filter(Boolean)){
@@ -533,19 +663,40 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
       }});
     }
     life.visible=!theme.hideCreatures;
+    // Finish ground placement first, even if a clownfish card preceded its host.
     for(const record of creatures.values()){
-      const {entry,group,visual}=record, age=clock-record.born, whale=entry.species==="whale";
-      // The captured reef uses an orthographic camera: moving the whale upward
-      // changes occlusion/fog but not its projected size. Enlarge its close pass
-      // as well so the higher surface lane reads as closer to the viewer.
-      const scale=whale?(platformView?15:worldWidth*.56):entry.large?3.3:entry.species==="shark"?2.4:.55+entry.seed*.25;
+      if(!record.groundProfile)continue;
+      const {entry,group,visual}=record;
+      record.groundPose=updateGroundLife(record,reduced()?Infinity:clock-record.born,!reduced());
+      if(group.visible&&record.groundPose)visual.userData.groundController?.update(record.groundPose);
+      if(!assignedModelReady(entry,record)||revealActors.has(entry.id))group.visible=false;
+      record.crevice?.update(record);
+    }
+    groundHabitatSites(creatures.values(),{out:anemones});
+    for(const record of creatures.values()){
+      if(record.groundProfile)continue;
+      const {entry,group,visual}=record, age=clock-record.born;
+      if(revealActors.has(entry.id)){group.visible=false;continue;}
+      const scale=swimmerScale(entry,viewMode(state),worldWidth);
       const controller=visual.userData.poseController;
-      const pose=motion.updateCreature(group,entry,{age,scale,articulated:!!controller});
+      const pose=motion.updateCreature(group,entry,{age,scale,articulated:!!controller,
+        arrivalCamera:record.arrival?camera:null,settled:!record.arrival,gaitGlide:controller?.stats?.glide});
       record.pose=pose;
+      // Tie the bow wave to the first visible pass, including a slow whale
+      // above the near plane. Loading a mesh alone must never scare the reef.
+      if(record.arrival&&!record.alarmed&&pose.arriving&&pose.arrivalVisible&&
+        pose.arrivalNoseDistance>=pose.arrivalGateThreshold&&assignedModelReady(entry,record)){
+        record.alarmed=true;
+        motion.scatter(entry.id,{length:pose.bodyLength,species:entry.species,cardId:entry.cardId});
+      }
       controller?.update(pose);
       updateFallbackCreature(visual,pose);
-      if(resolveDefinition(entry)&&!visual.userData.authored)group.visible=false;
-      for(const mixer of visual.userData.mixers??[])if(group.visible&&!theme.hideCreatures)mixer.setTime(pose.swimTime);
+      if(!assignedModelReady(entry,record))group.visible=false;
+      if(group.visible&&!theme.hideCreatures){
+        visual.userData.clipSteering?.restore();
+        for(const mixer of visual.userData.mixers??[])mixer.setTime(pose.swimTime);
+        visual.userData.clipSteering?.apply(pose.fishTurn,pose);
+      }
     }
     ambientPredators.forEach((record,i)=>{
       const {group,visual,seed}=record;
@@ -560,15 +711,17 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
       controller?.update(pose);
       for(const mixer of visual.userData.mixers??[])mixer.setTime(pose.swimTime);
     });
-    const useTropical=!!tropicalSchool&&!theme.school;
-    const useHerring=!!herringSchool&&!!theme.school&&!theme.krill;
-    school.geometry=theme.krill?krillGeometry:fishGeometry;
-    school.visible=!useTropical&&!useHerring;
-    for(const part of tropicalSchool??[])part.visible=useTropical;
-    for(const part of herringSchool??[])part.visible=useHerring;
-    fishMaterial.color.set(theme.krill?"#efb394":state.arena==="deep"?"#54b7df":"#c3dcd4");
-    const schoolProfile=useTropical?'tang':useHerring?'herring':theme.krill?'krill':'baitfish';
-    const schoolFish=motion.updateSchool(useTropical?tropicalSchool:useHerring?herringSchool:[school],{count:theme.hideCreatures?0:theme.fish,bodyLength:useTropical||useHerring?2:.45,scaleMin:useTropical?.15:useHerring?.18:theme.krill?.5:.8,scaleMax:useTropical?.23:useHerring?.315:theme.krill?.7:1.4,schooling:theme.school,krill:theme.krill,profile:schoolProfile});
+    if(!moving||theme.hideCreatures)strike.clear();
+    strike.update(clock,delta,creatures);
+    const schoolFish=motion.updateFlocks(activeSchools);
+    for(const flock of activeSchools)for(const part of flock.meshes)part.visible=!revealSchools.has(flock.key);
+    const light=moving&&state.thriving?habitatLight(bloomAge):0;
+    bloom.style.opacity=String(light);
+    if(light>0)bloom.style.transform='scale('+(.08+2.38*Math.min(1,bloomAge/.58)+bloomAge*.24)+')';
+    host.dataset.habitatLight=light.toFixed(3);
+    host.dataset.habitatActive=String(state.thriving);
+    host.dataset.coralHabitat=String(state.coralHabitat);
+    host.dataset.arrivals=String([...creatures.values()].filter(r=>r.pose?.arriving&&r.group.visible).length);
     renderer.render(scene,camera);
     renderCount++;if(elapsed>0){frameTotal+=elapsed*1000;frameSamples++;frameMax=Math.max(frameMax,elapsed*1000);}
     host.dataset.renderFrame=String(renderCount);host.dataset.shadowFrame=String(shadowFrameCount);
@@ -576,23 +729,30 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     host.dataset.loadedModels=String(templates.size);host.dataset.environment=platformView?'unreal-platform':lookingUp?"underwater-surface":useBaked?"unreal-bake":environment?"moorea":"procedural";
     host.dataset.platformCorals=String(platformView?[...corals.values()].filter(record=>record.group.visible).length:0);
     host.dataset.cameraView=viewMode(state);host.dataset.cameraProjection=camera.isPerspectiveCamera?'perspective':'orthographic';
-    host.dataset.visibleCreatures=String(theme.hideCreatures?0:creatures.size+theme.fish+theme.sharks+(theme.jelly??0));
+    host.dataset.visibleCreatures=String(theme.hideCreatures?0:[...creatures.values()].filter(r=>r.group.visible).length+schoolFish+theme.sharks+(theme.jelly??0));
     host.dataset.causticSource=caustics.uniforms.reefCausticReady.value?"unreal-texture":"analytic";
     host.dataset.shadowCasters='0';
     host.dataset.sceneCondition=theme.id;host.dataset.sceneArena=state.arena;
     host.dataset.murkyPredators=String(ambientPredators.filter(record=>record.group.visible&&record.visual).length);
     host.dataset.lightning=stormLight.toFixed(3);
     host.dataset.jellies=String(wildlifeEffects.activeJellies);
+    host.dataset.jellySource=wildlifeEffects.jellySource;
     host.dataset.fishingNet=String(platformView?cameraNets.visible:wildlifeEffects.activeNet);
     host.dataset.fishingNets=String(platformView?cameraNets.activeNets:wildlifeEffects.activeNets);
     host.dataset.schoolFish=String(schoolFish);host.dataset.sediment=String(waterLighting.activeSediment);
-    host.dataset.schoolGait=schoolProfile;
-    host.dataset.schoolModel=useHerring?'tripo-herring':useTropical?'yellow-tang':theme.krill?'procedural-krill':'procedural-baitfish';
+    host.dataset.schoolGait=activeSchools.map(group=>group.profile).join(',');
+    host.dataset.schoolModel=activeSchools.map(group=>schoolNames[group.key]).join(',');
     if(renderCount%30===1){
+      host.dataset.reefColonies=JSON.stringify(colonySites.map(({id,cardId,x,y,z,radius,height})=>({id,cardId,x,y,z,radius,height})));
+      host.dataset.groundLife=JSON.stringify([...creatures.values()].filter(r=>r.groundPose&&r.group.visible).map(r=>({
+        card:r.entry.cardId,phase:r.groundPose.phase,target:r.groundPose.targetCoralId,
+        x:r.group.position.x,y:r.group.position.y,z:r.group.position.z,span:r.group.scale.x*2,
+      })));
       const activePoses=[...creatures.values(),...ambientPredators].filter(record=>record.visual?.userData.poseController);
       host.dataset.articulatedCreatures=String(activePoses.length);
       host.dataset.swimStrokes=JSON.stringify(activePoses.map(record=>({species:record.entry.species,...record.visual.userData.poseController.stats})));
-      host.dataset.waterColumn=JSON.stringify([...creatures.values(),...ambientPredators].filter(record=>record.pose&&record.group.visible&&!theme.hideCreatures).map(record=>({id:record.entry.id,species:record.entry.species,x:record.group.position.x,y:record.group.position.y,z:record.group.position.z,pitch:record.pose.pitch,heading:record.pose.heading,bodyLength:record.pose.bodyLength,collision:record.pose.collision,avoidanceRisk:record.pose.avoidanceRisk,ascentPhase:record.pose.ascentPhase})));
+      host.dataset.scattering=String([...creatures.values()].filter(r=>r.pose?.scattering).length);
+      host.dataset.waterColumn=JSON.stringify([...creatures.values(),...ambientPredators].filter(record=>record.pose&&record.group.visible&&!theme.hideCreatures).map(record=>({id:record.entry.id,card:record.entry.cardId,species:record.entry.species,home:record.pose.forageTerritory,shelter:record.pose.forageShelter,behaviour:record.pose.hunting??record.pose.foragePhase,x:record.group.position.x,y:record.group.position.y,z:record.group.position.z,pitch:record.pose.pitch,heading:record.pose.heading,bodyLength:record.pose.bodyLength,collision:record.pose.collision,avoidanceRisk:record.pose.avoidanceRisk,ascentPhase:record.pose.ascentPhase})));
       host.dataset.avoidance=JSON.stringify(motion.stats);
     }
     host.dataset.triangles=String(renderer.info.render.triangles);
@@ -601,20 +761,51 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
   syncModels();frame=requestAnimationFrame(render);
   return {
     update(next){
-      const copied=copyState(next),changed=sceneKey(requestedState)!==sceneKey(copied);
+      const copied=reefPopulation(next),changed=sceneKey(requestedState)!==sceneKey(copied);
+      if(bakedReady&&!reduced()&&!copied.reducedMotion&&!copied.paused&&!requestedState.paused){
+        if(!copied.coralHabitat&&habitatAdded(requestedState,copied)){
+          celebration=clock;
+          for(const entry of copied.snapshot.creatures){
+            if(entry.side==='habitat'&&!requestedState.snapshot.creatures.some(old=>old.id===entry.id))revealActors.add(entry.id);
+          }
+          for(const group of copied.schools){
+            if(!requestedState.schools.some(old=>old.key===group.key))revealSchools.add(group.key);
+          }
+        }
+        for(const entry of copied.snapshot.creatures){
+          if(entry.side!=='habitat'&&!requestedState.snapshot.creatures.some(old=>old.id===entry.id))newPlays.add(entry.id);
+        }
+      }
+      if(!copied.thriving||copied.paused||copied.reducedMotion)celebration=-Infinity;
+      for(const id of newPlays)if(!copied.snapshot.creatures.some(entry=>entry.id===id))newPlays.delete(id);
+      strike.sync(copied.strike,copied.onStrikeActive,camera,creatures,clock,
+        bakedReady&&!changed&&!transition.active&&!copied.paused&&!copied.reducedMotion&&!motionQuery.matches&&!copied.theme.hideCreatures);
       requestedState=copied;
+      if(copied.theme.jelly)loadDefinition(modelDefinitions.find(definition=>definition.key==='jellyfish'));
       if(changed&&bakedReady){transition.request();dirty=true;return;}
       if(transition.active&&sceneKey(state)!==sceneKey(copied)){dirty=true;return;}
       const arenaChanged=state.arena!==copied.arena,cameraChanged=viewMode(state)!==viewMode(copied);state=copied;
       if(cameraChanged)resize();
-      if(arenaChanged||cameraChanged)selectBakedFrame();syncModels();anchorCorals();dirty=true;
+      if(arenaChanged||cameraChanged)selectBakedFrame();syncModels();dirty=true;
     },
+    // A standalone replay can warm its two actors without playing cards or
+    // spawning their schools. A match never waits for an asset download.
+    async prepareStrike({attacker,prey}){
+      if(stopped||!bakedReady||state.paused||reduced()||state.theme.hideCreatures||transition.active)return false;
+      const ready=await Promise.all([attacker,prey].map(entry=>loadDefinition(resolveDefinition(entry))));
+      return !stopped&&ready.every(Boolean);
+    },
+    skipStrike(){strike.finish();dirty=true;},
     dispose(){
-      stopped=true;cancelAnimationFrame(frame);resizeObserver.disconnect();intersectionObserver.disconnect();
+      strike.clear();stopped=true;cancelAnimationFrame(frame);resizeObserver.disconnect();intersectionObserver.disconnect();
       document.removeEventListener("visibilitychange",wake);motionQuery.removeEventListener("change",wake);
       renderer.domElement.removeEventListener("webglcontextlost",contextLost);renderer.domElement.removeEventListener("webglcontextrestored",contextRestored);
-      for(const record of [...creatures.values(),...ambientPredators])record.visual?.userData.poseController?.dispose();
-      (school.geometry===fishGeometry?krillGeometry:fishGeometry).dispose();
+      for(const record of [...creatures.values(),...ambientPredators]){
+        record.crevice?.dispose();
+        record.visual?.userData.poseController?.dispose();
+        record.visual?.userData.groundController?.dispose();
+      }
+      bloom.remove();
       transition.dispose();veil.remove();cameraNets.dispose();wildlifeEffects.dispose();motion.dispose();surface.dispose();platform.dispose();waterLighting.dispose();caustics.dispose();backdrop.dispose();if(!decoParts.length)decoMat.dispose();scene.add(retired);for(const gltf of templates.values())scene.add(gltf.scene);disposeTree(scene);
       renderer.dispose();renderer.forceContextLoss();renderer.domElement.remove();
     },

@@ -1,4 +1,5 @@
 import { makeAtmosphereUniforms, reefAtmosphereShader } from './livingReefAtmosphere.mjs';
+import { createAuthoredJellyMeshes } from './livingReefJelly.mjs';
 
 const TAU = Math.PI * 2;
 const MAX_JELLIES = 18;
@@ -70,27 +71,24 @@ const jellyTransform = `
 attribute vec4 jellyPlacement;
 attribute float jellyPhase;
 varying float vPhase;
-vec3 jellyWorld(vec3 local) {
-  float arrival = smoothstep(0.0, 5.2, max(0.0, entranceTime - mod(jellyPhase, 4.0) * .38));
-  vEntrance = smoothstep(0.0, .20, arrival);
+vec3 jellyPlace(vec3 local) {
+  // The scene transition already fades this field in. Start with a populated
+  // water column instead of sending every jelly on the same sideways commute.
+  vEntrance = 1.0;
   float phase = time * 1.65 + jellyPhase;
-  float contraction = pow(.5 + .5 * sin(phase), 2.0);
-  local.xz *= 1.0 - .14 * contraction;
-  local.y *= .86 + .25 * contraction;
   float angle = jellyPhase * .37 + sin(time * .09 + jellyPhase) * .16;
   local.xz = mat2(cos(angle), -sin(angle), sin(angle), cos(angle)) * local.xz;
   vec3 center = vec3(jellyPlacement.x * worldSize.x, jellyPlacement.y, jellyPlacement.z * worldSize.y);
-  // Each moon jelly follows a different edge/depth path into the field.
-  float entrySide = mod(floor(jellyPhase), 3.0);
-  vec2 origin = entrySide < .5 ? vec2(-worldSize.x * .68, center.z * .45)
-    : entrySide < 1.5 ? vec2(worldSize.x * .68, center.z * .45)
-    : vec2(center.x * .65, -worldSize.y * .67);
-  center.xz = mix(origin, center.xz, arrival);
-  center.y += (1.0-arrival) * 6.0;
   center.x += sin(time * .105 + jellyPhase) * .58;
   center.z += cos(time * .083 + jellyPhase * 1.7) * .65;
   center.y += sin(phase - .55) * .12 + sin(time * .23 + jellyPhase) * .25;
   return center + local * jellyPlacement.w;
+}
+vec3 jellyWorld(vec3 local) {
+  float contraction=pow(.5+.5*sin(time*1.65+jellyPhase),2.0);
+  local.xz*=1.0-.14*contraction;
+  local.y*=.86+.25*contraction;
+  return jellyPlace(local);
 }
 `;
 const netTransform = `
@@ -226,6 +224,7 @@ export function createReefWildlifeEffects({ THREE: T, scene, atmosphereUniforms,
     placements.set([((i*.618033989+.12)%1-.5)*.91, 5.2+hash(i+8)*5.5, ((i*.414213562+.31)%1-.5)*.87, .42+hash(i+29)*.74], i*4);
     phases[i] = i*2.399963;
   }
+  const originalPlacements=placements.slice();
   const identity = new T.Matrix4();
   function jellyMesh(geometry, mat, name) {
     geometry.setAttribute('jellyPlacement',new T.InstancedBufferAttribute(placements,4));
@@ -239,6 +238,49 @@ export function createReefWildlifeEffects({ THREE: T, scene, atmosphereUniforms,
     jellyMesh(ribbons(T,4,24),armsMaterial,'MoonJellyOralArms'),
     jellyMesh(ribbons(T,18,16),tentacleMaterial,'MoonJellyTentacles'),
   ];
+  let authoredJellies=null,jellyTemplate=null,jellyCount=0,jellyCamera=null,jellyCameraView='top-down';
+  function refreshJellyPlacement(){
+    placements.set(originalPlacements);
+    if(jellyCamera){
+      jellyCamera.updateMatrixWorld(true);
+      const ray=new T.Vector3(),center=new T.Vector3(),eye=new T.Vector3();jellyCamera.getWorldPosition(eye);
+      const {x:width,y:depth}=uniforms.worldSize.value;
+      for(let i=0;i<MAX_JELLIES;i++){
+        // Spread the field through the calibrated open-water frustum, not the
+        // old top-down XZ rectangle. Heights are world-up; bodies stay upright.
+        const vertical=(i*.414213562+.31)%1;
+        const x=(((i*.618033989+.12)%1)-.5)*1.52,y=jellyCameraView==='surface'?(vertical-.5)*1.36:.03+vertical*.57;
+        ray.set(x,y,.5).unproject(jellyCamera).sub(eye);
+        if(!(ray.y>1e-6))continue;
+        // Looking straight up needs more stand-off: long native tentacles
+        // must not sweep across the low camera or fill the view with strands.
+        const height=jellyCameraView==='surface'?Math.max(18,eye.y+14)+hash(i+8)*10
+          :Math.max(8,eye.y+4)+hash(i+8)*4.2;
+        center.copy(eye).addScaledVector(ray,(height-eye.y)/ray.y);
+        if(!center.toArray().every(Number.isFinite))continue;
+        placements[i*4]=center.x/width;placements[i*4+1]=center.y;placements[i*4+2]=center.z/depth;
+      }
+    }
+    for(const mesh of [...jellyMeshes,...(authoredJellies?.meshes??[])])mesh.geometry.attributes.jellyPlacement.needsUpdate=true;
+  }
+  function setCamera(camera,view='top-down'){
+    if(disposed)return;
+    jellyCameraView=view;
+    jellyCamera=(view==='platform'||view==='surface')&&camera?.isPerspectiveCamera?camera:null;
+    refreshJellyPlacement();
+  }
+  function setJellyModel(template,anatomy={}) {
+    if(disposed||template===jellyTemplate)return false;
+    if(template===null){
+      authoredJellies?.dispose();authoredJellies=null;jellyTemplate=null;
+      jellyMeshes.forEach(mesh=>{mesh.visible=true;});return true;
+    }
+    const next=createAuthoredJellyMeshes({THREE:T,template,placements,phases,uniforms,placementShader:jellyTransform,anatomy});
+    if(!next)return false;
+    authoredJellies?.dispose();authoredJellies=next;jellyTemplate=template;
+    for(const mesh of next.meshes){mesh.count=jellyCount;jellyGroup.add(mesh);}
+    jellyMeshes.forEach(mesh=>{mesh.visible=false;});return true;
+  }
   // Render rear tissue before the bell. Transparent parts never write depth.
   jellyMeshes[0].renderOrder=9;jellyMeshes[1].renderOrder=8;jellyMeshes[2].renderOrder=8;
 
@@ -348,13 +390,16 @@ export function createReefWildlifeEffects({ THREE: T, scene, atmosphereUniforms,
   group.traverse(object=>{object.castShadow=false;object.receiveShadow=false;});
   jellyGroup.visible=false;netGroup.visible=false;
   return {
-    get activeJellies(){return jellyGroup.visible?jellyMeshes[0].count:0;},
+    get activeJellies(){return jellyGroup.visible?jellyCount:0;},
+    get jellySource(){return authoredJellies?'authored':'procedural';},
+    setJellyModel,setCamera,
     get activeNet(){return netGroup.visible;},
     get activeNets(){return netGroup.visible?NET_COUNT:0;},
-    get drawCalls(){return (jellyGroup.visible?3:0)+(netGroup.visible?4:0);},
+    get drawCalls(){return (jellyGroup.visible?(authoredJellies?.drawCalls??3):0)+(netGroup.visible?4:0);},
     resize(width,depth){
       if(disposed||!Number.isFinite(width)||!Number.isFinite(depth)||width<=0||depth<=0)return;
       uniforms.worldSize.value.set(width,depth);uniforms.netGrid.value.set(Math.max(16,width*.68/.48),Math.max(16,depth*.37/.48));
+      refreshJellyPlacement();
       refreshTerrain();
     },
     refreshTerrain,
@@ -369,11 +414,13 @@ export function createReefWildlifeEffects({ THREE: T, scene, atmosphereUniforms,
       if(nextActivation!==activation){activation=nextActivation;enteredAt=uniforms.time.value;uniforms.entranceTime.value=moving&&!reducedMotion?0:30;}
       else if(reducedMotion)uniforms.entranceTime.value=30;
       else if(moving)uniforms.entranceTime.value=Math.max(uniforms.entranceTime.value,uniforms.time.value-enteredAt);
-      jellyGroup.visible=count>0;jellyMeshes.forEach(mesh=>{mesh.count=count;});
+      jellyCount=count;jellyGroup.visible=count>0;jellyMeshes.forEach(mesh=>{mesh.count=count;});
+      authoredJellies?.meshes.forEach(mesh=>{mesh.count=count;});
       netGroup.visible=enableNets&&!hidden&&Boolean(theme.nets||theme.id==='fishing-nets');
     },
     dispose(){
       if(disposed)return;disposed=true;jellyGroup.visible=false;netGroup.visible=false;group.removeFromParent();
+      authoredJellies?.dispose();authoredJellies=null;jellyTemplate=null;
       const geometries=new Set(),materials=new Set();
       group.traverse(object=>{if(object.geometry)geometries.add(object.geometry);if(object.material)materials.add(object.material);if(object.isInstancedMesh)object.dispose();});
       geometries.forEach(geometry=>geometry.dispose());materials.forEach(mat=>mat.dispose());

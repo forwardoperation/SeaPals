@@ -1,9 +1,20 @@
 import { expect, playerStorageKey, readPlayerValue, test } from "./signed-in-player.mjs";
 
+async function openSceneOptions(page) {
+  const dialog=page.getByRole("dialog", {name:"Scene options",exact:true});
+  if (!(await dialog.count())) await page.getByRole("button", {name:"Camera and scene options",exact:true}).click();
+  await expect(dialog).toBeVisible();
+}
+async function closeSceneOptions(page) {
+  const dialog=page.getByRole("dialog", {name:"Scene options",exact:true});
+  if (await dialog.count()) await dialog.getByRole("button", {name:"Close scene options",exact:true}).click();
+}
+
+
 test("the signed-in app keeps one living ocean while cards hide and preserves account-scoped arena preference", async ({ page, context }, testInfo) => {
   const errors = [], external = [];
   page.on("pageerror", error => errors.push(error.message));
-  page.on("request", request => { if (!new URL(request.url()).hostname.match(/^(127\.0\.0\.1|localhost)$/)) external.push(request.url()); });
+  page.on("request", request => { const url = new URL(request.url()); if (/^https?:$/.test(url.protocol) && !url.hostname.match(/^(127\.0\.0\.1|localhost)$/)) external.push(request.url()); });
   await context.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/#casual");
@@ -19,27 +30,34 @@ test("the signed-in app keeps one living ocean while cards hide and preserves ac
   await expect(scene).toHaveCount(1);
   await expect(scene).toHaveAttribute("data-reef-status", "ready", { timeout: 20000 });
   await expect(scene.locator("canvas")).toHaveCount(1);
+  await openSceneOptions(page);
   const arena = page.getByRole("combobox", { name: "Underwater arena" });
   await expect(arena).toBeVisible();
   const view = page.getByRole("combobox", { name: "View", exact: true });
   await expect(view).toHaveValue("top-down");
+  await openSceneOptions(page);
   await view.selectOption("platform");
   await expect(renderer).toHaveAttribute("data-camera-view", "platform", { timeout: 20000 });
   await expect(renderer).toHaveAttribute("data-environment", "unreal-platform");
+  await closeSceneOptions(page);
   await page.screenshot({ path: testInfo.outputPath("reef-platform-with-cards.png") });
   await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key))?.values?.["searealm.reef-view.v1"], playerStorageKey)).toBe("platform");
+  await openSceneOptions(page);
   await arena.selectOption("deep");
   await expect(view).toHaveCount(0);
   await expect(renderer).toHaveAttribute("data-camera-view", "top-down");
+  await openSceneOptions(page);
   await arena.selectOption("reef");
   await expect(view).toHaveValue("platform");
   await expect(renderer).toHaveAttribute("data-camera-view", "platform", { timeout: 20000 });
+  await openSceneOptions(page);
   await arena.selectOption("deep");
   await expect(renderer).toHaveAttribute("data-camera-view", "top-down");
   const game = page.locator("#seapals-game-interface");
   const before = await game.evaluate(element => [element.offsetWidth, element.offsetHeight]);
   await expect.poll(async () => (await readPlayerValue(page, "seapals.simulator-v2.resume.v1"))?.state?.startingPlayer).toMatch(/^(player|opponent)$/);
   const checkpoint = await readPlayerValue(page, "seapals.simulator-v2.resume.v1");
+  await openSceneOptions(page);
   await page.getByRole("button", { name: "Hide cards and explore your reef" }).click();
   await expect(game).toHaveAttribute("inert", "");
   await expect(game).toHaveAttribute("aria-hidden", "true");
@@ -50,7 +68,9 @@ test("the signed-in app keeps one living ocean while cards hide and preserves ac
   await page.keyboard.press("Escape");
   await expect(game).toBeVisible();
   await expect(game).not.toHaveAttribute("inert", "");
+  await openSceneOptions(page);
   await page.getByRole("button", { name: "Hide cards and explore your reef" }).click();
+  await closeSceneOptions(page);
   await page.getByRole("button", { name: "Show cards", exact: true }).click();
   await expect(game).toBeVisible();
   const after = await readPlayerValue(page, "seapals.simulator-v2.resume.v1");
@@ -61,17 +81,22 @@ test("the signed-in app keeps one living ocean while cards hide and preserves ac
   await page.reload();
   await expect(page.getByText("Previous game resumed.", { exact: true })).toBeVisible();
   await expect(scene).toHaveAttribute("data-reef-status", "ready", { timeout: 20000 });
+  await openSceneOptions(page);
   await expect(arena).toHaveValue("deep");
   await expect(view).toHaveCount(0);
   await expect(game).toBeVisible();
+  await openSceneOptions(page);
   await arena.selectOption("reef");
   await expect(view).toHaveValue("platform");
   await expect(renderer).toHaveAttribute("data-camera-view", "platform", { timeout: 20000 });
+  await openSceneOptions(page);
   await page.getByRole("button", { name: "Hide cards and explore your reef" }).click();
   await page.screenshot({ path: testInfo.outputPath("reef-platform-hidden-cards.png") });
+  await openSceneOptions(page);
   await view.selectOption("top-down");
   await expect(renderer).toHaveAttribute("data-camera-view", "top-down");
   await expect(game).toBeHidden();
+  await closeSceneOptions(page);
   await page.getByRole("button", { name: "Show cards", exact: true }).click();
   await expect(game).toBeVisible();
   await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key))?.values?.["searealm.reef-view.v1"], playerStorageKey)).toBe("top-down");

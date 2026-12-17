@@ -52,7 +52,8 @@ export function reefHash(value) {
 
 export function reefSpecies(card) {
   const id = card?.id ?? "";
-  if (/shark|barracuda/.test(id)) return "shark";
+  if (/shark|barracuda|^great-white$|^hammerhead$/.test(id)) return "shark";
+  if (/dolphin/.test(id)) return "dolphin";
   if (/whale|orca/.test(id)) return "whale";
   if (/(?:^|-)ray(?:-|$)|manta/.test(id)) return "ray";
   if (/jelly/.test(id)) return "jelly";
@@ -75,6 +76,29 @@ export function reefCoralForm(card) {
   return "branch";
 }
 
+// Both players share a colony. Preserve hyphenated reef IDs and the
+// underscore spelling used by the deep set.
+export function reefCoralType(card) {
+  const id = typeof card === 'string' ? card : card?.cardId ?? card?.id ?? '';
+  return String(id).replace(/(?:[-_]base|[-_]stage[-_]?[012])$/, '');
+}
+
+export function reefCoralIdentity(card) {
+  return `coral:${reefCoralType(card)}`;
+}
+
+export function displayColonies(entries) {
+  const byType=new Map();
+  for(const entry of entries){
+    const type=reefCoralType(entry),id=reefCoralIdentity(entry);
+    const previous=byType.get(type);
+    if(!previous||entry.stage>previous.stage||(entry.stage===previous.stage&&entry.cardId<previous.cardId)){
+      byType.set(type,{...entry,id,type,side:'shared',seed:reefHash(id)});
+    }
+  }
+  return [...byType.values()].sort((a,b)=>a.type.localeCompare(b.type));
+}
+
 /** Euler offsets in radians. Hard skeletons remain planted in every weather. */
 export function reefCoralSway(form, theme = {}, clock = 0, phase = 0) {
   if (form !== "fan" && form !== "soft") return { x: 0, z: 0 };
@@ -91,11 +115,15 @@ export function reefCoralSway(form, theme = {}, clock = 0, phase = 0) {
 }
 
 /** Project only public, played cards. Stable identity survives upgrades and movement. */
-export function buildReefSnapshot({ player, opponent, cardsById = {} }) {
-  const corals = [], creatures = [], seen = new Set();
+export function buildReefSnapshot({ player, opponent, cardsById = {}, persistentConditionIds = [] }) {
+  const foundations = [], creatures = [], habitats = [], seen = new Set();
   for (const [side, state] of [["player", player], ["opponent", opponent]]) {
     if (!state) continue;
-    const addCreature = (entry, fallback) => {
+    (state.habitatInstances ?? state.habitats ?? []).forEach((entry, index) => {
+      const cardId = typeof entry === "string" ? entry : entry?.cardId;
+      if (cardId) habitats.push({ cardId, id: `${side}:${entry.instanceId ?? entry.id ?? cardId + ":" + index}` });
+    });
+    const addCreature = (entry, fallback, coralId) => {
       if (!entry) return;
       const cardId = typeof entry === "string" ? entry : entry.cardId;
       const card = cardsById[cardId];
@@ -103,22 +131,34 @@ export function buildReefSnapshot({ player, opponent, cardsById = {} }) {
       const id = `${side}:${entry.instanceId ?? entry.cardInstanceId ?? fallback}`;
       if (seen.has(id)) return;
       seen.add(id);
-      creatures.push({ id, cardId, side, species: reefSpecies(card), large: card.category === "apex" || /whale|manta/.test(cardId), seed: reefHash(id) });
+      creatures.push({ id, cardId, side, ...(coralId ? {coralId} : {}), species: reefSpecies(card), category: card.category, large: card.category === "apex" || /whale|manta/.test(cardId), seed: reefHash(id) });
       (entry.hostedCardIds ?? []).forEach((hosted, index) => addCreature(
         typeof hosted === "string" && entry.hostedCardInstanceIds?.[index]
           ? { cardId: hosted, instanceId: entry.hostedCardInstanceIds[index] } : hosted,
         `${id}:hosted:${index}`,
+        coralId,
       ));
     };
     for (const [index, foundation] of (state.corals ?? []).entries()) {
       const card = cardsById[foundation.cardId];
       const id = `${side}:${foundation.id ?? foundation.instanceId ?? `coral:${index}`}`;
-      if (card?.kind === "coral") corals.push({ id, cardId: card.id, side, stage: Math.max(0, Math.min(2, Number(card.stage) || 0)), form: reefCoralForm(card), seed: reefHash(id) });
+      const colonyId=card?.kind==='coral'?reefCoralIdentity(card):undefined;
+      if (colonyId) {
+        const stage=Math.max(0,Math.min(2,Number(card.stage) || Number(/stage[-_]?([12])$/.exec(card.id)?.[1]) || 0));
+        foundations.push({cardId:card.id,stage,form:reefCoralForm(card)});
+      }
       else addCreature(foundation, id);
-      (foundation.slots ?? []).forEach((slot, i) => addCreature(slot, `${id}:slot:${slot.id ?? i}`));
+      (foundation.slots ?? []).forEach((slot, i) => addCreature(slot, `${id}:slot:${slot?.id ?? i}`, colonyId));
     }
     (state.reefCreatureInstances ?? state.reefCreatures ?? []).forEach((entry, i) => addCreature(entry, `reef:${i}`));
     (state.orphanCreatures ?? state.orphanCreatureInstances ?? []).forEach((entry, i) => addCreature(entry, `orphan:${i}`));
   }
-  return { corals, creatures };
+  // A density discount is spent separately by each player. Expose only the
+  // remaining share, never the private card that consumed it.
+  const seats = [player, opponent].filter(Boolean);
+  const events = ["sardine-run", "krill-ball"].map(id => ({
+    id, persistent: persistentConditionIds.includes(id),
+    remaining: seats.length ? seats.filter(seat => !seat.conditionDensityUses?.[id]).length / seats.length : 1,
+  }));
+  return { corals:displayColonies(foundations), creatures, habitats, events };
 }

@@ -2,10 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { coralDimensions, reefViewport, REEF_CORAL_METRES, REEF_SUN_TO_LIGHT } from './livingReefCalibration.mjs';
 
-test('all growth stages stay within ten percent of measured Unreal colony dimensions', () => {
-  for (const form of ['branch', 'boulder']) for (const stage of [-1, 0, 1, 2, 5]) {
-    const actual = coralDimensions(form, stage), source = REEF_CORAL_METRES[form];
-    for (const dimension of ['diameter', 'height']) assert.ok(Math.abs(actual[dimension] / source[dimension] - 1) <= .10000001);
+test('base size stays calibrated, mature colonies stand out, and a habitat enlarges every stage equally', () => {
+  for (const [form, source] of Object.entries(REEF_CORAL_METRES)) {
+    const stages = [0,1,2].map(stage => coralDimensions(form,stage));
+    for (const dimension of ['diameter', 'height']) {
+      assert.ok(Math.abs(stages[0][dimension] / source[dimension] - .9) < 1e-6);
+      assert.ok(stages[1][dimension] > stages[0][dimension] * 1.2);
+      assert.ok(stages[2][dimension] > stages[1][dimension] * 1.35);
+      stages.forEach((size,stage)=>assert.ok(Math.abs(coralDimensions(form,stage,null,true)[dimension]/size[dimension]-1.15)<1e-6));
+    }
+    assert.deepEqual(coralDimensions(form,8),stages[2]);
+    assert.deepEqual(coralDimensions(form,-1),stages[0]);
   }
 });
 

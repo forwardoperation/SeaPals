@@ -3,7 +3,13 @@
 export const SCHOOL_SWIM_PROFILES = Object.freeze({
   baitfish: Object.freeze({ bodyStart:.28, amplitude:.027, waveNumber:5.8, tailAngle:.24, tailHinge:.77, pectoral:.065, feather:.08, medianFin:.035, appendage:0 }),
   herring: Object.freeze({ bodyStart:.27, amplitude:.024, waveNumber:5.9, tailAngle:.26, tailHinge:.78, pectoral:.04, feather:.045, medianFin:.025, appendage:0 }),
+  barracuda: Object.freeze({ bodyStart:.28, amplitude:.019, waveNumber:5.5, tailAngle:.20, tailHinge:.80, pectoral:.022, feather:.026, medianFin:.02, appendage:0 }),
   tang: Object.freeze({ bodyStart:.43, amplitude:.008, waveNumber:4.7, tailAngle:.11, tailHinge:.77, pectoral:.36, feather:.32, medianFin:.07, appendage:0 }),
+  wrasse: Object.freeze({ bodyStart:.36, amplitude:.014, waveNumber:4.9, tailAngle:.17, tailHinge:.79, pectoral:.32, feather:.31, medianFin:.05, appendage:0 }),
+  grunt: Object.freeze({ bodyStart:.30, amplitude:.022, waveNumber:5.7, tailAngle:.21, tailHinge:.76, pectoral:.09, feather:.12, medianFin:.043, appendage:0 }),
+  damselfish: Object.freeze({ bodyStart:.37, amplitude:.016, waveNumber:5.3, tailAngle:.22, tailHinge:.76, pectoral:.23, feather:.20, medianFin:.065, appendage:0 }),
+  butterflyfish: Object.freeze({ bodyStart:.51, amplitude:.008, waveNumber:4.5, tailAngle:.12, tailHinge:.81, pectoral:.33, feather:.29, medianFin:.082, appendage:0 }),
+  boxfish: Object.freeze({ bodyStart:.72, amplitude:.003, waveNumber:4.1, tailAngle:.13, tailHinge:.82, pectoral:.29, feather:.28, medianFin:.079, appendage:0 }),
   krill: Object.freeze({ bodyStart:.58, amplitude:.0025, waveNumber:5.3, tailAngle:.035, tailHinge:.84, pectoral:0, feather:0, medianFin:0, appendage:.32 }),
 });
 

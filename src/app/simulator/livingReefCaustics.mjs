@@ -13,12 +13,18 @@ float reefWaterCaustic(vec3 world) {
   // to client X/Z/Y. The sun, shadows and caustics now share one basis.
   vec2 uv=vec2(dot(world,vec3(-.585606,.669131,-.457526)),
     dot(world,vec3(.615661,0.,-.788011)))*reefCausticScale;
+  // Long crossing swells bend the light cells locally. Three texture samples
+  // remain sufficient; the field now focuses and unfurls instead of only
+  // translating three rigid sheets over the reef.
+  vec2 warp=vec2(sin(uv.y*5.7+reefCausticTime*.43)+.45*sin(uv.x*9.1-reefCausticTime*.29),
+    cos(uv.x*6.3-reefCausticTime*.37)+.40*sin(uv.y*8.4+reefCausticTime*.23))*.022;
+  uv+=warp;
   if(reefCausticReady>.5){
-    // Original M_Caustics graph: three independently panned samples, multiplied
-    // together with its cas=20 parameter. Bound peaks for mobile exposure.
+    // Retain M_Caustics' three panners and cas=20 product, with a small
+    // differential refraction between layers. Bound peaks for mobile exposure.
     float a=texture2D(reefCausticMap,uv+reefCausticTime*vec2(.012,.0134)).r;
-    float b=texture2D(reefCausticMap,uv+reefCausticTime*vec2(.048,0.0)).r;
-    float c=texture2D(reefCausticMap,uv+reefCausticTime*vec2(0.0,-.04)).r;
+    float b=texture2D(reefCausticMap,uv-warp*.42+reefCausticTime*vec2(.048,0.0)).r;
+    float c=texture2D(reefCausticMap,uv+warp*.37+reefCausticTime*vec2(0.0,-.04)).r;
     return min(a*b*c*20.0,1.75);
   }
   vec2 q=world.xz*1.35+vec2(reefCausticTime*.08,reefCausticTime*.06);
@@ -83,7 +89,7 @@ float reefLight=reefWaterCaustic(vReefCausticWorld)*smoothstep(.05,.8,normal.z);
 outgoingLight*=1.0+reefCausticStrength*(reefLight*1.35-.07);
 #include <opaque_fragment>`);
       };
-      material.customProgramCacheKey=()=>`${originalCacheKey}|reef-water-caustics-v3`;
+      material.customProgramCacheKey=()=>`${originalCacheKey}|reef-water-caustics-v4`;
       material.needsUpdate=true;
     },
     setProjection() { uniforms.reefCausticScale.value=1/10.24; },

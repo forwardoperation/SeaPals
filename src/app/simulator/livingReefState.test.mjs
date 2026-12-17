@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildReefSnapshot, reefTheme, REEF_CONDITIONS, REEF_SCHOOL_CAPACITY, reefCastsShadow, reefSpecies, reefCoralSway } from "./livingReefState.mjs";
+import { buildReefSnapshot, reefTheme, REEF_CONDITIONS, REEF_SCHOOL_CAPACITY, reefCastsShadow, reefSpecies, reefCoralSway, reefCoralType, reefCoralIdentity } from "./livingReefState.mjs";
 
 const cardsById = { coral: { id: "brain-coral-base", kind: "coral", stage: 0 }, upgrade: { id: "brain-coral-stage-2", kind: "coral", stage: 2 }, whale: { id: "blue-whale", kind: "creature", category: "apex" }, fish: { id: "tang", kind: "creature", category: "fish" } };
 test('all creatures use shared lighting without dynamic cast shadows, and whale sharks retain shark movement', () => {
@@ -54,6 +54,29 @@ test("coral upgrade changes stage while identity and seeded position remain stab
   assert.equal(project("coral").id, project("upgrade").id);
   assert.equal(project("coral").seed, project("upgrade").seed);
   assert.equal(project("upgrade").stage, 2);
+});
+test('one shared colony shows the highest played stage while both players keep their hosted creatures',()=>{
+  const player={corals:[{id:'a',cardId:'coral',slots:[{cardId:'fish',cardInstanceId:'pf'}]},{id:'b',cardId:'coral'}]};
+  const opponent={corals:[{id:'c',cardId:'upgrade',slots:[{cardId:'fish',cardInstanceId:'of'}]}]};
+  const before=JSON.stringify({player,opponent});
+  const result=buildReefSnapshot({player,opponent,cardsById});
+  assert.equal(result.corals.length,1);
+  assert.deepEqual(result.corals[0],{id:'coral:brain-coral',type:'brain-coral',cardId:'brain-coral-stage-2',side:'shared',stage:2,form:'boulder',seed:result.corals[0].seed});
+  assert.equal(result.creatures.length,2);
+  assert.ok(result.creatures.every(entry=>entry.coralId==='coral:brain-coral'));
+  assert.equal(JSON.stringify({player,opponent}),before);
+  const reversed=buildReefSnapshot({player:opponent,opponent:player,cardsById});
+  assert.deepEqual(reversed.corals,result.corals);
+  const removed=buildReefSnapshot({player,opponent:null,cardsById});
+  assert.equal(removed.corals[0].id,result.corals[0].id);
+  assert.equal(removed.corals[0].seed,result.corals[0].seed);
+  assert.equal(removed.corals[0].stage,0);
+});
+test('coral family identity preserves authored IDs and does not merge distinct coral species',()=>{
+  for(const id of ['brain-coral-base','brain-coral-stage-1','brain-coral-stage-2'])assert.equal(reefCoralType(id),'brain-coral');
+  for(const id of ['bamboo_coral_base','bamboo_coral_stage1','bamboo_coral_stage2'])assert.equal(reefCoralIdentity(id),'coral:bamboo_coral');
+  assert.notEqual(reefCoralType('boulder-star-coral-stage-2'),reefCoralType('brain-coral-stage-2'));
+  assert.equal(reefCoralType('deep_sea_vent'),'deep_sea_vent');
 });
 test("creature moves preserve identity, removals disappear and concealed opponents stay hidden", () => {
   const creature = { cardId: "whale", instanceId: "w1" };

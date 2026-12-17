@@ -7,9 +7,16 @@ export const REEF_CORAL_METRES = {
   plate: { diameter: .9341962670664017, height: .7152518655913013 },
 };
 
-export function coralDimensions(form, stage = 0) {
-  const source = REEF_CORAL_METRES[form] ?? REEF_CORAL_METRES.branch;
-  const growth = .9 + Math.min(2, Math.max(0, Number(stage) || 0)) * .1;
+// Preserve species proportions throughout growth. The last upgrade should read
+// even beside a fully grown neighbour, from either of the two reef cameras.
+const colonyGrowth = [.90, 1.12, 1.58];
+export function coralDimensions(form, stage = 0, authoredDimensions = null, habitat = false) {
+  // New owned species keep their authored proportions; the original Unreal
+  // measurements remain the default for the previously calibrated models.
+  const source = Number.isFinite(authoredDimensions?.diameter) && authoredDimensions.diameter > 0
+    && Number.isFinite(authoredDimensions?.height) && authoredDimensions.height > 0
+    ? authoredDimensions : REEF_CORAL_METRES[form] ?? REEF_CORAL_METRES.branch;
+  const growth = colonyGrowth[Math.min(2, Math.max(0, Math.trunc(Number(stage) || 0)))] * (habitat ? 1.15 : 1);
   return { diameter: source.diameter * growth, height: source.height * growth };
 }
 

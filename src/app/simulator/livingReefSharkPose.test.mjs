@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {evaluateMooreaSharkPose,createReefSharkPose} from './livingReefSharkPose.mjs';
+import {evaluateMooreaSharkPose,createReefSharkPose,sharkStrokePlan} from './livingReefSharkPose.mjs';
 
 const names=['head','spine_01','spine_02','spine_03','spine_04','spine_05','spine_06','caudal',
  'upper_lobe','pectoral_L','pectoral_R','pelvic_L','pelvic_R'];
@@ -55,4 +55,30 @@ test('heading history unwraps angles and resets on an offscreen route change',()
  assert.ok(maxStep<.03,`No wrap spike: ${maxStep}`);
  controller.update({delta:1/60,heading:-1,turnRate:0,cycle:1});assert.equal(controller.stats.historySamples,1);
  assert.equal(createReefSharkPose({THREE:T,object:new T.Group()}),null);
+});
+
+test('shark coasting is seeded and gradual, while a speed demand retains stronger strokes',()=>{
+ let min=1,max=0,maxStep=0,last;
+ for(let i=0;i<7200;i++){
+  const plan=sharkStrokePlan(i/60,.37,.6);min=Math.min(min,plan.activity);max=Math.max(max,plan.activity);
+  if(last)maxStep=Math.max(maxStep,Math.abs(plan.activity-last.activity));last=plan;
+  const strong=sharkStrokePlan(i/60,.37,1.4);assert.ok(strong.glide<=plan.glide+.00001);
+ }
+ assert.ok(min<.7&&max>.99);assert.ok(maxStep<.003);
+ assert.notDeepEqual(sharkStrokePlan(12,.2,.6),sharkStrokePlan(12,.8,.6));
+ assert.notDeepEqual(sharkStrokePlan(12,.2,.6),sharkStrokePlan(12+1/.932,.2,.6));
+});
+
+test('shark varied cadence remains frame-rate stable and large inputs ease into the fins',()=>{
+ const phases=[];
+ for(const fps of [30,60,120]){
+  const rig=makeRig(),controller=createReefSharkPose({THREE:T,object:rig,seed:.31});
+  for(let i=0;i<fps*24;i++)controller.update({delta:1/fps,speedBodyLengths:.6,driveBodyLengths:.6});
+  phases.push(controller.stats.phase);
+ }
+ assert.ok(phases.every(p=>Math.abs(p-phases[0])<.0001));
+ const rig=makeRig(),controller=createReefSharkPose({THREE:T,object:rig,seed:.3});
+ controller.update({delta:1/60,turnRate:0,pitch:0});const before=rig.getObjectByName('pectoral_L').quaternion.clone();
+ controller.update({delta:1/60,turnRate:1,pitch:.5,driveBodyLengths:1.5});
+ assert.ok(before.angleTo(rig.getObjectByName('pectoral_L').quaternion)<.03,'Fin steering cannot snap to a new route input');
 });

@@ -496,3 +496,61 @@ test('platform cruise speed remains in metres per second as the camera-facing ro
     assert.equal(sample(duration).visible,false);motion.dispose();
   }
 });
+
+test('reef foragers preserve camera arrivals, use independent gates, and pause without restarting visits',()=>{
+ const camera=new T.PerspectiveCamera(102.68,393/852,.05,200);camera.position.set(4.324,.443,-3.811);camera.lookAt(camera.position.clone().add(new T.Vector3(.568,.296,.768)));camera.updateMatrixWorld(true);
+ const corals=[{id:'home',x:6,y:.2,z:-1.5,radius:.4,height:.35,surface:()=>.55}],sites={corals,camera,platform:true,overhead:false,floor:()=>.2};
+ const motion=createReefMotion({THREE:T}),objects=Array.from({length:8},()=>new T.Group()),entries=objects.map((_,i)=>({id:'resident-'+i,species:'fish',cardId:'blue-tang',coralId:'home',seed:.05+i*.12}));
+ motion.setReefSites(sites);const forward=camera.getWorldDirection(new T.Vector3());let entranceXs=[];
+ for(let frame=0;frame<=240;frame++){
+  const age=frame/60;motion.update({clock:age,delta:frame?1/60:0,moving:true});
+  for(let i=0;i<objects.length;i++){
+   const pose=motion.updateCreature(objects[i],entries[i],{age,scale:.135,arrivalCamera:camera,articulated:true});
+   assert.equal(pose.foraging,true);
+   if(frame===0){assert.ok(objects[i].position.clone().sub(camera.position).dot(forward)<0);assert.equal(pose.arriving,true);assert.equal(pose.forageSite,'home');}
+   if(frame===72)entranceXs.push(objects[i].position.clone().project(camera).x);
+  }
+ }
+ assert.ok(Math.max(...entranceXs)-Math.min(...entranceXs)>.45,'Simultaneous residents do not share the same entrance pixel');
+ const paused=objects.map(o=>({position:o.position.clone(),quaternion:o.quaternion.clone()}));
+ motion.update({clock:999,delta:1,moving:false});
+ for(let i=0;i<objects.length;i++){
+  motion.setReefSites({...sites});const pose=motion.updateCreature(objects[i],entries[i],{age:999,scale:.135,arrivalCamera:camera,articulated:true});
+  assert.equal(pose.moving,false);assert.deepEqual(objects[i].position,paused[i].position);assert.deepEqual(objects[i].quaternion.toArray(),paused[i].quaternion.toArray());
+ }
+ motion.resetCreature(objects[0]);motion.update({clock:1000,delta:1/60,moving:true});
+ assert.equal(motion.updateCreature(objects[0],entries[0],{age:1000,scale:.135,arrivalCamera:camera,articulated:true}).arriving,true);
+ motion.dispose();motion.setReefSites(sites);assert.equal(motion.updateCreature(objects[0],entries[0]),null);
+});
+
+test('grouper and lionfish hold nearly level while grazers make bounded feeding nips',()=>{
+ const camera=new T.PerspectiveCamera(102.68,.8,.05,200);camera.position.set(0,.4,0);camera.lookAt(0,1,-4);camera.updateMatrixWorld(true);
+ const motion=createReefMotion({THREE:T}),entries=[{species:'fish',cardId:'goliath-grouper',large:true,seed:.37},{species:'fish',cardId:'lionfish',seed:.61},{species:'fish',cardId:'blue-tang',seed:.28}],objects=entries.map(()=>new T.Group());
+ motion.setReefSites({platform:true,camera,floor:()=>0,corals:[{id:'reef',x:0,y:0,z:-3,radius:.6,height:.5,surface:()=>.5}]});let holds=0,nips=0;
+ for(let frame=0;frame<60*90;frame++){
+  const age=frame/60;motion.update({clock:age,delta:1/60,moving:true});
+  entries.forEach((entry,i)=>{
+   const pose=motion.updateCreature(objects[i],entry,{age,scale:i===0?.7:.135,articulated:true,settled:true});
+   const forward=new T.Vector3(0,0,-1).applyQuaternion(objects[i].quaternion);
+   if(pose.levelHold){holds++;assert.ok(Math.abs(pose.pitch)<=.035);assert.ok(Math.abs(forward.y)<.036);}
+   if(i===0)assert.ok(Math.abs(pose.pitch)<=.32,'A grouper never dives vertically between sheltered positions');
+   if(pose.feedingPitch<-.1){nips++;assert.equal(i,2);assert.ok(pose.feedingPitch>=-.221);}
+   assert.equal(pose.cycle,0,'A reef visit never resets an onscreen rig as a cruise route wraps');
+  });
+ }
+ assert.ok(holds>500&&nips>50);motion.dispose();
+});
+
+test('reef site updates leave large animals and school routes unchanged',()=>{
+ const a=createReefMotion({THREE:T}),b=createReefMotion({THREE:T}),bodyA=new T.Group(),bodyB=new T.Group(),entry={id:'unaffected-whale',species:'whale',cardId:'blue-whale',seed:.45};
+ const meshA=new T.InstancedMesh(new T.BoxGeometry(.2,.2,2),new T.MeshStandardMaterial(),30),meshB=new T.InstancedMesh(meshA.geometry.clone(),meshA.material.clone(),30);
+ const sites={overhead:true,floor:()=>0,corals:[{id:'reef',x:0,y:0,z:0,radius:1,height:1}]};b.setReefSites(sites);
+ for(let frame=0;frame<180;frame++){
+  const age=frame/60;for(const m of [a,b])m.update({clock:age,delta:1/60,moving:true});
+  const one=a.updateCreature(bodyA,entry,{age,scale:10,articulated:true}),two=b.updateCreature(bodyB,entry,{age,scale:10,articulated:true});
+  assert.deepEqual(bodyA.position,bodyB.position);assert.deepEqual(bodyA.quaternion.toArray(),bodyB.quaternion.toArray());assert.deepEqual(one.velocity,two.velocity);
+  a.updateSchool(meshA,{count:30,profile:'tang'});b.updateSchool(meshB,{count:30,profile:'tang'});
+  assert.deepEqual(meshA.instanceMatrix.array,meshB.instanceMatrix.array);b.setReefSites({...sites});
+ }
+ a.dispose();b.dispose();for(const mesh of [meshA,meshB]){mesh.geometry.dispose();mesh.material.dispose();}
+});

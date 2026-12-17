@@ -4,17 +4,22 @@ import { stormLightning, waterSwell } from './livingReefWeather.mjs';
 // Two regular draw calls; turbulent suspended sediment adds one fine-grain draw.
 const beamField = `
   float shaft(vec2 q, float center, float width, float phase) {
-    float drift = sin(time * .075 + phase) * 6.0 + sin(time * .031 + phase * 1.7) * 2.0;
-    float bend = sin(q.y * .075 + time * .045 + phase) * 1.1;
+    float drift = sin(time * .12 + phase) * 4.2 + sin(time * .057 + phase * 1.7) * 1.7;
+    float bend = sin(q.y * .075 + time * .14 + phase) * .9;
     float across = q.x - center - drift - bend;
     float spread = width * (1.0 + diffusion * .8) + max(q.y + 18.0, 0.0) * .032;
     float core = exp(-.5 * across * across / (spread * spread));
     float skirt = exp(-.12 * across * across / (spread * spread));
-    float cloudOpening = pow(.5 + .5 * sin(time * .15 + phase), 1.8);
-    float along = q.y - sin(time * .065 + phase) * 12.0;
+    float cloudOpening = pow(.5 + .5 * sin(time * .23 + phase), 1.8);
+    float along = q.y - sin(time * .13 + phase) * 10.0;
     float pool = exp(-along * along / (2.0 * 18.0 * 18.0));
     float reach = 1.0 - smoothstep(8.0, 42.0 - diffusion * 14.0, q.y);
-    return (core * .88 + skirt * .12) * pool * reach * (.035 + .965 * cloudOpening);
+    // Crossing surface waves split a broad pool into changing soft filaments.
+    // Dust samples this identical field, so flecks brighten inside the rays.
+    float split=spread*(.32+.15*sin(time*.27+phase));
+    float inner=(across-split)/(spread*.32),outer=(across+split)/(spread*.5);
+    float filaments=.28+.46*exp(-.5*inner*inner)+.30*exp(-.5*outer*outer);
+    return (core * filaments * .94 + skirt * .06) * pool * reach * (.035 + .965 * cloudOpening);
   }
   float lightField(vec2 p) {
     // p is screen-right/screen-up in metres, not aspect-distorted UV space.
