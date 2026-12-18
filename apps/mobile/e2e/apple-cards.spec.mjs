@@ -66,6 +66,8 @@ for (const result of ["success", "cancelled", "pending"]) test("adult-only Apple
   await expect(dialog.getByText(/Buy with Apple|Restore purchases/)).toHaveCount(0);
   await code.fill("123456");
   await dialog.getByRole("button", { name: "Verify code" }).click();
+  await expect(dialog.locator(".adult-card-list button")).toHaveCount(192);
+  await expect(dialog.getByRole("button", { name: /Red Tide|Algae Bloom/ })).toHaveCount(0);
   await dialog.getByRole("searchbox").fill("Great White");
   await dialog.getByRole("button", { name: /Great White/ }).click();
   const buy = dialog.getByRole("button", { name: "Buy with Apple · £8.99" });
@@ -77,7 +79,7 @@ for (const result of ["success", "cancelled", "pending"]) test("adult-only Apple
     ...(result === "success" ? ["deliver", "finish"] : [])]);
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(page.locator(".shop-wallet strong")).toHaveText("0");
-  const card = page.getByRole("button", { name: "Great White, 1200 credits" });
+  const card = page.getByRole("button", { name: "Great White, 1500 credits" });
   await expect(card).toContainText(result === "success" ? "1 owned" : "0 owned");
   if (result === "success") {
     await page.getByRole("button", { name: "Grown-ups" }).click();

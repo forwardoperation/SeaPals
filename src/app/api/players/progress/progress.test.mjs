@@ -35,9 +35,9 @@ test("approved accounts read only their row and concurrent saves compare the sto
     }
     const handler = createProgressHandler({ authorize: async () => ({ id }), createAdmin: () => ({ from }) });
     const endpoint = "https://searealm.com/api/players/progress";
-    const read = () => handler(new Request(endpoint, { headers: { "X-SeaRealm-Progress": "2" } }));
-    const write = (revision, progress) => handler(new Request(endpoint, { method: "POST",
-      headers: { Origin: "https://searealm.com", "X-SeaRealm-Player": id }, body: JSON.stringify({ revision, progress }) }));
+    const read = (format = "2") => handler(new Request(endpoint, { headers: { "X-SeaRealm-Progress": format } }));
+    const write = (revision, progress, format = "2") => handler(new Request(endpoint, { method: "POST",
+      headers: { Origin: "https://searealm.com", "X-SeaRealm-Player": id, "X-SeaRealm-Progress": format }, body: JSON.stringify({ revision, progress }) }));
     const saved = readProgress({ getItem: () => null });
     assert.equal((await (await read()).json()).progress, null);
     assert.equal((await write(0, saved)).status, 200);
@@ -68,6 +68,18 @@ test("approved accounts read only their row and concurrent saves compare the sto
     assert.equal((await write(2, old)).status, 426);
     assert.equal((await write(0, old)).status, 426);
     assert.equal((await (await read()).json()).revision, 2);
+    // Beta 10 can read these old records until the first repriced purchase.
+    const newer = structuredClone(migrated.progress);
+    newer.matches.push(...Array.from({ length: 71 }, (_, i) => ({ ...old.matches[0], id: "round-" + i })));
+    newer.collection.receipts["a".repeat(32)] = { itemId: "great-white", price: 1500 };
+    assert.equal((await write(2, newer, "3")).status, 200);
+    assert.equal((await read()).status, 426);
+    assert.equal((await write(3, upgraded)).status, 426);
+    assert.equal((await write(0, upgraded)).status, 426);
+    const current = await (await read("3")).json();
+    assert.equal(current.revision, 3);
+    assert.equal(current.progress.collection.cards["great-white"], 1);
+    assert.deepEqual(current.progress.collection.receipts, newer.collection.receipts);
     await db.exec("set role authenticated");
     await assert.rejects(db.query("select * from public.player_game_progress"), /permission denied/);
   } finally { await db.close(); }

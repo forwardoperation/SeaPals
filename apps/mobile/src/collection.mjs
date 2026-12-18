@@ -1,3 +1,4 @@
+import { conditionIds } from "./collectibleCards.mjs";
 import { LEGACY_STARTER, STARTERS, deckGoal, neededForDecks } from "./progression.mjs";
 
 export const COLLECTION_KEY = "searealm.collection.v1";
@@ -54,7 +55,7 @@ export function openPack(collection, rewardId, eligibleCardIds, random, owned = 
   const pack = collection.packs[rewardId];
   if (!pack) throw new Error("This pack has not been earned yet.");
   if (pack.cardIds) return collection;
-  const remaining = [...new Set(eligibleCardIds)];
+  const remaining = [...new Set(eligibleCardIds)].filter(id => !conditionIds.has(id));
   if (remaining.length < CARDS_PER_PACK) throw new Error("This pack does not have enough cards.");
   const choose = (pool) => {
     const roll = random();

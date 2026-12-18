@@ -1,5 +1,5 @@
 import { prebuiltDecks } from "../../../src/data/decks/prebuiltDecks.js";
-import catalog from "./card-catalog.json" with { type: "json" };
+import { collectibleCards as catalog } from "./collectibleCards.mjs";
 
 export const STARTERS = [
   { id: "coral-garden", style: "Grow a reef", hint: "Build up your coral and let Cleaner Shrimp help your fish." },

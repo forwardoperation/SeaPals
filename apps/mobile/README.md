@@ -11,7 +11,7 @@ The iOS app bundles the SeaRealm simulator and artwork with Capacitor and Vite. 
 - A searchable Card Dex with Owned and Missing filters, offline creature field notes, nine-card pack reveals, and controls for motion and reading speed.
 - An iPhone/iPad Xcode project, app icon, launch artwork, and required-reason privacy declaration for Preferences.
 
-An adult-managed SeaRealm account is required to play. Cards and custom decks sync across devices. Earn 20 credits per finished match and extra credits for challenges. Every card is available individually in the Shop. Dive Packs are only earned through play. Optional iOS single-card purchases require adult email verification and are disabled by default. See [progression, prices and Apple setup](CARD_STORE.md).
+An adult-managed SeaRealm account is required to play. Cards and custom decks sync across devices. Earn 20 credits per finished match and extra credits for challenges. All 192 collectible cards are available individually in the Shop. The 14 shared Conditions appear only during play. Dive Packs are only earned through play. Optional iOS single-card purchases require adult email verification and are disabled by default. See [progression, prices and Apple setup](CARD_STORE.md).
 
 ## Lobby and navigation
 

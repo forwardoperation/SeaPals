@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import AdultCards from "./AdultCards.jsx";
 import { BadgeShelf } from "./Progression.jsx";
-import { allCards, cardsById, getCardImage } from "@/data/cards";
+import { CARD_IDS } from "./progression.mjs";
+import { visiblePackCards } from "./collectibleCards.mjs";
+import { cardsById, getCardImage } from "@/data/cards";
 import { SIMULATOR_V2_LESSONS } from "@/app/simulator/simulatorV2Lessons.mjs";
 import { SHOP_ITEMS, SHOP_BY_ID, hasEnoughCopies, MATCH_CREDITS, newShopPurchaseId } from "./digitalShop.mjs";
 import { deckArtwork } from "./PlayLobby.jsx";
@@ -20,7 +22,7 @@ function DestinationLink({ route, icon, children, detail, onClick }) {
 }
 
 function PlayerProfile({ ranked, onRankedChange, collection, completedLessonIds, activeDeck, matchSummary, storage }) {
-  const owned = allCards.filter(({ id }) => collection.cards[id] > 0).length;
+  const owned = CARD_IDS.filter(id => collection.cards[id] > 0).length;
   return <>
     <PlayerAccount storage={storage} onRankedChange={onRankedChange} />
     <BadgeShelf collection={collection} lessons={completedLessonIds} matches={matchSummary} />
@@ -41,7 +43,7 @@ function PlayerProfile({ ranked, onRankedChange, collection, completedLessonIds,
       <Icon name="chevron" className="destination-chevron" />
     </a>
     <div className="destination-list" aria-label="Collection and lessons">
-      <DestinationLink route="collection" icon="collection" detail={`${owned} of ${allCards.length} cards collected`}>Card Dex</DestinationLink>
+      <DestinationLink route="collection" icon="collection" detail={`${owned} of ${CARD_IDS.length} cards collected`}>Card Dex</DestinationLink>
       <DestinationLink route="learn" icon="learn" detail={`${completedLessonIds.length} of ${SIMULATOR_V2_LESSONS.length} lessons complete`}>Learn</DestinationLink>
     </div>
   </>;
@@ -63,7 +65,7 @@ function Inbox({ collection, onSelectPack }) {
     {opened.length > 0 && <section className="destination-section">
       <h2>Opened packs</h2>
       <ul className="destination-history">{opened.map(([id, pack]) =>
-        <li key={id}><Icon name="check" /><div><strong>{pack.label}</strong><small>{pack.cardIds.length} cards added to your collection</small></div></li>
+        <li key={id}><Icon name="check" /><div><strong>{pack.label}</strong><small>{visiblePackCards(pack).length} cards added to your collection</small></div></li>
       )}</ul>
     </section>}
   </>;
@@ -118,7 +120,6 @@ function Checkout({ item, returnDeck, collection, wallet, onPurchase, onClose, s
       <a className="primary-button" href="#collection">View Card Dex<Icon name="arrow" /></a>
     </> : <>
       <p>One digital copy · {collection.cards[item.cardId] ?? 0} owned</p>
-      {item.type === "Condition" && <p>For your collection only. Conditions are shared during play.</p>}
       <div className="shop-checkout-total"><span>Price</span><strong>{item.price} credits</strong></div>
       <div className="shop-checkout-total"><span>Your balance</span><strong>{wallet.balance} credits</strong></div>
       {error && <p role="alert">{error}</p>}

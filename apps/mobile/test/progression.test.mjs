@@ -4,6 +4,7 @@ import { prebuiltDecks } from "../../../src/data/decks/prebuiltDecks.js";
 import { createCollection, chooseStarter, grantPack, openPack } from "../src/collection.mjs";
 import { mergeProgress, normalizeProgress } from "../src/accountProgress.mjs";
 import { CARD_IDS, CARD_SETS, STARTERS, deckGoal, deckProgress, collectionBadges, withCardUnlocks } from "../src/progression.mjs";
+import { conditionIds, visiblePackCards } from "../src/collectibleCards.mjs";
 import { startedPlayer, completePlayer } from "./playerFixtures.mjs";
 import { resolveFriendDeck } from "../../../src/app/api/players/matches/deck.mjs";
 
@@ -42,6 +43,36 @@ test("free packs advance the selected deck, then move to another unfinished one"
     assert.notEqual(deckGoal(collection.cards, target.id)?.deck.id, target.id);
     assert.equal(deckGoal(completePlayer().collection.cards, target.id), null);
   }
+});
+
+test("the Card Dex, new draws and every completion target exclude Conditions", () => {
+  assert.equal(CARD_IDS.length, 192);
+  assert.equal(conditionIds.size, 14);
+  assert.deepEqual(new Set(CARD_SETS.flatMap(set => [...set.ids])), new Set(CARD_IDS));
+  for (const id of conditionIds) assert.ok(!CARD_IDS.includes(id));
+  const cards = [...conditionIds, ...CARD_IDS.slice(0, 9)];
+  const player = startedPlayer();
+  const draw = openPack(player.collection, "welcome", cards, () => 0);
+  assert.deepEqual(new Set(draw.packs.welcome.cardIds), new Set(CARD_IDS.slice(0, 9)));
+  const full = createCollection(CARD_IDS.map(cardId => ({ cardId, quantity: 1 })));
+  const badges = collectionBadges(full, [], { played: 0 });
+  assert.equal(badges.find(b => b.name === "Reef Set").target, 86);
+  assert.equal(badges.find(b => b.name === "Completionist").target, 192);
+  assert.ok(badges.find(b => b.name === "Completionist").earned);
+});
+
+test("existing pack draws and Condition receipts sync at the original cost without adding collection goals", () => {
+  const player = startedPlayer();
+  player.matches.push({ id: "old", mode: "casual", outcome: "loss", playerDeckId:"coral-garden", opponentDeckId:"blue-water" });
+  player.collection.receipts["a".repeat(32)] = { itemId: "red-tide", price: 20 };
+  player.collection.packs.welcome.cardIds = ["algae-bloom", ...CARD_IDS.slice(0, 8)];
+  const saved = normalizeProgress(player);
+  assert.deepEqual(normalizeProgress(saved), saved);
+  assert.deepEqual(saved.collection.packs.welcome.cardIds, player.collection.packs.welcome.cardIds);
+  assert.deepEqual(visiblePackCards(saved.collection.packs.welcome), CARD_IDS.slice(0, 8));
+  assert.deepEqual(saved.collection.receipts, player.collection.receipts);
+  const unique = CARD_IDS.filter(id => saved.collection.cards[id] > 0).length;
+  assert.equal(collectionBadges(saved.collection, [], { played: 1 }).find(b => b.name === "Completionist").current, unique);
 });
 
 test("individual set badges count distinct cards independently of the entire Card Dex", () => {

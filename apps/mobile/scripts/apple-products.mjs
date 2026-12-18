@@ -2,10 +2,9 @@
 import { writeFileSync } from "node:fs";
 import { SHOP_ITEMS } from "../src/digitalShop.mjs";
 
-const products = SHOP_ITEMS.map(({ productId, label, type, price, suggestedCents }) => ({
+const products = SHOP_ITEMS.map(({ productId, label, price, suggestedCents }) => ({
   productId, type: "NON_CONSUMABLE", referenceName: "SeaRealm · " + label,
-  enUS: { displayName: label, description: type === "Condition"
-    ? "One digital Condition card for your collection." : "One digital card for your SeaRealm collection." },
+  enUS: { displayName: label, description: "One digital card for your SeaRealm collection." },
   suggestedUSPrice: (suggestedCents / 100).toFixed(2), earnedCredits: price,
 }));
 if (new Set(products.map(p => p.productId)).size !== products.length ||

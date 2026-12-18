@@ -1,5 +1,6 @@
 import { ADVENTURE_DECK_RULES } from "../../../src/app/adventure/adventureDecks.mjs";
 import catalog from "./card-catalog.json" with { type: "json" };
+import { collectibleCards } from "./collectibleCards.mjs";
 import { summarizeLocalMatches } from "./localMatches.mjs";
 
 // Target pace is one finished game per ten minutes. No idle timer or win requirement.
@@ -10,19 +11,44 @@ export const PRICE_TIERS = {
   Rare: { price: 360, suggestedCents: 499 },
   "Holo Rare": { price: 1200, suggestedCents: 999 },
 };
-export const SHOP_ITEMS = catalog.map(({ id, title, type, rarity, set }) => ({
-  id, cardId: id, label: title, type, rarity, set, ...PRICE_TIERS[rarity],
+
+// Great White is the one fish with an explicit price above the normal cap.
+const featured = new Set(["colossal-squid", "blue-whale", "great-white"]);
+const filterFeederPrices = { Common: 600, Uncommon: 600, Rare: 800, "Holo Rare": 1000 };
+// The printed type can be Apex or Predator even when the creature is a fish.
+const otherHoloFish = new Set([
+  "tiger-shark", "hammerhead", "bull-shark", "shortfin-mako-shark", "greenland-shark",
+  "goliath-grouper", "goblin-shark",
+]);
+
+function creditPrice(id, type, rarity) {
+  if (featured.has(id)) return 1500;
+  if (type === "Filter feeder") return filterFeederPrices[rarity];
+  const base = PRICE_TIERS[rarity].price;
+  if (type === "Coral") return Math.min(base, 600);
+  if (type === "Fish" || otherHoloFish.has(id)) return Math.min(base, 1000);
+  return base;
+}
+
+export const SHOP_ITEMS = collectibleCards.map(({ id, title, type, rarity, set }) => ({
+  id, cardId: id, label: title, type, rarity, set,
+  price: creditPrice(id, type, rarity), suggestedCents: PRICE_TIERS[rarity].suggestedCents,
   productId: "com.searealm.simulator.card." + id,
 })).sort((a, b) => a.label.localeCompare(b.label, "en"));
 export const SHOP_BY_ID = new Map(SHOP_ITEMS.map(item => [item.id, item]));
 export function hasEnoughCopies(item, cards) {
-  return (cards[item.cardId] ?? 0) >= (item.type === "Condition" ? 1 : ADVENTURE_DECK_RULES.maxCopiesPerCard);
+  return (cards[item.cardId] ?? 0) >= ADVENTURE_DECK_RULES.maxCopiesPerCard;
 }
 
-// Read-only prices for releases before singles replaced the pack shop.
+// Only restore old charges at the price actually paid, including retired Conditions.
+const beta10Prices = new Map(catalog.map(({ id, rarity }) => [id, PRICE_TIERS[rarity].price]));
 const oldPrices = new Map([["discovery-pack", 40], ["french-angelfish", 20], ["manta-ray", 40], ["great-white", 60]]);
-export function validReceipt({ itemId, price }) {
-  return SHOP_BY_ID.get(itemId)?.price === price || oldPrices.get(itemId) === price;
+export function readableByBeta10({ itemId, price }) {
+  return Number.isSafeInteger(price) && (beta10Prices.get(itemId) === price || oldPrices.get(itemId) === price);
+}
+
+export function validReceipt(receipt) {
+  return readableByBeta10(receipt) || (Number.isSafeInteger(receipt.price) && SHOP_BY_ID.get(receipt.itemId)?.price === receipt.price);
 }
 
 // Match results already have unique IDs. Using the saved results and lesson

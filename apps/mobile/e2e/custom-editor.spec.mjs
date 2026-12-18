@@ -17,6 +17,8 @@ test("create, filter and edit a named draft using real set printings and quantit
   const ownedCount = await tiles.count();
   await page.getByRole("button", { name: "All cards", exact: true }).click();
   expect(await tiles.count()).toBeGreaterThan(ownedCount);
+  await expect(tiles).toHaveCount(192);
+  await expect(tiles.filter({ hasText: "Red Tide" })).toHaveCount(0);
   const filters = page.getByRole("button", { name: "Filters & sort", exact: true });
   if (await filters.isVisible()) await filters.click();
   await page.getByRole("combobox", { name: "Set", exact: true }).selectOption({label: "Reef Set"});

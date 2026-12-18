@@ -1,6 +1,7 @@
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import { CANONICAL_SITE_ORIGIN } from "../../../src/lib/siteIdentity.mjs";
 
+export const PROGRESS_VERSION = "3";
 const PLAYER_PATH = /^\/api\/players\/(?:access|cards|progress|profile|friends|signout|rankings|matches(?:\?id=[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12})?)$/;
 const RANKED_REPORT = "/api/simulator/multiplayer";
 const TIMEOUT_MS = 15000;
@@ -12,7 +13,7 @@ async function nativeRequest(http, path, options) {
   const headers = { Accept: "application/json", "Cache-Control": "no-store" };
   const player = new Headers(options.headers).get("X-SeaRealm-Player");
   if (player) headers["X-SeaRealm-Player"] = player;
-  if (path === "/api/players/progress") headers["X-SeaRealm-Progress"] = "2";
+  if (path === "/api/players/progress") headers["X-SeaRealm-Progress"] = PROGRESS_VERSION;
   if (method === "POST") {
     headers.Origin = CANONICAL_SITE_ORIGIN;
     headers["Content-Type"] = "application/json";

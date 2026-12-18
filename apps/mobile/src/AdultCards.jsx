@@ -89,7 +89,6 @@ export default function AdultCards({ purchases, collection, close }) {
       <img className="shop-card-art" src={getCardImage(cardsById[item.cardId])} alt="" />
       <h2>{item.label}</h2>
       <p>One digital copy · {collection.cards[item.id] ?? 0} already owned</p>
-      {item.type === "Condition" && <p>This shared Condition card is for the collection only.</p>}
       {purchases.unlocked.includes(item.id) ? <p>You already purchased this card.</p> :
         hasEnoughCopies(item, collection.cards) ? <p>You already have every copy you can use.</p> :
         price && <button className="primary-button" disabled={busy} onClick={() => run(buy)}>Buy with Apple · {price}</button>}

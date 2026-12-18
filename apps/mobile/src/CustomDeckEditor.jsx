@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { allCards, cardsById } from "@/data/cards";
+import { CARD_IDS } from "./progression.mjs";
+import { cardsById } from "@/data/cards";
 import { getPrebuiltDeckById } from "@/data/decks/prebuiltDecks";
 import masterSetList from "@/data/gallery-set-list.json";
 import galleryImages from "@/data/gallery-images.json";
@@ -8,7 +9,7 @@ import { RARITY_ORDER } from "@/lib/setListData.mjs";
 import { buildEditorLibrary, deckCounts, filterEditorLibrary, validateCustomDeck } from "./customDecks.mjs";
 import "./custom-deck-editor.css";
 
-const library = buildEditorLibrary(allCards, masterSetList, galleryImages);
+const library = buildEditorLibrary(CARD_IDS.map(id => cardsById[id]), masterSetList, galleryImages);
 const cardTitles = new Map(library.map((item) => [item.card.id, item.title]));
 const types = ["Creature", ...new Set(library.map((item) => item.type).sort())];
 const emptyFilters = { scope: "owned", query: "", type: "", set: "", rarity: "", sort: "name-asc" };
@@ -31,7 +32,7 @@ function CardQuantity({ item, owned, inDeck, onChange, onClose }) {
   }, []);
   const qty = Number(quantity);
   const valid = Number.isInteger(qty) && qty > 0;
-  const canAdd = item.card.kind !== "condition" && valid && inDeck + qty <= maxCopiesPerCard;
+  const canAdd = valid && inDeck + qty <= maxCopiesPerCard;
   return <dialog ref={ref} className="app-modal editor-quantity-dialog" aria-labelledby="edit-card-title"
     onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <button type="button" className="modal-close" aria-label="Close" onClick={onClose}>×</button>
@@ -41,21 +42,18 @@ function CardQuantity({ item, owned, inDeck, onChange, onClose }) {
       <p>{[item.type, item.set].filter(Boolean).join(" · ")}</p>
       {item.printings.length > 0 && <p>{item.printings.map((print) => `#${print.number}/${item.totalPrintings} ${print.rarity}`).join(" · ")}</p>}
       <div className="editor-inventory"><span><b>{owned}</b> owned</span><span><b>{inDeck} / {maxCopiesPerCard}</b> in deck</span></div>
-      {item.card.kind === "condition" ? <><p>Condition cards belong to the shared Condition deck.</p>
-        {inDeck > 0 && <button className="secondary-button" onClick={() => onChange(0)}>Remove from deck</button>}</> : <>
-        <label className="editor-quantity-input" htmlFor="deck-card-quantity">Quantity</label>
-        <div className="editor-quantity-stepper">
-          <button aria-label="Decrease quantity" disabled={qty <= 1} onClick={() => setQuantity(String(Math.max(1, qty - 1)))}>−</button>
-          <input id="deck-card-quantity" type="number" min="1" max={maxCopiesPerCard} step="1" inputMode="numeric" value={quantity}
-            onChange={(event) => setQuantity(event.target.value)} />
-          <button aria-label="Increase quantity" disabled={qty >= maxCopiesPerCard} onClick={() => setQuantity(String(Math.min(maxCopiesPerCard, qty + 1)))}>+</button>
-        </div>
-        {canAdd && inDeck + qty > owned && <p>Collect the missing copies to play this deck.</p>}
-        <div className="editor-card-actions">
-          <button className="primary-button" disabled={!canAdd} onClick={() => onChange(inDeck + qty)}>Add to deck</button>
-          <button className="secondary-button" disabled={!valid || qty > inDeck} onClick={() => onChange(inDeck - qty)}>Remove from deck</button>
-        </div>
-      </>}
+      <label className="editor-quantity-input" htmlFor="deck-card-quantity">Quantity</label>
+      <div className="editor-quantity-stepper">
+        <button aria-label="Decrease quantity" disabled={qty <= 1} onClick={() => setQuantity(String(Math.max(1, qty - 1)))}>−</button>
+        <input id="deck-card-quantity" type="number" min="1" max={maxCopiesPerCard} step="1" inputMode="numeric" value={quantity}
+          onChange={(event) => setQuantity(event.target.value)} />
+        <button aria-label="Increase quantity" disabled={qty >= maxCopiesPerCard} onClick={() => setQuantity(String(Math.min(maxCopiesPerCard, qty + 1)))}>+</button>
+      </div>
+      {canAdd && inDeck + qty > owned && <p>Collect the missing copies to play this deck.</p>}
+      <div className="editor-card-actions">
+        <button className="primary-button" disabled={!canAdd} onClick={() => onChange(inDeck + qty)}>Add to deck</button>
+        <button className="secondary-button" disabled={!valid || qty > inDeck} onClick={() => onChange(inDeck - qty)}>Remove from deck</button>
+      </div>
     </div>
   </dialog>;
 }

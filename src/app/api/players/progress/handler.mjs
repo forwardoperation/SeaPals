@@ -1,5 +1,6 @@
 import { isTrustedSameOriginMutation } from "../../../../lib/sameOriginMutation.mjs";
 import { readCardStore } from "../../../../lib/playerCardStore.mjs";
+import { readableByBeta10 } from "../../../../../apps/mobile/src/digitalShop.mjs";
 import { normalizeProgress } from "../../../../../apps/mobile/src/accountProgress.mjs";
 
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -28,9 +29,12 @@ export function createProgressHandler({ authorize, createAdmin }) {
   return async function handle(request) {
     const write = request.method === "POST";
     if (write && !isTrustedSameOriginMutation(request)) return json({ error: "Open SeaRealm to sync your progress." }, 403);
-    // Beta 9 cannot parse nine-card packs or the new shop receipts. Keep its
-    // original format until the first save from a client that understands them.
-    let legacy = request.headers.get("X-SeaRealm-Progress") !== "2";
+    // Beta 9 cannot read nine-card packs. Beta 10 accepts those, but rejects
+    // receipts at the new prices. Keep both working until a save needs an update.
+    const format = request.headers.get("X-SeaRealm-Progress");
+    let legacy = format !== "2" && format !== "3";
+    const incompatible = collection => (legacy && collection?.starterId !== undefined) ||
+      (format !== "3" && Object.values(collection?.receipts ?? {}).some(receipt => !readableByBeta10(receipt)));
     const updateRequired = () => json({ error: "Update SeaRealm to sync this collection." }, 426);
     let accountId;
     try {
@@ -62,7 +66,7 @@ export function createProgressHandler({ authorize, createAdmin }) {
         if (revision > 0) {
           const current = await admin.from("player_game_progress").select("revision,progress").eq("user_id", accountId).maybeSingle();
           if (current.error) throw current.error;
-          if (legacy && current.data?.progress?.collection?.starterId !== undefined) return updateRequired();
+          if (incompatible(current.data?.progress?.collection)) return updateRequired();
           if (!legacy && current.data?.revision === revision) {
             const prior = normalizeProgress(current.data.progress).collection;
             if (prior.starterId && prior.starterId !== progress.collection.starterId) {
@@ -81,7 +85,7 @@ export function createProgressHandler({ authorize, createAdmin }) {
       }
       const { data, error } = await admin.from("player_game_progress").select("revision,progress").eq("user_id", accountId).maybeSingle();
       if (error) throw error;
-      if (legacy && data?.progress?.collection?.starterId !== undefined) return updateRequired();
+      if (incompatible(data?.progress?.collection)) return updateRequired();
       let store;
       if (!write) {
         // A billing outage must never prevent sign-in or free play.

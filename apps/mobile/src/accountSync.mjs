@@ -1,7 +1,7 @@
 import { mergeCachedValues, mergeProgress, normalizeProgress, readProgress, sameProgress, storeProgress } from "./accountProgress.mjs";
 import { MOBILE_STORAGE_KEY, parseStoredValues } from "./storage.mjs";
 import { cacheUnlocks } from "./cardStore.mjs";
-import { playerRequest } from "./playerRequest.mjs";
+import { playerRequest, PROGRESS_VERSION } from "./playerRequest.mjs";
 
 const ACTIVE = "searealm.signed-in-player.v1";
 const ADOPTED = "searealm.guest-transfer.v1";
@@ -13,7 +13,7 @@ async function request(method, accountId, body) {
   const timeout = setTimeout(() => controller.abort(), 6500);
   try {
     const response = await playerRequest(path, { method,
-      headers: { "X-SeaRealm-Progress": "2", ...(body && { "Content-Type": "application/json", "X-SeaRealm-Player": accountId }) },
+      headers: { "X-SeaRealm-Progress": PROGRESS_VERSION, ...(body && { "Content-Type": "application/json", "X-SeaRealm-Player": accountId }) },
       body: body ? JSON.stringify(body) : undefined, signal: controller.signal });
     const result = await response.json().catch(() => ({}));
     return { ...result, status: response.status };

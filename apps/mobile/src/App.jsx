@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { allCards, cardsById, getCardImage } from "@/data/cards";
+import { visiblePackCards } from "./collectibleCards.mjs";
+import { cardsById, getCardImage } from "@/data/cards";
 import { DEFAULT_PREBUILT_DECK_ID, getPlayableDeckById, getPrebuiltDeckById, prebuiltDecks } from "@/data/decks/prebuiltDecks";
 import { getPlayableSimulatorCheckpoint } from "@/app/simulator/playableSimulatorCheckpoint.js";
 import { Icon } from "./Icon.jsx";
@@ -28,6 +29,7 @@ const Simulator = lazy(() => import("@/app/simulator/SimulatorV2Experience.jsx")
 const FriendMatch = lazy(() => import("./FriendMatch.jsx"));
 const Rankings = lazy(() => import("./Rankings.jsx"));
 const FieldNotes = lazy(() => import("./FieldNotes.jsx"));
+const dexCards = CARD_IDS.map(id => cardsById[id]);
 const LESSONS = new Map(SIMULATOR_V2_LESSONS.map((lesson) => [lesson.id, lesson]));
 const GOAL_KEY = "searealm.deck-goal.v1";
 const LAST_PACK_KEY = "searealm.last-opened-pack.v1";
@@ -65,7 +67,7 @@ function CardArt({ id, className = "", ...props }) {
 
 function CardDex({ collection, group, filter, setFilter, search, setSearch, inspect }) {
   const query = search.trim().toLowerCase();
-  const cards = group ? allCards.filter(card => group.ids.has(card.id)) : allCards;
+  const cards = group ? dexCards.filter(card => group.ids.has(card.id)) : dexCards;
   const ownedCount = cards.filter(card => collection.cards[card.id] > 0).length;
   const shown = cards.filter(card => {
     const owned = collection.cards[card.id] > 0;
@@ -477,7 +479,7 @@ export default function App({ storage, notice }) {
             <p>Each pack saves four spots for cards this deck needs. When it’s ready, we’ll help with another deck.</p>
           </section>}
           <div className="pack-links">
-            {latestPack && <button className="rule-link" onClick={() => setRevealed(latestPack)}><Icon name="pack"/>View your latest pack<Icon name="chevron"/></button>}
+            {latestPack && visiblePackCards(latestPack).length > 0 && <button className="rule-link" onClick={() => setRevealed(latestPack)}><Icon name="pack"/>View your latest pack<Icon name="chevron"/></button>}
             <button className="rule-link" onClick={() => navigate("decks")}><Icon name="decks"/>Deck progress<Icon name="chevron"/></button>
             <button className="rule-link" onClick={() => navigate("collection")}><Icon name="collection"/>Card Dex<Icon name="chevron"/></button>
           </div>
@@ -519,7 +521,7 @@ export default function App({ storage, notice }) {
     {revealed && <Modal title="Your Dive Pack" className="pack-modal" onClose={() => setRevealed(null)}>
       <h2>{revealed.label}</h2>
       <p>{revealed.update || "Added to your collection"}</p>
-      <div className="pack-reveal-cards">{revealed.cardIds.map(id => {
+      <div className="pack-reveal-cards">{visiblePackCards(revealed).map(id => {
         const first = collection.cards[id] === 1;
         return <button key={id} type="button" aria-label={"Inspect " + cardsById[id]?.name} onClick={() => setInspected(id)}>
           <span className="reveal-face"><CardArt id={id} />{first && <small>New</small>}</span>

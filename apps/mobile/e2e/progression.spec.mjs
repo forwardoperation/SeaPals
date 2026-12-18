@@ -68,7 +68,8 @@ test("new account chooses a starter, faces an unowned deck and opens nine free c
   await expect(page.locator(".collection-card")).toHaveCount(44 - owned);
   await page.getByRole("button", { name: "All cards", exact: true }).click();
   await page.getByRole("combobox", { name: "Card set" }).selectOption("collection");
-  await expect(page.locator(".collection-card")).toHaveCount(206);
+  await expect(page.locator(".collection-card")).toHaveCount(192);
+  await expect(page.getByRole("button", { name: /Inspect Red Tide|Inspect Algae Bloom/ })).toHaveCount(0);
 });
 
 test("a player can finish a template with earned credits and immediately use it", async ({ page }, info) => {
@@ -100,7 +101,7 @@ test("a player can finish a template with earned credits and immediately use it"
   await page.getByRole("button", { name: "Use this deck" }).click();
   await expect(page.locator("#lobby-deck")).toHaveText("Drop Off");
   await page.goto("/#shop");
-  await expect(page.locator(".shop-item")).toHaveCount(206);
+  await expect(page.locator(".shop-item")).toHaveCount(192);
   await page.screenshot({ path: info.outputPath("shop.png") });
   await page.goto("/#decks");
   await page.getByRole("button", { name: "Use Drop Off" }).click();

@@ -1,3 +1,4 @@
+import { conditionIds } from "./collectibleCards.mjs";
 import { CARD_IDS, STARTERS, LEGACY_STARTER } from "./progression.mjs";
 import { parseSimulatorV2LessonProgress, SIMULATOR_V2_LESSON_PROGRESS_KEY, SIMULATOR_V2_LESSONS } from "../../../src/app/simulator/simulatorV2Lessons.mjs";
 import { COLLECTION_KEY, createCollection, readCollection } from "./collection.mjs";
@@ -5,7 +6,8 @@ import { CUSTOM_DECKS_KEY, readCustomDecks } from "./customDecks.mjs";
 import { validReceipt, getShopWallet } from "./digitalShop.mjs";
 import { LOCAL_MATCHES_KEY, readLocalMatches, summarizeLocalMatches } from "./localMatches.mjs";
 
-const packPool = new Set(CARD_IDS);
+// Old three- and nine-card draws must remain readable without rerolling their contents.
+const savedPackIds = new Set([...CARD_IDS, ...conditionIds]);
 const syncKeys = {
   collection: COLLECTION_KEY, matches: LOCAL_MATCHES_KEY,
   customDecks: CUSTOM_DECKS_KEY, lessons: SIMULATOR_V2_LESSON_PROGRESS_KEY,
@@ -71,7 +73,7 @@ export function normalizeProgress(value) {
     ...Object.entries(receipts).filter(([, receipt]) => receipt.itemId === "discovery-pack").map(([id]) => `shop:${id}`)]);
   for (const [key, pack] of Object.entries(packs)) {
     if (!eligiblePacks.has(key) || pack.label.length > 160 || (key.startsWith("match:") && pack.cardIds?.length === 3) ||
-        (pack.cardIds && (new Set(pack.cardIds).size !== pack.cardIds.length || pack.cardIds.some(id => !packPool.has(id))))) {
+        (pack.cardIds && (new Set(pack.cardIds).size !== pack.cardIds.length || pack.cardIds.some(id => !savedPackIds.has(id))))) {
       throw new Error("Invalid Dive Pack.");
     }
   }

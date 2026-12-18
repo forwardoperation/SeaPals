@@ -15,7 +15,12 @@ test("earned credits buy specific singles with a single debit after storage retr
   await page.getByRole("button", { name: "Challenges", exact: true }).click();
   await expect(page.getByText("60 credits earned", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Cards", exact: true }).click();
-  await expect(page.locator(".shop-item")).toHaveCount(206);
+  await expect(page.locator(".shop-item")).toHaveCount(192);
+  await expect(page.getByRole("button", { name: /Red Tide|Algae Bloom/ })).toHaveCount(0);
+  for (const name of ["Great White, 1500 credits", "Blue Whale, 1500 credits", "Colossal Squid, 1500 credits",
+    "Ocean Sunfish, 600 credits", "Basking Shark, 800 credits", "Coelacanth, 1000 credits", "Elkhorn Coral · Stage 2, 600 credits"]) {
+    await expect(page.getByRole("button", { name, exact: true })).toHaveCount(1);
+  }
   await expect(page.getByRole("button", { name: /pack|Grown-ups/i })).toHaveCount(0);
   await page.getByRole("searchbox").fill("French Angelfish");
   await expect(page.locator(".shop-item")).toHaveCount(1);
@@ -48,6 +53,6 @@ test("earned credits buy specific singles with a single debit after storage retr
   expect(Object.keys(saved.receipts)).toHaveLength(1);
 
   await page.getByRole("searchbox").fill("Great White");
-  await page.getByRole("button", { name: "Great White, 1200 credits" }).click();
-  await expect(page.getByRole("button", { name: "Need 1170 more credits" })).toBeDisabled();
+  await page.getByRole("button", { name: "Great White, 1500 credits" }).click();
+  await expect(page.getByRole("button", { name: "Need 1470 more credits" })).toBeDisabled();
 });

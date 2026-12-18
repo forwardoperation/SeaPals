@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createCollection, readCollection } from "../src/collection.mjs";
-import { getShopWallet, purchaseShopItem, SHOP_ITEMS } from "../src/digitalShop.mjs";
+import catalog from "../src/card-catalog.json" with { type: "json" };
+import { CARD_IDS } from "../src/progression.mjs";
+import { getShopWallet, purchaseShopItem, SHOP_BY_ID, SHOP_ITEMS, validReceipt } from "../src/digitalShop.mjs";
 import { recordLocalMatchResult, summarizeLocalMatches } from "../src/localMatches.mjs";
 
 const packId = "a".repeat(32);
@@ -26,30 +28,70 @@ test("existing wins and completed challenges are credited once when reopening an
   assert.equal(getShopWallet(old, summarizeLocalMatches(matches), []).balance, 260);
 });
 
-test("all 206 cards are available as singles and no paid or credit product is random", () => {
-  assert.equal(SHOP_ITEMS.length, 206);
-  assert.equal(new Set(SHOP_ITEMS.map(item => item.productId)).size, 206);
+test("only the three featured cards cost 1,500 and fish stay within their cap", () => {
+  const prices = type => SHOP_ITEMS.filter(card => card.type === type).map(card => card.price);
+  assert.equal(Math.max(...prices("Coral")), 600);
+  assert.equal(Math.max(...prices("Fish")), 1000);
+  assert.equal(Math.min(...prices("Filter feeder")), 600);
+  assert.deepEqual(SHOP_ITEMS.filter(card => card.price === 1500).map(card => card.id).sort(),
+    ["blue-whale", "colossal-squid", "great-white"]);
+  // Fish also occur in Predator, Apex and Filter feeder. Check all outliers.
+  const nonFish = new Set(["bottlenose-dolphin", "spinner-dolphins", "sperm-whale", "killer-whale-oceanic",
+    "pilot-whale-oceanic", "blue-whale", "humpback-whale", "giant-squid", "colossal-squid", "giant-phantom-jelly"]);
+  for (const card of SHOP_ITEMS) {
+    if (["Fish", "Apex", "Predator", "Filter feeder", "Baitball"].includes(card.type) &&
+        card.id !== "great-white" && !nonFish.has(card.id)) assert.ok(card.price <= 1000, card.label);
+  }
+  for (const [id, cost] of Object.entries({ "ocean-sunfish": 600, "whale-shark": 800, "manta-ray": 1000,
+    "brain-coral-stage-2": 600, "brain-coral-base": 20, "goliath-grouper": 1000, "giant-squid": 1200 })) {
+    assert.equal(SHOP_BY_ID.get(id).price, cost, id);
+  }
+});
+
+test("the credit and Apple catalogs contain exactly the collectible singles", () => {
+  assert.equal(SHOP_ITEMS.length, 192);
+  assert.equal(new Set(SHOP_ITEMS.map(item => item.productId)).size, 192);
+  assert.deepEqual(new Set(SHOP_BY_ID.keys()), new Set(CARD_IDS));
+  assert.ok(SHOP_ITEMS.every(item => item.type !== "Condition"));
   assert.ok(SHOP_ITEMS.every(item => item.cardId && item.productId.endsWith(".card." + item.cardId)));
-  assert.deepEqual([...new Set(SHOP_ITEMS.map(x => x.price))].sort((a,b) => a-b), [20,90,360,1200]);
-  const summary = { wins: 0, played: 57 };
+  assert.deepEqual([...new Set(SHOP_ITEMS.map(x => x.price))].sort((a,b) => a-b), [20,90,360,600,800,1000,1200,1500]);
+});
+
+test("only actual historical prices remain valid on earlier receipts", () => {
+  const old = { Common: 20, Uncommon: 90, Rare: 360, "Holo Rare": 1200 };
+  for (const { id, rarity } of catalog) {
+    assert.ok(validReceipt({ itemId: id, price: old[rarity] }), id);
+    assert.ok(!validReceipt({ itemId: id, price: 1 }), id);
+  }
+  assert.ok(!validReceipt({ itemId: "great-white", price: 1000 }));
+  assert.ok(!validReceipt({ itemId: "red-tide", price: 600 }));
+  assert.ok(!validReceipt({ itemId: "unknown" }));
+});
+
+test("checkout charges today's credit price once and never sells random packs", () => {
+  const summary = { wins: 0, played: 72 };
   const initial = createCollection();
-  assert.equal(getShopWallet(initial, summary, []).balance, 1200);
+  assert.equal(getShopWallet(initial, summary, []).balance, 1500);
+  assert.throws(() => purchase(initial, { wins: 0, played: 57 }, "great-white", cardId), /300 more credits/);
   assert.throws(() => purchase(initial, summary, "discovery-pack", packId), /unavailable/);
   const bought = purchase(initial, summary, "great-white", cardId);
   assert.equal(bought.cards["great-white"], 1);
+  assert.equal(bought.receipts[cardId].price, 1500);
   assert.deepEqual(initial.receipts, {});
   const restored = readCollection(JSON.stringify(bought));
   assert.equal(getShopWallet(restored, summary, []).balance, 0);
   assert.equal(purchase(restored, summary, "great-white", cardId), restored);
   assert.throws(() => purchase(restored, summary, "manta-ray", cardId), /different item/);
-  assert.throws(() => purchase(restored, summary, "manta-ray", "c".repeat(32)), /1200 more credits/);
+  assert.throws(() => purchase(restored, summary, "manta-ray", "c".repeat(32)), /1000 more credits/);
 });
 
-test("checkout will not charge for a fifth playable copy or duplicate shared Condition", () => {
+test("checkout will not charge for a fifth playable copy or any shared Condition", () => {
   const rich = { played: 90, wins: 0 };
   const player = createCollection([{ cardId: "great-white", quantity: 3 }, { cardId: "red-tide", quantity: 1 }]);
   assert.throws(() => purchaseShopItem(player, rich, [], "great-white", cardId, 1), /every copy/);
-  assert.throws(() => purchase(player, rich, "red-tide", cardId), /every copy/);
+  for (const { id } of catalog.filter(card => card.type === "Condition")) {
+    assert.throws(() => purchase(player, rich, id, cardId), /unavailable/);
+  }
   const final = purchase(player, rich, "great-white", cardId);
   assert.equal(purchase(final, rich, "great-white", cardId), final);
   assert.throws(() => purchase(final, rich, "great-white", packId), /every copy/);
