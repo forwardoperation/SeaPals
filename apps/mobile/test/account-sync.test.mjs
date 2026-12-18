@@ -7,8 +7,10 @@ import { getShopWallet, purchaseShopItem } from "../src/digitalShop.mjs";
 import { summarizeLocalMatches } from "../src/localMatches.mjs";
 import { createProgressHandler } from "../../../src/app/api/players/progress/handler.mjs";
 
+import { startedPlayer } from "./playerFixtures.mjs";
+
 const storage = () => createDurableStorage({}, async () => {});
-const fresh = () => normalizeProgress(readProgress(storage()));
+const fresh = () => startedPlayer();
 const deck = (id, name) => ({ id, name, cards: [], custom: true });
 const win = id => ({ id, mode: "casual", outcome: "win", playerDeckId: "coral-garden", opponentDeckId: "blue-water" });
 function buy(progress, item, receipt) {
@@ -22,15 +24,15 @@ test("independent devices keep both match histories; a shared reward or purchase
   const first = structuredClone(base), second = structuredClone(base);
   first.matches.push(win("phone"));
   second.matches.push(win("tablet"));
-  const a = ["french-angelfish", "manta-ray", "blue-crab"];
+  const a = ["fairy-parrotfish", "manta-ray", "blue-crab"];
   const b = ["scientist-jes", "cleaner-shrimp", "arrow-crab"];
   first.collection.packs.welcome.cardIds = a;
   second.collection.packs.welcome.cardIds = b;
-  for (const device of [first, second]) buy(device, "french-angelfish", "a".repeat(32));
+  for (const device of [first, second]) buy(device, "fairy-parrotfish", "a".repeat(32));
   const result = mergeProgress(base, second, first);
   assert.deepEqual(result.matches.map(row => row.id), ["first-win", "phone", "tablet"]);
   assert.deepEqual(result.collection.packs.welcome.cardIds, a);
-  assert.equal(result.collection.cards["french-angelfish"], base.collection.cards["french-angelfish"] + 2);
+  assert.equal(result.collection.cards["fairy-parrotfish"], 2);
   assert.equal(result.collection.cards["scientist-jes"], base.collection.cards["scientist-jes"]);
   assert.deepEqual(mergeProgress(base, second, result), result);
 });
@@ -39,11 +41,11 @@ test("two devices spending the same credits cannot overdraw the wallet or mint a
   const base = fresh();
   base.matches.push(win("first"));
   const phone = structuredClone(base), tablet = structuredClone(base);
-  buy(phone, "french-angelfish", "a".repeat(32));
-  buy(tablet, "french-angelfish", "b".repeat(32));
+  buy(phone, "fairy-parrotfish", "a".repeat(32));
+  buy(tablet, "fairy-parrotfish", "b".repeat(32));
   const result = mergeProgress(base, tablet, phone);
   assert.deepEqual(Object.keys(result.collection.receipts), ["a".repeat(32)]);
-  assert.equal(result.collection.cards["french-angelfish"], base.collection.cards["french-angelfish"] + 1);
+  assert.equal(result.collection.cards["fairy-parrotfish"], 1);
   assert.equal(getShopWallet(result.collection, summarizeLocalMatches(result.matches), []).balance, 0);
 });
 

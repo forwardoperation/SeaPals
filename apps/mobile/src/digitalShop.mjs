@@ -1,13 +1,29 @@
-import { grantPack } from "./collection.mjs";
+import { ADVENTURE_DECK_RULES } from "../../../src/app/adventure/adventureDecks.mjs";
+import catalog from "./card-catalog.json" with { type: "json" };
 import { summarizeLocalMatches } from "./localMatches.mjs";
 
-export const WIN_CREDITS = 20;
-export const SHOP_ITEMS = [
-  { id: "discovery-pack", label: "Discovery pack", price: 40 },
-  { id: "french-angelfish", label: "French Angelfish", price: 20, cardId: "french-angelfish" },
-  { id: "manta-ray", label: "Reef Manta Ray", price: 40, cardId: "manta-ray" },
-  { id: "great-white", label: "Great White", price: 60, cardId: "great-white" },
-];
+// Target pace is one finished game per ten minutes. No idle timer or win requirement.
+export const MATCH_CREDITS = 20;
+export const PRICE_TIERS = {
+  Common: { price: 20, suggestedCents: 29 },
+  Uncommon: { price: 90, suggestedCents: 149 },
+  Rare: { price: 360, suggestedCents: 499 },
+  "Holo Rare": { price: 1200, suggestedCents: 999 },
+};
+export const SHOP_ITEMS = catalog.map(({ id, title, type, rarity, set }) => ({
+  id, cardId: id, label: title, type, rarity, set, ...PRICE_TIERS[rarity],
+  productId: "com.searealm.simulator.card." + id,
+})).sort((a, b) => a.label.localeCompare(b.label, "en"));
+export const SHOP_BY_ID = new Map(SHOP_ITEMS.map(item => [item.id, item]));
+export function hasEnoughCopies(item, cards) {
+  return (cards[item.cardId] ?? 0) >= (item.type === "Condition" ? 1 : ADVENTURE_DECK_RULES.maxCopiesPerCard);
+}
+
+// Read-only prices for releases before singles replaced the pack shop.
+const oldPrices = new Map([["discovery-pack", 40], ["french-angelfish", 20], ["manta-ray", 40], ["great-white", 60]]);
+export function validReceipt({ itemId, price }) {
+  return SHOP_BY_ID.get(itemId)?.price === price || oldPrices.get(itemId) === price;
+}
 
 // Match results already have unique IDs. Using the saved results and lesson
 // completions as the source of earnings also credits players' existing saves.
@@ -18,7 +34,7 @@ export function getShopWallet(collection, matchSummary, completedLessonIds) {
     { id: "wins", label: "Win three matches", current: Math.min(3, matchSummary.wins), target: 3, reward: 100, route: "home" },
   ];
   const challengeCredits = challenges.reduce((sum, challenge) => sum + (challenge.current === challenge.target ? challenge.reward : 0), 0);
-  const earned = matchSummary.wins * WIN_CREDITS + challengeCredits;
+  const earned = matchSummary.played * MATCH_CREDITS + challengeCredits;
   const spent = Object.values(collection.receipts ?? {}).reduce((sum, receipt) => sum + receipt.price, 0);
   return { balance: earned - spent, earned, spent, challenges };
 }
@@ -37,7 +53,7 @@ export function getMatchRewards(matches, id) {
   return {
     credits: current.earned - previous.earned,
     challenges,
-    rank: null,
+    rank: null, pack: true,
   };
 }
 
@@ -45,26 +61,24 @@ export function newShopPurchaseId() {
   return Array.from(crypto.getRandomValues(new Uint32Array(4)), (value) => value.toString(16).padStart(8, "0")).join("");
 }
 
-export function purchaseShopItem(collection, matchSummary, completedLessonIds, itemId, purchaseId) {
+export function purchaseShopItem(collection, matchSummary, completedLessonIds, itemId, purchaseId, verifiedCopies = 0) {
   if (!/^[a-f0-9]{32}$/.test(purchaseId)) throw new Error("This purchase could not be identified.");
-  const item = SHOP_ITEMS.find(({ id }) => id === itemId);
+  const item = SHOP_BY_ID.get(itemId);
   if (!item) throw new Error("This item is unavailable.");
   const previous = collection.receipts?.[purchaseId];
   if (previous) {
     if (previous.itemId !== itemId) throw new Error("This purchase was already used for a different item.");
     return collection;
   }
+  if (hasEnoughCopies(item, { [item.cardId]: (collection.cards[item.cardId] ?? 0) + verifiedCopies })) {
+    throw new Error("You already have every copy you can use.");
+  }
   const { balance } = getShopWallet(collection, matchSummary, completedLessonIds);
   if (balance < item.price) throw new Error(`You need ${item.price - balance} more credits.`);
 
-  let next = collection;
-  if (item.cardId) {
-    const quantity = (collection.cards[item.cardId] ?? 0) + 1;
-    if (!Number.isSafeInteger(quantity)) throw new Error("Your collection is full.");
-    next = { ...collection, cards: { ...collection.cards, [item.cardId]: quantity } };
-  } else {
-    next = grantPack(collection, `shop:${purchaseId}`, item.label);
-  }
+  const quantity = (collection.cards[item.cardId] ?? 0) + 1;
+  if (!Number.isSafeInteger(quantity)) throw new Error("Your collection is full.");
+  const next = { ...collection, cards: { ...collection.cards, [item.cardId]: quantity } };
   // One collection write persists the content AND its cost. Record the price
   // charged so a later catalog change cannot reprice an earlier purchase.
   return { ...next, receipts: { ...collection.receipts, [purchaseId]: { itemId, price: item.price } } };

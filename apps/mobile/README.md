@@ -7,15 +7,15 @@ The iOS app bundles the SeaRealm simulator and artwork with Capacitor and Vite. 
 - A full-screen ocean film with Ranked, Casual and Learn controls above the bottom navigation.
 - All 206 canonical card images bundled for offline play.
 - Local match checkpoints, lesson progress, settings, and a card collection.
-- The Coral Garden starter collection, one welcome pack, and one discovery pack per newly completed lesson. Each pack contains three distinct cards and guarantees an unowned card when possible. Replaying a lesson cannot award another copy of its reward.
-- A searchable Card Dex with Owned and Missing filters, offline creature field notes, three-card pack reveals, and controls for motion and reading speed.
+- A one-time choice of three starter decks, seven deck templates, nine badges, and free nine-card Dive Packs for the welcome reward, first lesson completions and completed matches.
+- A searchable Card Dex with Owned and Missing filters, offline creature field notes, nine-card pack reveals, and controls for motion and reading speed.
 - An iPhone/iPad Xcode project, app icon, launch artwork, and required-reason privacy declaration for Preferences.
 
-An adult-managed SeaRealm account is required to play. Players can use their collection and custom decks across devices. The digital Shop accepts credits earned by playing. Each Casual win awards 20 credits. One-time challenges award 30 for completing a guided lesson, 60 for finishing three matches, and 100 for winning three Casual matches. Prior local wins still count. The Shop applies rewards to existing progress. Discovery packs cost 40 credits and individual cards cost 20–60. Purchased packs appear in Collect, and purchased cards are available in the deck editor.
+An adult-managed SeaRealm account is required to play. Cards and custom decks sync across devices. Earn 20 credits per finished match and extra credits for challenges. Every card is available individually in the Shop. Dive Packs are only earned through play. Optional iOS single-card purchases require adult email verification and are disabled by default. See [progression, prices and Apple setup](CARD_STORE.md).
 
 ## Lobby and navigation
 
-After the first sign-in, Home opens with **Build Your First Reef** and then remembers your chosen mode. Use **Card Dex** to inspect any creature and read its field notes. **Shop → Collect** shows packs ready to open. The bottom bar links to Home, Decks, Card Dex, Shop, and Profile. The menu on Profile opens Inbox, Settings, and the Rulebook.
+After the first sign-in and starter choice, Home opens with **Build Your First Reef** and then remembers your chosen mode. Use **Card Dex** to inspect any creature and read its field notes. **Shop → Collect** shows packs ready to open. The bottom bar links to Home, Decks, Card Dex, Shop, and Profile. The menu on Profile opens Inbox, Settings, and the Rulebook.
 
 **Casual → Play → Play a friend** opens the challenge list. Home also shows invitations, pending deck selections, and games you can resume. Computer, friend and Ranked matches use the same simulator board. Tap a card to inspect it or drag a playable card onto your reef.
 
@@ -30,7 +30,7 @@ For release, apply the [player schema](../../supabase/players-social.sql) first,
 
 Before distributing a build, deploy the matching `/api/players` routes, including `/api/players/access`. In Supabase Authentication, include the numeric code `{{ .Token }}` in both the **Confirm signup** and **Magic Link** email templates. Keep the existing `{{ .ConfirmationURL }}` links for web sign-in. Check both new and returning accounts with a test mailbox. For an in-app sign-in, use the code in the app that requested it.
 
-On **Profile**, select **Challenge** beside an accepted friend. The recipient opens the invitation on Home or Profile. After accepting, each player picks a starter or a synced, legal custom deck. Once both decks are ready, the simulator opens.
+On **Profile**, select **Challenge** beside an accepted friend. The recipient opens the invitation on Home or Profile. After accepting, each player picks a completed deck or a synced, legal custom deck. Once both decks are ready, the simulator opens.
 
 Tap the opening coin to reveal who takes the first turn of Round 1. The server saves one toss for both players. Each sees their assigned side, Reef Fish or blank. Reconnecting never changes the result.
 
@@ -149,9 +149,9 @@ Two devices opening the same pack keep the first synced draw. Each receipt and f
 
 A pack reveals its cards after the device confirms the save. If saving fails, keep the app open and tap **Retry saving** to keep the original draw. If you close the app before it can write the draw, the pack is still available from the last successful save.
 
-Synced rewards come from device-originated solo game progress. Paid packs or physical-product redemptions would need separately verified transactions and eligibility records.
+Gameplay rewards and credits come from device-originated progress. Signed Apple card ownership uses a separate server ledger and is added to the earned collection at read time.
 
-The [iOS privacy manifest](ios/App/App/PrivacyInfo.xcprivacy) covers account email, player identifiers, in-game friendships, gameplay saves, earned-credit purchases and approval records. Its Contacts entry describes SeaRealm friendships. The app does not read the device’s address book. The email entry covers authentication and optional newsletter delivery. Before release, review the Xcode privacy report and [App Store Connect disclosures](https://developer.apple.com/app-store/app-privacy-details/) together.
+The [iOS privacy manifest](ios/App/App/PrivacyInfo.xcprivacy) covers account email, player identifiers, in-game friendships, gameplay saves, earned-credit purchases, verified Apple card ownership and approval records. Its Contacts entry describes SeaRealm friendships. The app does not read the device’s address book. The email entry covers authentication and optional newsletter delivery. Before release, review the Xcode privacy report and [App Store Connect disclosures](https://developer.apple.com/app-store/app-privacy-details/) together.
 
 ## Multiplayer and simulator-v2
 

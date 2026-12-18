@@ -1,5 +1,6 @@
 import { mergeCachedValues, mergeProgress, normalizeProgress, readProgress, sameProgress, storeProgress } from "./accountProgress.mjs";
 import { MOBILE_STORAGE_KEY, parseStoredValues } from "./storage.mjs";
+import { cacheUnlocks } from "./cardStore.mjs";
 import { playerRequest } from "./playerRequest.mjs";
 
 const ACTIVE = "searealm.signed-in-player.v1";
@@ -72,6 +73,7 @@ export function createAccountSync({ storage, accountId, identityChanged, send, n
         return;
       }
       if (![200, 409].includes(remote.status) || remote.accountId !== accountId) throw new Error("offline");
+      if (remote.store) cacheUnlocks(storage, remote.store);
       const local = normalizeProgress(readProgress(storage));
       const merged = mergeProgress(checkpoint.progress, local, remote.progress);
       if (!sameProgress(merged, remote.progress)) {
@@ -167,6 +169,7 @@ export async function mountPlayerStorage({ prepareStorage, saves, mount, showAcc
       showAccess({ unavailable: true, identify });
       return;
     }
+    if (initialResponse?.store) cacheUnlocks(nextStorage, initialResponse.store);
     if (initialResponse?.progress) {
       const baseline = JSON.parse(nextStorage.getItem(CHECKPOINT) ?? "null")?.progress;
       const local = normalizeProgress(readProgress(nextStorage));

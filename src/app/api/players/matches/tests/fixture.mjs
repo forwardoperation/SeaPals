@@ -1,3 +1,4 @@
+import { completePlayer } from "../../../../../../apps/mobile/test/playerFixtures.mjs";
 import { readFile } from "node:fs/promises";
 import { createJiti } from "jiti";
 import { PGlite } from "@electric-sql/pglite";
@@ -24,8 +25,7 @@ export async function friendFixture({ createGame = decks => createFriendGame(dec
   const { rows: [friend] } = await db.query("insert into player_friendships(sender_id,recipient_id,accepted) values ($1,$2,true) returning id", accounts.slice(0,2));
   const starter = prebuiltDecks.find(deck => deck.id === "coral-garden");
   const saved = { id: "custom-reef", name: "My Coral Garden", cards: starter.cards, custom:true };
-  const progress = { collection: { version: 1, cards: Object.fromEntries(saved.cards.map(card => [card.cardId,card.quantity])), packs:{}, receipts:{} },
-    matches:[], lessons:{completedLessonIds:[]}, customDecks:[saved] };
+  const progress = { ...completePlayer(), customDecks:[saved] };
   const query = async (sql, params) => (await db.query(sql, params)).rows;
   const store = {
     ranked: async (actor, action, deck, ticketId) => {
@@ -37,7 +37,7 @@ export async function friendFixture({ createGame = decks => createFriendGame(dec
       }
     },
     expire: (actor, id) => query("select expire_ranked_match($1,$2)", [actor,id]),
-    progress: actor => actor === accounts[0] ? progress : undefined,
+    progress: actor => actor === accounts[0] ? progress : { ...progress, customDecks: [] },
     invite: async (actor, id) => {
       try { return (await query("select invite_player_match($1,$2) as id", [actor,id]))[0].id; }
       catch (error) { if (error.message === "friend_required") throw matchError(403,"Accepted friends only."); throw error; }

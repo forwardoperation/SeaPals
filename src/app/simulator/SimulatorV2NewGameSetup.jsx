@@ -14,6 +14,7 @@ function getDifficultyIndex(options, difficultyId) {
 
 export default function SimulatorV2NewGameSetup({
   decks,
+  availableDecks = decks,
   customDecks = [],
   initialPlayerDeckId,
   initialOpponentDeckId,
@@ -33,9 +34,9 @@ export default function SimulatorV2NewGameSetup({
   const restoreFocusRef = useRef(false);
   const onCancelRef = useRef(onCancel);
   onCancelRef.current = onCancel ?? onHome;
-  const playerDecks = [...decks, ...customDecks];
+  const playerDecks = [...availableDecks, ...customDecks];
   const [playerDeckId, setPlayerDeckId] = useState(() => playerDecks.some((deck) => deck.id === initialPlayerDeckId)
-    ? initialPlayerDeckId : decks[0]?.id);
+    ? initialPlayerDeckId : playerDecks[0]?.id);
   const [opponentDeckId, setOpponentDeckId] = useState(initialOpponentDeckId);
   const [victoryTarget, setVictoryTarget] = useState(initialVictoryTarget);
   const playerDeck = playerDecks.find((deck) => deck.id === playerDeckId);
@@ -99,7 +100,7 @@ export default function SimulatorV2NewGameSetup({
 
   function startMatch(event) {
     event.preventDefault();
-    if (!selectedDifficulty) return;
+    if (!selectedDifficulty || !playerDeck) return;
     onStart(playerDeckId, opponentDeckId, selectedDifficulty.id, victoryTarget);
   }
 

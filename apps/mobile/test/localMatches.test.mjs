@@ -20,8 +20,8 @@ test("old CPU ladder results retain credits and challenge rewards without report
   assert.equal(third.credits, 180);
   assert.deepEqual(third.challenges.map(({id}) => id), ["matches", "wins"]);
   assert.equal(third.rank, null);
-  assert.deepEqual(getMatchRewards(matches, "3"), { credits: 0, challenges: [], rank: null });
-  assert.deepEqual(getMatchRewards(matches, "4"), { credits: 0, challenges: [], rank: null });
+  assert.deepEqual(getMatchRewards(matches, "3"), { credits: 20, challenges: [], rank: null, pack: true });
+  assert.deepEqual(getMatchRewards(matches, "4"), { credits: 20, challenges: [], rank: null, pack: true });
   assert.deepEqual(getMatchRewards(recordLocalMatchResult(matches, matches[2]), "2"), third);
 });
 

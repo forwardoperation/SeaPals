@@ -458,7 +458,7 @@ test("ranked pairs an offline player, resumes both decks and rates a timeout aft
       await expect(result.getByRole("heading", { name: lost ? /^defeat$/i : /^victory$/i })).toBeVisible({ timeout: 15000 });
       await expect(result).toContainText(lost ? /you ran out of time/i : /your opponent ran out of time/i);
       await expect(result).toContainText(lost ? /rating\s*[-−]16/i : /rating\s*\+16/i);
-      await expect(current.getByRole("region", { name: "Match rewards" })).toHaveCount(0);
+      await expect(current.getByRole("region", { name: "Match rewards" })).toContainText("Dive Pack");
       expect(views.get(current).ratingChange).toBe(lost ? -16 : 16);
       await current.reload();
       await result.getByRole("button", { name: /back to ranked/i }).click();
@@ -470,9 +470,9 @@ test("ranked pairs an offline player, resumes both decks and rates a timeout aft
       await current.getByRole("link", { name: "Manage friends" }).click();
       await expect(current.getByLabel("Your friend code", { exact: true })).toBeVisible();
       await expect(current.locator(".destination-points")).toHaveText(lost ? "984 rating" : "1016 rating");
-      await expect(current.locator(".destination-record dd")).toHaveText(["0", "0", lost ? "0" : "1"]);
+      await expect(current.locator(".destination-record dd")).toHaveText([String(fixture.progress.matches.length + 1), lost ? "0" : "1", lost ? "0" : "1"]);
       await expect(current.getByRole("region", { name: "Friend matches" })).toHaveCount(0);
-      expect(saved[index].matches).toEqual([]);
+      expect(saved[index].matches.filter(m => m.mode === "online")).toHaveLength(1);
     }
     expect((await fixture.db.query("select rating, wins, losses from player_rankings order by rating")).rows).toEqual([
       { rating: 984, wins: 0, losses: 1 }, { rating: 1016, wins: 1, losses: 0 },

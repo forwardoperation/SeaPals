@@ -1,4 +1,4 @@
-import { expect, playerStorageKey, readPlayerValue, test, writePlayerValue } from "./signed-in-player.mjs";
+import { mockCompletedDecks, expect, playerStorageKey, readPlayerValue, test, writePlayerValue } from "./signed-in-player.mjs";
 
 const readCheckpoint = page => readPlayerValue(page, "seapals.simulator-v2.resume.v1");
 const readCollection = page => readPlayerValue(page, "searealm.collection.v1");
@@ -289,9 +289,9 @@ test("the first lesson completion opens its own pack and leaves the welcome pack
   await page.evaluate(() => { window.finishLesson(); window.finishLesson(); });
   await expect.poll(() => page.evaluate(() => window.canOpenLessonPack())).toBe(true);
   await page.evaluate(() => window.openLessonPack());
-  const reveal = page.getByRole("dialog", { name: "Your discovery pack" });
+  const reveal = page.getByRole("dialog", { name: "Your Dive Pack" });
   await expect(reveal).toBeVisible();
-  await expect(reveal.getByRole("button", { name: /^Inspect / })).toHaveCount(3);
+  await expect(reveal.getByRole("button", { name: /^Inspect / })).toHaveCount(9);
   const first = reveal.getByRole("button", { name: /^Inspect / }).first();
   const name = (await first.getAttribute("aria-label")).slice("Inspect ".length);
   await first.click();
@@ -300,7 +300,7 @@ test("the first lesson completion opens its own pack and leaves the welcome pack
   await expect(page.getByRole("button", { name: "Open a pack · 1" })).toBeVisible();
   const { packs } = await readCollection(page);
   expect(Object.keys(packs).sort()).toEqual(["lesson:first-reef", "welcome"]);
-  expect(packs["lesson:first-reef"].cardIds).toHaveLength(3);
+  expect(packs["lesson:first-reef"].cardIds).toHaveLength(9);
   expect(packs.welcome.cardIds).toBeFalsy();
 });
 
@@ -329,9 +329,9 @@ test("deck picker, pack opening, card inspection and settings survive a reload",
   await page.getByRole("button", { name: "Shop", exact: true }).click();
   await page.getByRole("link", { name: /^Collect/ }).click();
   await page.getByRole("button", { name: "Open a pack" }).click();
-  await expect(page.getByRole("dialog", { name: "Your discovery pack" })).toBeVisible();
-  await expect(page.locator(".pack-reveal-cards img")).toHaveCount(3);
-  const reveal = page.getByRole("dialog", { name: "Your discovery pack" });
+  await expect(page.getByRole("dialog", { name: "Your Dive Pack" })).toBeVisible();
+  await expect(page.locator(".pack-reveal-cards img")).toHaveCount(9);
+  const reveal = page.getByRole("dialog", { name: "Your Dive Pack" });
   const firstCard = reveal.getByRole("button", { name: /^Inspect / }).first();
   const name = (await firstCard.getAttribute("aria-label")).slice("Inspect ".length);
   await firstCard.click();
@@ -340,7 +340,7 @@ test("deck picker, pack opening, card inspection and settings survive a reload",
   await cardPreview.getByRole("button", { name: "Close", exact: true }).click();
   await expect(reveal).toBeVisible();
   const pack = await readCollection(page);
-  expect(pack.packs.welcome.cardIds).toHaveLength(3);
+  expect(pack.packs.welcome.cardIds).toHaveLength(9);
   await page.screenshot({ path: testInfo.outputPath("pack.png") });
   await page.getByRole("button", { name: "Keep exploring" }).click();
   await page.reload();
@@ -369,7 +369,7 @@ test("deck picker, pack opening, card inspection and settings survive a reload",
 test("a failed pack save retries the same draw and reveals it only after it is saved", async ({ page }) => {
   await page.goto("/#collect");
   const openButton = page.getByRole("button", { name: "Open a pack · 1" });
-  await expect(page.locator(".discovery-imprint small")).toHaveText("3 digital cards");
+  await expect(page.locator(".discovery-imprint small")).toHaveText("9 digital cards");
   await expect(page.locator(".discovery-pack")).toBeVisible();
   await expect(openButton).toBeVisible();
   await expect.poll(() => readCollection(page)).not.toBeNull();
@@ -410,16 +410,16 @@ test("a failed pack save retries the same draw and reveals it only after it is s
     return window.firstPackSave;
   });
   await alert.getByRole("button", { name: "Retry saving" }).click();
-  const reveal = page.getByRole("dialog", { name: "Your discovery pack" });
+  const reveal = page.getByRole("dialog", { name: "Your Dive Pack" });
   await expect(reveal).toBeVisible();
   await expect(alert).toHaveCount(0);
   expect(await readCollection(page)).toEqual(attempted);
   const expectedCards = { ...original.cards };
   for (const id of attempted.packs.welcome.cardIds) expectedCards[id] = (expectedCards[id] ?? 0) + 1;
   expect(attempted.cards).toEqual(expectedCards);
-  expect(new Set(attempted.packs.welcome.cardIds).size).toBe(3);
+  expect(new Set(attempted.packs.welcome.cardIds).size).toBe(9);
   const names = await reveal.locator(".pack-reveal-cards strong").allTextContents();
-  expect(names).toHaveLength(3);
+  expect(names).toHaveLength(9);
 
   await page.reload();
   await page.getByRole("button", { name: "View your latest pack" }).click();
@@ -464,6 +464,7 @@ function readBarPercentages(profile) {
 }
 
 test("swiping shows the website's performance profile for both players and preserves each choice", async ({ page, browserName }, testInfo) => {
+  await mockCompletedDecks(page);
   if (page.viewportSize().width < 500) await page.setViewportSize({ width: 375, height: 667 });
   await page.goto("/#lobby");
   const stage = page.locator(".deck-stage");
@@ -528,6 +529,7 @@ test("swiping shows the website's performance profile for both players and prese
 });
 
 test("rating bars persist and reverse direction from their current widths", async ({ page }) => {
+  await mockCompletedDecks(page);
   await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
   await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
   await page.goto("/#lobby");
@@ -580,6 +582,7 @@ test("rating bars persist and reverse direction from their current widths", asyn
 });
 
 test("Play match uses both chosen decks and protects a saved match until replacement", async ({ page }) => {
+  await mockCompletedDecks(page);
   await page.goto("/#lobby");
   const tabs = page.getByRole("navigation");
   await tabs.getByRole("button", { name: "Decks", exact: true }).click();

@@ -2,7 +2,7 @@ export const LOCAL_MATCHES_KEY = "searealm.match-results.v1";
 
 // Preserve historical CPU records for account sync and shop credits. Only
 // the online match service can change a player's competitive standing.
-const MODES = ["casual", "ranked", "build"];
+const MODES = ["casual", "ranked", "build", "online"];
 const OUTCOMES = ["win", "loss", "draw"];
 const localMode = (mode) => mode === "ranked" ? "casual" : mode;
 

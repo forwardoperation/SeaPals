@@ -1,7 +1,7 @@
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import { CANONICAL_SITE_ORIGIN } from "../../../src/lib/siteIdentity.mjs";
 
-const PLAYER_PATH = /^\/api\/players\/(?:access|progress|profile|friends|signout|rankings|matches(?:\?id=[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12})?)$/;
+const PLAYER_PATH = /^\/api\/players\/(?:access|cards|progress|profile|friends|signout|rankings|matches(?:\?id=[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12})?)$/;
 const RANKED_REPORT = "/api/simulator/multiplayer";
 const TIMEOUT_MS = 15000;
 

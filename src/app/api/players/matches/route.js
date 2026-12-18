@@ -1,3 +1,4 @@
+import { readCardStore } from "@/lib/playerCardStore.mjs";
 import { createSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { getAuthorizedPlayerAccount } from "@/lib/playerAccountServer";
 import { applyFriendAction, createFriendGame, projectFriendGame } from "@/lib/friendMatchGame.mjs";
@@ -52,6 +53,7 @@ function store() {
         .update({ ...patch, revision: revision + 1, updated_at: new Date().toISOString() })
         .eq("id", id).or(membership(actor)).eq("revision", revision).select(columns).maybeSingle());
     },
+    async unlocked(actor) { return (await readCardStore(db, actor)).unlocked; },
     async progress(actor) {
       return checked(await db.from("player_game_progress").select("progress").eq("user_id", actor).maybeSingle())?.progress;
     },

@@ -1,4 +1,5 @@
 import { isTrustedSameOriginMutation } from "../../../../lib/sameOriginMutation.mjs";
+import { readCardStore } from "../../../../lib/playerCardStore.mjs";
 import { normalizeProgress } from "../../../../../apps/mobile/src/accountProgress.mjs";
 
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -45,6 +46,16 @@ export function createProgressHandler({ authorize, createAdmin }) {
           if (error instanceof RangeError) return json({ error: "Progress is too large to sync." }, 413);
           return json({ error: "This progress could not be read." }, 400);
         }
+        if (revision > 0) {
+          const current = await admin.from("player_game_progress").select("revision,progress").eq("user_id", accountId).maybeSingle();
+          if (current.error) throw current.error;
+          if (current.data?.revision === revision) {
+            const prior = normalizeProgress(current.data.progress).collection;
+            if (prior.starterId && prior.starterId !== progress.collection.starterId) {
+              return json({ accountId, ...current.data }, 409);
+            }
+          }
+        }
         const next = { revision: revision + 1, progress, updated_at: new Date().toISOString() };
         const table = admin.from("player_game_progress");
         const query = revision === 0
@@ -56,7 +67,12 @@ export function createProgressHandler({ authorize, createAdmin }) {
       }
       const { data, error } = await admin.from("player_game_progress").select("revision,progress").eq("user_id", accountId).maybeSingle();
       if (error) throw error;
-      return json({ accountId, revision: data?.revision ?? 0, progress: data?.progress ?? null }, write ? 409 : 200);
+      let store;
+      if (!write) {
+        // A billing outage must never prevent sign-in or free play.
+        try { store = await readCardStore(admin, accountId); } catch { /* keep the device cache */ }
+      }
+      return json({ accountId, revision: data?.revision ?? 0, progress: data?.progress ?? null, store }, write ? 409 : 200);
     } catch (error) {
       if (!accountId && [401, 403].includes(error?.status)) {
         // Only a signed-in adult finishing setup needs to see which email was verified.

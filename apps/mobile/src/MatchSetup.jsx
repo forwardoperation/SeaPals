@@ -95,7 +95,7 @@ export function RankedSetup({ storage, ranked, onRankedChange, decks, initialDec
     try {
       let body;
       if (action === "queue") {
-        if (chosenDeck.custom) await storage.syncNow?.();
+        await storage.syncNow?.();
         if (pendingTicket.current?.deckId !== chosenDeck.id) {
           pendingTicket.current = { action, deckId: chosenDeck.id, ticketId: crypto.randomUUID() };
         }

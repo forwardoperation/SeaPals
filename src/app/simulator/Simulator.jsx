@@ -30067,6 +30067,7 @@ export default function Simulator({
           initialVictoryTarget={pendingVictoryTarget}
           onHome={appRuntime?.onHome ?? null}
           decks={prebuiltDecks}
+          availableDecks={appRuntime?.availableDecks}
           customDecks={appRuntime?.customDecks}
           initialPlayerDeckId={selectedDeckId}
           initialOpponentDeckId={selectedOpponentDeckId}
@@ -30463,7 +30464,7 @@ export default function Simulator({
                   ) : (
                   <div className="mt-6 text-left">
                     <div className="grid gap-4 sm:grid-cols-2">
-                      <label className="rounded-2xl border-2 border-emerald-400 bg-emerald-400/10 p-4"><span className="block text-xs font-black uppercase tracking-wider text-emerald-300">Your Deck</span><select value={selectedDeckId} onChange={(event) => setSelectedDeckId(event.target.value)} className="mt-2 w-full rounded-xl bg-slate-950 px-3 py-3 font-bold text-white">{prebuiltDecks.map((deck) => <option key={deck.id} value={deck.id}>{deck.name}</option>)}</select></label>
+                      <label className="rounded-2xl border-2 border-emerald-400 bg-emerald-400/10 p-4"><span className="block text-xs font-black uppercase tracking-wider text-emerald-300">Your Deck</span><select value={selectedDeckId} onChange={(event) => setSelectedDeckId(event.target.value)} className="mt-2 w-full rounded-xl bg-slate-950 px-3 py-3 font-bold text-white">{(appRuntime?.availableDecks ?? prebuiltDecks).map((deck) => <option key={deck.id} value={deck.id}>{deck.name}</option>)}</select></label>
                       <label className="rounded-2xl border-2 border-rose-400 bg-rose-400/10 p-4"><span className="block text-xs font-black uppercase tracking-wider text-rose-300">Opponent Deck</span><select value={selectedOpponentDeckId} onChange={(event) => setSelectedOpponentDeckId(event.target.value)} className="mt-2 w-full rounded-xl bg-slate-950 px-3 py-3 font-bold text-white">{prebuiltDecks.map((deck) => <option key={deck.id} value={deck.id}>{deck.name}</option>)}</select></label>
                     </div>
                     <fieldset className="mt-4 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-4">

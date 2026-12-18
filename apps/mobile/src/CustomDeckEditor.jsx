@@ -12,7 +12,6 @@ const library = buildEditorLibrary(allCards, masterSetList, galleryImages);
 const cardTitles = new Map(library.map((item) => [item.card.id, item.title]));
 const types = ["Creature", ...new Set(library.map((item) => item.type).sort())];
 const emptyFilters = { scope: "owned", query: "", type: "", set: "", rarity: "", sort: "name-asc" };
-const starter = getPrebuiltDeckById("coral-garden");
 const { maxCopiesPerCard, deckSize } = ADVENTURE_DECK_RULES;
 
 function CardFace({ item, loading }) {
@@ -66,6 +65,7 @@ function FilterSelect({ label, value, onChange, children }) {
 }
 
 export default function CustomDeckEditor({ deck, collection, onSave, onCancel }) {
+  const starter = getPrebuiltDeckById(collection.starterId);
   const [id] = useState(() => deck?.id ?? `custom-${crypto.randomUUID()}`);
   const [name, setName] = useState(deck?.name ?? "");
   const [counts, setCounts] = useState(() => deckCounts(deck?.cards ?? []));

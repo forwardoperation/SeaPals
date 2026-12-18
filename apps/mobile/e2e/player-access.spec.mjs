@@ -37,6 +37,11 @@ async function fixture(page, { returning = false, status = 401, newsletter = "su
   return state;
 }
 
+async function chooseDeck(page) {
+  await page.getByRole("button", { name: /Grow a reef/ }).click();
+  await page.getByRole("button", { name: "Keep Coral Garden" }).click();
+}
+
 async function sendCode(page) {
   await page.getByLabel("Email address").fill(account.email);
   await page.getByRole("checkbox").check();
@@ -70,6 +75,7 @@ test("all routes require a session and preserve the destination through email an
   await expect(page.getByRole("button", { name: "Create account only" })).toBeVisible();
   await page.screenshot({ path: info.outputPath("approval.png") });
   await page.getByRole("button", { name: /join the newsletter/ }).click();
+  await chooseDeck(page);
   await expect(game).toBeVisible();
   await expect(page.getByRole("heading", { name: "Shop", exact: true })).toBeVisible();
   expect(state.requests.at(-1).marketingOptIn).toBe(true);
@@ -90,6 +96,7 @@ test("pending users must approve after relaunch and can decline all marketing", 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create account only" }).click();
+  await chooseDeck(page);
   await expect(page.getByLabel("Player name")).toBeVisible();
   expect(state.requests).toEqual([{ action: "approve", email: account.email, adultAttested: true, marketingOptIn: false }]);
 });
@@ -99,6 +106,7 @@ test("returning players sign in without submitting a newsletter choice", async (
   await page.goto("/");
   await sendCode(page);
   await verify(page);
+  await chooseDeck(page);
   await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
   expect(state.requests.map(request => request.action)).toEqual(["send", "verify"]);
 });
@@ -115,6 +123,7 @@ test("an unavailable account service never opens guest play or adopts the old sa
   await sendCode(page);
   await verify(page);
   await page.getByRole("button", { name: /join the newsletter/ }).click();
+  await chooseDeck(page);
   await expect(page.getByText(/Newsletter signup didn’t go through/)).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
 });

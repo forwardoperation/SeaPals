@@ -1,23 +1,26 @@
 import { expect, playerStorageKey, readPlayerValue, test } from "./signed-in-player.mjs";
 
-test("earned credits buy usable cards and packs with a single debit after storage retry", async ({ page }) => {
-  // A returning player with two wins and one loss qualifies for the 60-credit
-  // three-match challenge as well as 40 win credits.
-  await page.addInitScript(storageKey => {
-    if (localStorage.getItem(storageKey)) return;
-    const results = ["win", "win", "loss"].map((outcome, index) => ({
-      id: `match-${index}`, outcome, mode: "casual", playerDeckId: "coral-garden", opponentDeckId: "blue-water",
-    }));
-    localStorage.setItem(storageKey, JSON.stringify({ version: 1, values: { "searealm.match-results.v1": JSON.stringify(results) } }));
-  }, playerStorageKey);
+import { startedPlayer } from "../test/playerFixtures.mjs";
+import { mockPlayerProgress } from "./signed-in-player.mjs";
+
+test("earned credits buy specific singles with a single debit after storage retry", async ({ page }) => {
+  const progress = startedPlayer();
+  progress.matches = ["win", "win", "loss"].map((outcome, index) => ({
+    id: "match-" + index, outcome, mode: "casual", playerDeckId: "coral-garden", opponentDeckId: "blue-water",
+  }));
+  await mockPlayerProgress(page, playerStorageKey.split(".").at(-1), progress);
   await page.goto("/#shop");
   const balance = page.locator(".shop-wallet strong");
-  await expect(balance).toHaveText("100");
+  await expect(balance).toHaveText("120");
   await page.getByRole("button", { name: "Challenges", exact: true }).click();
   await expect(page.getByText("60 credits earned", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Digital items", exact: true }).click();
-  await page.getByRole("button", { name: "Great White, 60 credits", exact: true }).click();
-  const checkout = page.getByRole("dialog", { name: "Great White", exact: true });
+  await page.getByRole("button", { name: "Cards", exact: true }).click();
+  await expect(page.locator(".shop-item")).toHaveCount(206);
+  await expect(page.getByRole("button", { name: /pack|Grown-ups/i })).toHaveCount(0);
+  await page.getByRole("searchbox").fill("French Angelfish");
+  await expect(page.locator(".shop-item")).toHaveCount(1);
+  await page.getByRole("button", { name: "French Angelfish, 90 credits", exact: true }).click();
+  const checkout = page.getByRole("dialog", { name: "French Angelfish", exact: true });
   await page.evaluate(storageKey => {
     const original = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
@@ -29,38 +32,22 @@ test("earned credits buy usable cards and packs with a single debit after storag
     };
     window.enableShopWrites = () => { Storage.prototype.setItem = original; };
   }, playerStorageKey);
-  await checkout.getByRole("button", { name: "Buy for 60 credits", exact: true }).click();
+  await checkout.getByRole("button", { name: "Buy for 90 credits", exact: true }).click();
   await expect(checkout.getByText("This purchase is waiting to save.")).toBeVisible();
   await expect(checkout.getByText("One copy added to your collection.")).toHaveCount(0);
   await page.evaluate(() => window.enableShopWrites());
   await checkout.getByRole("button", { name: "Retry saving", exact: true }).click();
   await expect(checkout.getByText("One copy added to your collection.")).toBeVisible();
   await checkout.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(balance).toHaveText("40");
+  await expect(balance).toHaveText("30");
   await page.reload();
-  await expect(balance).toHaveText("40");
+  await expect(balance).toHaveText("30");
   const readCollection = () => readPlayerValue(page, "searealm.collection.v1");
   let saved = await readCollection();
-  expect(saved.cards["great-white"]).toBe(1);
+  expect(saved.cards["french-angelfish"]).toBe(3);
   expect(Object.keys(saved.receipts)).toHaveLength(1);
 
-  await page.getByRole("button", { name: "Discovery pack, 40 credits" }).click();
-  const packDialog = page.getByRole("dialog", { name: "Discovery pack", exact: true });
-  await packDialog.getByRole("button", { name: "Buy for 40 credits" }).click();
-  await expect(packDialog.getByText("Your pack is ready to open.")).toBeVisible();
-  await packDialog.getByRole("button", { name: "Go to Collect" }).click();
-  await expect(page.getByRole("heading", { name: "Collect", exact: true })).toBeVisible();
-  saved = await readCollection();
-  expect(Object.keys(saved.receipts)).toHaveLength(2);
-  const grant = Object.keys(saved.packs).find((id) => id.startsWith("shop:"));
-  expect(saved.packs[grant]).toEqual({ label: "Discovery pack", cardIds: null });
-  await page.getByRole("button", { name: /Open a pack/ }).click();
-  await expect(page.getByRole("dialog", { name: "Your discovery pack" })).toBeVisible();
-  saved = await readCollection();
-  expect(saved.packs[grant].cardIds).toHaveLength(3);
-  expect(saved.packs.welcome.cardIds).toBeNull();
-  await page.goto("/#shop");
-  await expect(balance).toHaveText("0");
-  await page.getByRole("button", { name: "French Angelfish, 20 credits" }).click();
-  await expect(page.getByRole("button", { name: "Need 20 more credits" })).toBeDisabled();
+  await page.getByRole("searchbox").fill("Great White");
+  await page.getByRole("button", { name: "Great White, 1200 credits" }).click();
+  await expect(page.getByRole("button", { name: "Need 1170 more credits" })).toBeDisabled();
 });

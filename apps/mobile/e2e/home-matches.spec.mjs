@@ -53,6 +53,9 @@ test("resuming a CPU win awards credits once and never awards rank points", asyn
     const rewards = page.getByRole("region", { name: "Match rewards" });
     await expect(rewards).toContainText("Credits earned+20");
     await expect(rewards).not.toContainText("Rank points");
+    await expect(rewards).toContainText("Dive Pack+9 cards");
+    await expect.poll(async () => Object.keys((await readSave(page, "searealm.collection.v1")).packs).sort())
+      .toEqual(["match:" + board.localMatch.id, "welcome"]);
     await expect.poll(() => readSave(page, resultsKey)).toEqual([{
       id: board.localMatch.id, mode: "casual", outcome: "win",
       playerDeckId: board.selectedDeckId, opponentDeckId: board.selectedOpponentDeckId,

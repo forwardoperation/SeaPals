@@ -34,6 +34,8 @@ test("a deck saved on one signed-in device opens in another device's lobby and l
     const phoneSession = await configure(page);
     const tabletSession = await configure(tablet);
     await page.goto("/app/index.html#decks");
+    await page.getByRole("button", { name: /Grow a reef/ }).click();
+    await page.getByRole("button", { name: "Keep Coral Garden" }).click();
     await page.getByRole("button", { name: "Create custom deck", exact: true }).click();
     await page.getByRole("textbox", { name: "Deck name" }).fill("Reef on two devices");
     await page.getByRole("button", { name: "Use starter cards" }).click();

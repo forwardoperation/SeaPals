@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { createProgressHandler } from "./handler.mjs";
+import { startedPlayer } from "../../../../../apps/mobile/test/playerFixtures.mjs";
 import { readProgress } from "../../../../../apps/mobile/src/accountProgress.mjs";
 
 test("approved accounts read only their row and concurrent saves compare the stored revision", async () => {
@@ -45,8 +46,13 @@ test("approved accounts read only their row and concurrent saves compare the sto
     assert.equal((await stale.json()).revision, 1);
     assert.equal((await write(1, saved)).status, 200);
     assert.equal((await write(1, saved)).status, 409);
+    // A synced first choice is immutable, even for a client with a current revision.
+    assert.equal((await write(2, startedPlayer("open-ocean-hunt"))).status, 200);
+    assert.equal((await write(3, startedPlayer("coral-garden"))).status, 409);
+    assert.equal((await write(3, saved)).status, 409);
+    assert.equal((await (await read()).json()).progress.collection.starterId, "open-ocean-hunt");
     id = ben;
-    assert.deepEqual(await (await read()).json(), { accountId: ben, revision: 0, progress: null });
+    assert.deepEqual(await (await read()).json(), { accountId: ben, revision: 0, progress: null, store: { enabled: false, unlocked: [] } });
     await db.exec("set role authenticated");
     await assert.rejects(db.query("select * from public.player_game_progress"), /permission denied/);
   } finally { await db.close(); }

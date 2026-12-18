@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createCollection, readCollection, openPack } from "../src/collection.mjs";
-import { getShopWallet, purchaseShopItem } from "../src/digitalShop.mjs";
+import { createCollection, readCollection } from "../src/collection.mjs";
+import { getShopWallet, purchaseShopItem, SHOP_ITEMS } from "../src/digitalShop.mjs";
 import { recordLocalMatchResult, summarizeLocalMatches } from "../src/localMatches.mjs";
 
 const packId = "a".repeat(32);
@@ -20,34 +20,39 @@ test("existing wins and completed challenges are credited once when reopening an
   matches = recordLocalMatchResult(matches, { ...win, id: "two", outcome: "loss" });
   matches = recordLocalMatchResult(matches, { ...win, id: "three", outcome: "draw" });
   summary = summarizeLocalMatches(matches);
-  assert.equal(getShopWallet(old, summary, []).balance, 80);
+  assert.equal(getShopWallet(old, summary, []).balance, 120);
   matches = recordLocalMatchResult(matches, { ...win, id: "four" });
   matches = recordLocalMatchResult(matches, { ...win, id: "five" });
-  assert.equal(getShopWallet(old, summarizeLocalMatches(matches), []).balance, 220);
+  assert.equal(getShopWallet(old, summarizeLocalMatches(matches), []).balance, 260);
 });
 
-test("pack and singles charge atomically, restore their original prices and retry without charging again", () => {
-  const summary = { wins: 2, played: 3 };
-  const initial = createCollection([{ cardId: "great-white", quantity: 1 }]);
-  assert.equal(getShopWallet(initial, summary, []).balance, 100);
-  const boughtPack = purchase(initial, summary, "discovery-pack", packId);
-  assert.equal(getShopWallet(boughtPack, summary, []).balance, 60);
+test("all 206 cards are available as singles and no paid or credit product is random", () => {
+  assert.equal(SHOP_ITEMS.length, 206);
+  assert.equal(new Set(SHOP_ITEMS.map(item => item.productId)).size, 206);
+  assert.ok(SHOP_ITEMS.every(item => item.cardId && item.productId.endsWith(".card." + item.cardId)));
+  assert.deepEqual([...new Set(SHOP_ITEMS.map(x => x.price))].sort((a,b) => a-b), [20,90,360,1200]);
+  const summary = { wins: 0, played: 57 };
+  const initial = createCollection();
+  assert.equal(getShopWallet(initial, summary, []).balance, 1200);
+  assert.throws(() => purchase(initial, summary, "discovery-pack", packId), /unavailable/);
+  const bought = purchase(initial, summary, "great-white", cardId);
+  assert.equal(bought.cards["great-white"], 1);
   assert.deepEqual(initial.receipts, {});
-  assert.deepEqual(initial.packs, {});
-  assert.equal(boughtPack.packs[`shop:${packId}`].cardIds, null);
-  const boughtCard = purchase(boughtPack, summary, "great-white", cardId);
-  assert.equal(boughtCard.cards["great-white"], 2);
-  const restored = readCollection(JSON.stringify(boughtCard));
+  const restored = readCollection(JSON.stringify(bought));
   assert.equal(getShopWallet(restored, summary, []).balance, 0);
   assert.equal(purchase(restored, summary, "great-white", cardId), restored);
-  assert.equal(purchase(restored, summary, "discovery-pack", packId), restored);
   assert.throws(() => purchase(restored, summary, "manta-ray", cardId), /different item/);
-  assert.throws(() => purchase(restored, summary, "manta-ray", "c".repeat(32)), /40 more credits/);
-  const opened = openPack(restored, `shop:${packId}`, ["a","b","c"], () => 0);
-  assert.deepEqual(opened.packs[`shop:${packId}`].cardIds, ["a","b","c"]);
-  assert.equal(getShopWallet(opened, summary, []).balance, 0);
-  const historical = { ...restored, receipts: { [packId]: { itemId: "retired-pack", price: 15 } } };
-  assert.equal(getShopWallet(readCollection(JSON.stringify(historical)), summary, []).spent, 15);
+  assert.throws(() => purchase(restored, summary, "manta-ray", "c".repeat(32)), /1200 more credits/);
+});
+
+test("checkout will not charge for a fifth playable copy or duplicate shared Condition", () => {
+  const rich = { played: 90, wins: 0 };
+  const player = createCollection([{ cardId: "great-white", quantity: 3 }, { cardId: "red-tide", quantity: 1 }]);
+  assert.throws(() => purchaseShopItem(player, rich, [], "great-white", cardId, 1), /every copy/);
+  assert.throws(() => purchase(player, rich, "red-tide", cardId), /every copy/);
+  const final = purchase(player, rich, "great-white", cardId);
+  assert.equal(purchase(final, rich, "great-white", cardId), final);
+  assert.throws(() => purchase(final, rich, "great-white", packId), /every copy/);
 });
 
 test("invalid receipts, unknown products and an empty wallet cannot modify inventory", () => {
@@ -55,7 +60,7 @@ test("invalid receipts, unknown products and an empty wallet cannot modify inven
   const summary = summarizeLocalMatches([]);
   assert.throws(() => purchase(collection, summary, "fake", cardId), /unavailable/);
   assert.throws(() => purchase(collection, summary, "great-white", "__proto__"), /identified/);
-  assert.throws(() => purchase(collection, summary, "discovery-pack", packId), /40 more credits/);
+  assert.throws(() => purchase(collection, summary, "discovery-pack", packId), /unavailable/);
   for (const receipts of [null, [], { [packId]: { itemId: "manta-ray", price: -10 } }, { retry: { itemId: "manta-ray", price: 10 } }]) {
     assert.throws(() => readCollection(JSON.stringify({ ...collection, receipts })), /purchases/);
   }

@@ -143,6 +143,7 @@ function MatchSession({ matchId, decks, runtime }) {
     if (writing.current || !snapshot) return;
     writing.current = true; setBusy(true); setActionError(""); controller.current?.abort();
     try {
+      if (action === "deck") await runtime.storage.syncNow?.();
       const response = await playerRequest("/api/players/matches", { method: "POST", credentials: "same-origin",
         headers: { "Content-Type": "application/json", "X-SeaRealm-Player": snapshot.accountId },
         body: JSON.stringify({ action, id: matchId, revision: snapshot.match.revision, ...details }) });
@@ -166,8 +167,8 @@ function MatchSession({ matchId, decks, runtime }) {
   const recordResult = runtime?.onLocalMatchResult;
   const storageOwner = runtime?.storage?.accountId;
   useEffect(() => {
-    if (ranked || match?.status !== "finished" || snapshot.accountId !== account.current || storageOwner !== snapshot.accountId) return;
-    recordResult?.({ id: resultId, mode: "casual", outcome: match.winner === match.seat ? "win" : "loss",
+    if (match?.status !== "finished" || snapshot.accountId !== account.current || storageOwner !== snapshot.accountId) return;
+    recordResult?.({ id: resultId, mode: ranked ? "online" : "casual", outcome: match.winner === match.seat ? "win" : "loss",
       playerDeckId: match.deckIds[match.seat], opponentDeckId: match.deckIds[1 - match.seat] });
   }, [recordResult, match, ranked, resultId, snapshot?.accountId, storageOwner]);
   const back = !match ? "#home" : ranked ? "#ranked" : "#friends";
@@ -194,7 +195,7 @@ function MatchSession({ matchId, decks, runtime }) {
           {match.ratingChange === 0 ? "Rating unchanged" : `Rating ${match.ratingChange > 0 ? "+" : ""}${match.ratingChange}`}
         </strong>}
         <p>{match.names.map((name, i) => `${name}: ${match.game.players[i].vp} VP`).join(" · ")}</p>
-        {!ranked && storageOwner === snapshot.accountId && <MatchRewards rewards={runtime?.getMatchRewards(resultId)} />}
+        {storageOwner === snapshot.accountId && <MatchRewards rewards={runtime?.getMatchRewards(resultId)} />}
       </>,
       resultActions: <>
         <button className="primary-button" onClick={goBack} data-victory-primary-action={match.winner === match.seat || undefined}

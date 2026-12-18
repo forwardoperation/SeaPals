@@ -1,4 +1,5 @@
 import { expect, test as base } from "@playwright/test";
+import { startedPlayer, completePlayer } from "../test/playerFixtures.mjs";
 import { MOBILE_STORAGE_KEY } from "../src/storage.mjs";
 
 const account = { id: "e1ba586a-1762-433c-93c8-fc64d8a65c95", email: "lagoon@example.invalid" };
@@ -6,8 +7,8 @@ export const playerStorageKey = `${MOBILE_STORAGE_KEY}.player.${account.id}`;
 
 // Use a fresh simulated account and cloud save per page. Only Playwright
 // intercepts these requests, including when the local game bundle runs at /.
-export async function mockPlayerProgress(page, accountId) {
-  const saved = { accountId, revision: 0, progress: null };
+export async function mockPlayerProgress(page, accountId, progress = startedPlayer()) {
+  const saved = { accountId, revision: 1, progress };
   await page.route("**/api/players/progress", route => {
     const request = route.request();
     if (request.method() === "POST") {
@@ -20,6 +21,8 @@ export async function mockPlayerProgress(page, accountId) {
     return route.fulfill({ json: saved });
   });
 }
+
+export const mockCompletedDecks = page => mockPlayerProgress(page, account.id, completePlayer());
 
 export const test = base.extend({
   page: async ({ page }, use) => {
