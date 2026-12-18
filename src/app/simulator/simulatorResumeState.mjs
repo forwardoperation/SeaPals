@@ -483,6 +483,12 @@ export function writeSimulatorResumeCheckpoint(storage, state, options) {
   const checkpoint = createSimulatorResumeCheckpoint(state, options);
   if (!checkpoint || typeof storage?.setItem !== "function") return false;
   try {
+    // Redraws and save-error notifications can revisit the same board. Preserve
+    // its timestamp and pending native write instead of starting a new revision
+    // and repeating a save/error/render loop. Reading the current store also
+    // respects explicit clearing or replacement of a saved match.
+    const previous = readSimulatorResumeCheckpoint(storage, { clearInvalid: false });
+    if (previous && JSON.stringify(previous.state) === JSON.stringify(checkpoint.state)) return true;
     storage.setItem(SIMULATOR_RESUME_STORAGE_KEY, JSON.stringify(checkpoint));
     return true;
   } catch {

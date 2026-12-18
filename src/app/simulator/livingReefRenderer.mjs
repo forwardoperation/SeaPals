@@ -33,6 +33,7 @@ import { createReefGroundPose, groundStroke, placeGroundLife, updateGroundLife, 
 import { createColonySite } from "./livingReefContacts.mjs";
 import { swimmerScale } from "./livingReefScale.mjs";
 import { createEntranceGate } from "./livingReefEntrance.mjs";
+import { createReefModelCache } from "./livingReefModelCache.mjs";
 
 import { createStrikeDirector, leaseStrikeActor, deferStrikeRelease } from './livingReefStrike.mjs';
 import { platformLanes } from './livingReefPassage.mjs';
@@ -122,6 +123,7 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     if (!departed.size) return;
     for (const record of departed.values()) releaseVisual(record.visual);
     departed.clear();
+    if (!stopped) pruneModels();
   }
   const colonySites = [], anemones = [], coralSurfaces = new Map();
   let ledgeHeight;
@@ -130,15 +132,36 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     if(!grid||!ledgeHeight)return .22;
     return ledgeHeight(T.MathUtils.clamp(x,grid.minX,grid.maxX),T.MathUtils.clamp(z,grid.minZ,grid.maxZ));
   };
-  const templates = new Map(), pendingLoads = new Map(), retired = new T.Group();
+  const definitionsByUrl = new Map(), warmingModels = new Set();
   const environmentCorals=[];
-  const schools = new Map();
+  const schools = new Map(), schoolRoots = new Map();
   let activeSchools = [];
   const newPlays = new Set();
   const entrance = createEntranceGate(active => requestedState.onEntryActive?.(active));
   let modelDefinitions = [];
   // Assets are decoded during preparation; no remote decoder or runtime WASM is needed.
   const loader = new GLTFLoader();
+  const templates = createReefModelCache({
+    concurrency: 2,
+    idleLimit: 2,
+    load: url => loader.loadAsync(url),
+    dispose: gltf => disposeTree(gltf.scene),
+    needed: url => neededModelUrls().has(url),
+    onReady(gltf, url) {
+      const definition = definitionsByUrl.get(url);
+      try {
+        if (state.schools.some(school => school.key === definition.key)) prepareSchool(gltf, definition);
+        if (definition.key === 'jellyfish') wildlifeEffects.setJellyModel(gltf.scene, definition.anatomy);
+        syncModels();
+      } catch {
+        // A partially attached actor may already share this template. Keep its
+        // ownership intact and return to the card board if scene setup fails.
+        onStatus('fallback');
+      } finally {
+        pruneModels(); dirty = true;
+      }
+    },
+  });
   const reefTime={value:0}, reefSunlight={value:1};
 
   const floorMaterial = new T.ShaderMaterial({
@@ -237,24 +260,45 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     container.userData.poseController=poseController;
     container.userData.groundController=groundController;
     container.userData.mixers=mixers;container.userData.authored=true;
+    container.userData.reefAssetUrl=definition.url;
     return container;
+  }
+
+  function neededModelUrls() {
+    const urls = new Set(warmingModels);
+    const include = definition => {
+      if (definition?.url) urls.add(definition.url);
+      if (definition?.lod?.url) urls.add(definition.lod.url);
+    };
+    for (const snapshot of [state, requestedState]) {
+      for (const entry of [...snapshot.snapshot.corals, ...snapshot.snapshot.creatures]) include(resolveDefinition(entry));
+      for (const school of snapshot.schools) include(modelDefinitions.find(definition => definition.key === school.key));
+      if (snapshot.theme.sharks) include(modelDefinitions.find(definition => definition.key === 'shark'));
+      if (snapshot.theme.jelly) include(modelDefinitions.find(definition => definition.key === 'jellyfish'));
+    }
+    return urls;
+  }
+
+  function pruneModels() {
+    const retained = new Set(warmingModels);
+    // Active board clones and temporary strike actors share their template's
+    // geometry/textures. Detached prey also needs one frame to join a strike.
+    scene.traverse(object => { if (object.userData.reefAssetUrl) retained.add(object.userData.reefAssetUrl); });
+    for (const record of departed.values()) if (record.asset) retained.add(record.asset);
+    for (const root of schoolRoots.values()) retained.add(root.userData.reefAssetUrl);
+    // The weather layer holds its own jelly clones even between conditions.
+    if (wildlifeEffects.jellySource === 'authored') {
+      const jelly = modelDefinitions.find(definition => definition.key === 'jellyfish');
+      if (jelly) retained.add(jelly.url);
+    }
+    templates.prune(retained);
   }
 
   function loadDefinition(definition) {
     if(!definition?.url)return false;
     const {url}=definition;
-    if(templates.has(url))return true;
-    if(pendingLoads.has(url))return pendingLoads.get(url);
-    const request=loader.loadAsync(url).then(gltf=>{
-      if(stopped){disposeTree(gltf.scene);return false;}
-      templates.set(url,gltf);
-      if(definition.school||Object.hasOwn(schoolNames,definition.key))prepareSchool(gltf,definition);
-      if(definition.key==='jellyfish')wildlifeEffects.setJellyModel(gltf.scene,definition.anatomy);
-      syncModels();dirty=true;
-      return true;
-    },()=>false).finally(()=>pendingLoads.delete(url));
-    pendingLoads.set(url,request);
-    return request;
+    definitionsByUrl.set(url,definition);
+    return templates.request(url).then(Boolean);
   }
 
   function replaceAuthored(entry, record) {
@@ -306,6 +350,8 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     // A resolved attack may remove its victim from the board while its live
     // model is still in the cutaway. Its temporary owner releases it once.
     if(deferStrikeRelease(visual))return;
+    if(visual.userData.reefReleased)return;
+    visual.userData.reefReleased=true;
     visual.userData.poseController?.dispose();
     visual.userData.swimController?.dispose();
     for(const mixer of visual.userData.mixers??[]){mixer.stopAllAction();mixer.uncacheRoot(mixer.getRoot());}
@@ -380,10 +426,16 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
       .filter(r=>r.visual.userData.mixers?.length&&assignedModelReady(r.entry,r))
       .map(r=>r.entry.cardId).join(',');
     activeSchools=[];
-    for(const pieces of schools.values())for(const part of pieces)part.visible=false;
+    for(const key of schools.keys())if(!state.schools.some(school=>school.key===key))releaseSchool(key);
     for(const request of state.schools){
-      const {key}=request,meshes=schools.get(key);
-      if(!meshes){loadDefinition(modelDefinitions.find(definition=>definition.key===key));continue;}
+      const {key}=request;
+      let meshes=schools.get(key);
+      if(!meshes){
+        const definition=modelDefinitions.find(definition=>definition.key===key);
+        const cached=definition&&templates.get(definition.url);
+        if(cached){prepareSchool(cached,definition);meshes=schools.get(key);}
+        else{loadDefinition(definition);continue;}
+      }
       for(const part of meshes)part.visible=true;
       const krill=key==='searealm-krill-bloom',bait=key.startsWith('searealm-')||key==='herring';
       activeSchools.push({...request,meshes,seed:reefHash(key),profile:krill?'krill':bait?'herring':'tang',
@@ -394,6 +446,7 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     positionCorals();
     anchorCorals();
     syncAmbientPredators();
+    pruneModels();
   }
 
   function positionCorals() {
@@ -464,7 +517,7 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
         if(stopped||requestedFrame!==next)return false;
         if(!ready){requestedFrame=null;onStatus('fallback');return false;}
         platformFrame=next;cameras.setPlatformCalibration(next);bakedReady=true;
-        host.dataset.bakedFrame=next.url;resize();dirty=true;onStatus('ready');return true;
+        host.dataset.bakedFrame=next.url;resize();dirty=true;onStatus(lost?'fallback':'ready');return true;
       });return frameLoad;
     }
     if(!bakedFrames)return Promise.resolve(false);
@@ -480,7 +533,7 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     frameLoad=backdrop.setFrame(next).then(ready=>{
       if(stopped||requestedFrame!==next)return false;
       if(!ready){bakedReady=false;requestedFrame=null;onStatus("fallback");return false;}
-      bakedFrame=next;bakedReady=true;host.dataset.bakedFrame=next.url;caustics.setProjection(next);resize();dirty=true;onStatus("ready");
+      bakedFrame=next;bakedReady=true;host.dataset.bakedFrame=next.url;caustics.setProjection(next);resize();dirty=true;onStatus(lost?"fallback":"ready");
       return true;
     });
     return frameLoad;
@@ -511,7 +564,20 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     for(const mixer of normalized.userData.mixers){mixer.stopAllAction();mixer.uncacheRoot(mixer.getRoot());}
     normalized.userData.mixers=[];
     schools.set(definition.key,pieces);
-    retired.add(normalized);dirty=true;
+    schoolRoots.set(definition.key,normalized);dirty=true;
+  }
+
+  function releaseSchool(key) {
+    const pieces=schools.get(key);
+    if(!pieces)return;
+    motion.releaseFlock(key);
+    schools.delete(key);
+    const root=schoolRoots.get(key);
+    schoolRoots.delete(key);
+    const geometries=new Set();
+    for(const part of pieces){part.removeFromParent();part.dispose();geometries.add(part.geometry);}
+    for(const geometry of geometries)geometry.dispose();
+    if(root)releaseVisual(root);
   }
 
   function anchorCorals() {
@@ -845,22 +911,31 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     // spawning their schools. A match never waits for an asset download.
     async prepareStrike({attacker,prey}){
       if(stopped||!bakedReady||state.paused||reduced()||state.theme.hideCreatures||transition.active)return false;
-      const ready=await Promise.all([attacker,prey].map(entry=>loadDefinition(resolveDefinition(entry))));
-      return !stopped&&ready.every(Boolean);
+      const definitions=[attacker,prey].map(resolveDefinition);
+      for(const definition of definitions)if(definition?.url)warmingModels.add(definition.url);
+      try{
+        const ready=await Promise.all(definitions.map(loadDefinition));
+        return !stopped&&ready.every(Boolean);
+      }finally{
+        for(const definition of definitions)if(definition?.url)warmingModels.delete(definition.url);
+        if(!stopped)pruneModels();
+      }
     },
     skipEntrance(){entrance.clear();},
     skipStrike(){strike.finish();dirty=true;},
     dispose(){
-      strike.clear();releaseDeparted();stopped=true;cancelAnimationFrame(frame);resizeObserver.disconnect();intersectionObserver.disconnect();
+      if(stopped)return;
+      stopped=true;strike.clear();releaseDeparted();cancelAnimationFrame(frame);resizeObserver.disconnect();intersectionObserver.disconnect();
       document.removeEventListener("visibilitychange",wake);motionQuery.removeEventListener("change",wake);
       renderer.domElement.removeEventListener("webglcontextlost",contextLost);renderer.domElement.removeEventListener("webglcontextrestored",contextRestored);
-      for(const record of [...creatures.values(),...ambientPredators]){
+      for(const record of [...corals.values(),...creatures.values(),...ambientPredators]){
         record.crevice?.dispose();
-        record.visual?.userData.poseController?.dispose();
-        record.visual?.userData.groundController?.dispose();
+        if(record.visual)releaseVisual(record.visual);
+        record.group.removeFromParent();
       }
+      for(const key of schools.keys())releaseSchool(key);
       bloom.remove();
-      transition.dispose();veil.remove();cameraNets.dispose();wildlifeEffects.dispose();motion.dispose();surface.dispose();platform.dispose();waterLighting.dispose();caustics.dispose();backdrop.dispose();if(!decoParts.length)decoMat.dispose();scene.add(retired);for(const gltf of templates.values())scene.add(gltf.scene);disposeTree(scene);
+      transition.dispose();veil.remove();cameraNets.dispose();wildlifeEffects.dispose();motion.dispose();surface.dispose();platform.dispose();waterLighting.dispose();caustics.dispose();backdrop.dispose();if(!decoParts.length)decoMat.dispose();templates.dispose();disposeTree(scene);
       renderer.dispose();renderer.forceContextLoss();renderer.domElement.remove();
     },
   };

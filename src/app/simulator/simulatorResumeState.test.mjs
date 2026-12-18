@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { createDurableStorage } from "../../../apps/mobile/src/storage.mjs";
 import {
   SIMULATOR_RESUME_SCHEMA_VERSION,
   SIMULATOR_RESUME_STORAGE_KEY,
@@ -291,6 +292,132 @@ test("storage helpers save, read, clear, and fail closed without interrupting ga
   assert.equal(readSimulatorResumeCheckpoint(null), null);
   assert.equal(writeSimulatorResumeCheckpoint(null, createDurableGame()), false);
   assert.equal(clearSimulatorResumeCheckpoint(null), false);
+});
+
+test("repeated equivalent checkpoints preserve their timestamp without another native persistence write", async () => {
+  const persisted = [];
+  const storage = createDurableStorage({}, async (snapshot) => { persisted.push(snapshot); });
+  assert.equal(writeSimulatorResumeCheckpoint(storage, createDurableGame(), { now: 100 }), true);
+  await storage.flush();
+  const original = storage.getItem(SIMULATOR_RESUME_STORAGE_KEY);
+
+  for (const now of [200, 300, 400]) {
+    // React can provide new object identities and transient UI state without a new game state.
+    assert.equal(writeSimulatorResumeCheckpoint(storage, createDurableGame({
+      playingCardId: "remote-search",
+      mobileHandPopoverCardId: "remote-search",
+    }), { now }), true);
+    await storage.flush();
+  }
+
+  assert.equal(persisted.length, 1);
+  assert.equal(storage.getItem(SIMULATOR_RESUME_STORAGE_KEY), original);
+  assert.equal(readSimulatorResumeCheckpoint(storage).savedAt, 100);
+});
+
+test("changed durable state persists even when the caller reuses its game object", async () => {
+  const persisted = [];
+  const storage = createDurableStorage({}, async (snapshot) => { persisted.push(snapshot); });
+  const game = createDurableGame();
+  assert.equal(writeSimulatorResumeCheckpoint(storage, game, { now: 100 }), true);
+  await storage.flush();
+
+  game.rp = 4;
+  game.hand = [];
+  game.playerCorals[0].health = 9;
+  assert.equal(writeSimulatorResumeCheckpoint(storage, game, { now: 200 }), true);
+  await storage.flush();
+
+  assert.equal(persisted.length, 2);
+  const saved = readSimulatorResumeCheckpoint(storage);
+  assert.equal(saved.savedAt, 200);
+  assert.equal(saved.state.rp, 4);
+  assert.deepEqual(saved.state.hand, []);
+  assert.equal(saved.state.playerCorals[0].health, 9);
+  assert.equal(JSON.parse(JSON.parse(persisted[1]).values[SIMULATOR_RESUME_STORAGE_KEY]).savedAt, 200);
+});
+
+test("fresh native save errors cannot feed repeated same-state autosaves and explicit retry retains the pending checkpoint", async (t) => {
+  let attempts = 0;
+  let canPersist = false;
+  let nextTimestamp = 100;
+  let durableSnapshot = null;
+  const errors = [];
+  const storage = createDurableStorage({}, async (snapshot) => {
+    attempts += 1;
+    // Native failures can be distinct Error objects, causing a subscriber's React state to change.
+    if (!canPersist) throw new Error(`Native Preferences write failed (${attempts})`);
+    durableSnapshot = snapshot;
+  });
+  const unsubscribe = storage.subscribe((error) => {
+    if (!error) return;
+    errors.push(error);
+    // Model the next render's autosave after the failed flush has settled. Bound the
+    // schedule so a regression fails deterministically instead of running forever.
+    if (errors.length <= 3) {
+      setImmediate(() => {
+        writeSimulatorResumeCheckpoint(storage, createDurableGame(), { now: ++nextTimestamp });
+      });
+    }
+  });
+  t.after(unsubscribe);
+
+  assert.equal(writeSimulatorResumeCheckpoint(storage, createDurableGame(), { now: nextTimestamp }), true);
+  await assert.rejects(storage.flush(), /Native Preferences write failed/);
+  for (let turn = 0; turn < 6; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+
+  assert.equal(attempts, 1, "error notifications must not start another native write for the same checkpoint");
+  assert.equal(errors.length, 1);
+  assert.equal(storage.getError(), errors[0]);
+  assert.equal(durableSnapshot, null);
+  const pendingCheckpoint = storage.getItem(SIMULATOR_RESUME_STORAGE_KEY);
+  assert.equal(JSON.parse(pendingCheckpoint).savedAt, 100);
+
+  canPersist = true;
+  await storage.flush();
+  assert.equal(attempts, 2);
+  assert.equal(storage.getError(), null);
+  assert.equal(JSON.parse(durableSnapshot).values[SIMULATOR_RESUME_STORAGE_KEY], pendingCheckpoint);
+});
+
+test("clearing a checkpoint allows the same game state to be saved again", async () => {
+  const persisted = [];
+  const storage = createDurableStorage({}, async (snapshot) => { persisted.push(snapshot); });
+  writeSimulatorResumeCheckpoint(storage, createDurableGame(), { now: 100 });
+  await storage.flush();
+  assert.equal(clearSimulatorResumeCheckpoint(storage), true);
+  await storage.flush();
+  assert.equal(storage.getItem(SIMULATOR_RESUME_STORAGE_KEY), null);
+
+  assert.equal(writeSimulatorResumeCheckpoint(storage, createDurableGame(), { now: 200 }), true);
+  await storage.flush();
+  assert.equal(persisted.length, 3);
+  assert.equal(readSimulatorResumeCheckpoint(storage).savedAt, 200);
+});
+
+test("externally replaced or invalid checkpoint data does not suppress a fresh save", async () => {
+  const persisted = [];
+  const storage = createDurableStorage({}, async (snapshot) => { persisted.push(snapshot); });
+  writeSimulatorResumeCheckpoint(storage, createDurableGame(), { now: 100 });
+  await storage.flush();
+
+  storage.setItem(SIMULATOR_RESUME_STORAGE_KEY, JSON.stringify(
+    createSimulatorResumeCheckpoint(createDurableGame({ rp: 2 }), { now: 200 }),
+  ));
+  await storage.flush();
+  assert.equal(writeSimulatorResumeCheckpoint(storage, createDurableGame(), { now: 300 }), true);
+  await storage.flush();
+  assert.equal(readSimulatorResumeCheckpoint(storage).state.rp, 6);
+  assert.equal(readSimulatorResumeCheckpoint(storage).savedAt, 300);
+
+  storage.setItem(SIMULATOR_RESUME_STORAGE_KEY, "invalid external checkpoint");
+  await storage.flush();
+  assert.equal(writeSimulatorResumeCheckpoint(storage, createDurableGame(), { now: 400 }), true);
+  await storage.flush();
+  assert.equal(persisted.length, 5);
+  assert.equal(readSimulatorResumeCheckpoint(storage).savedAt, 400);
 });
 
 test("the lobby can check both saved decks and card rules without changing a checkpoint", () => {

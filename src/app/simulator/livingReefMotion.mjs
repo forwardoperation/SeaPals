@@ -680,6 +680,16 @@ export function createReefMotion({ THREE: T, capacity = REEF_SCHOOL_CAPACITY, sa
       publishCreature(record,object,entry,length,radius,record.collision.halfHeight,halfLength,avoidanceHalfHeight,bodyHalfHeight);
       return record;
     },
+    // Drop an evicted school's mesh/material bindings while keeping every
+    // other flock's continuously integrated route and stroke phase intact.
+    releaseFlock(key){
+      if(disposed)return false;
+      const flock=flocks.get(key);
+      if(!flock)return false;
+      flocks.delete(key);
+      flock.dispose();
+      return true;
+    },
     // Each species owns a persistent flock so adding a school, or spending
     // only one discount, never teleports the fish in the other schools.
     updateFlocks(groups){

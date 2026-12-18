@@ -28,6 +28,45 @@ function school(count=80,options={}){
   const motion=createReefMotion({THREE:T,...options}),mesh=new T.InstancedMesh(new T.BoxGeometry(.2,.2,2),new T.MeshStandardMaterial(),count);
   motion.resize(32,48);return {motion,mesh};
 }
+test('evicted flocks release their bindings and can return without disturbing another school',()=>{
+  const motion=createReefMotion({THREE:T}),reference=createReefMotion({THREE:T});
+  const meshes=Array.from({length:4},()=>new T.InstancedMesh(new T.BoxGeometry(.2,.2,2),new T.MeshStandardMaterial(),12));
+  const [oldMesh,survivor,expectedSurvivor,replacement]=meshes;
+  const oldHook=oldMesh.material.onBeforeCompile,oldKey=oldMesh.material.customProgramCacheKey;
+  const request=(key,mesh)=>({key,meshes:[mesh],count:12,seed:key==='evicted'?.2:.7,profile:'tang'});
+  try{
+    for(let frame=0;frame<60;frame++){
+      for(const current of [motion,reference])current.update({clock:frame/60,delta:1/60,moving:true});
+      motion.updateFlocks([request('evicted',oldMesh),request('survivor',survivor)]);
+      reference.updateFlocks([request('survivor',expectedSurvivor)]);
+    }
+    assert.notEqual(oldMesh.material.onBeforeCompile,oldHook);
+    const oldMatrices=oldMesh.instanceMatrix.array.slice(),oldStrokes=oldMesh.geometry.getAttribute('reefSwim').array.slice();
+    assert.equal(motion.releaseFlock('evicted'),true);
+    assert.equal(motion.releaseFlock('evicted'),false,'An already released flock is not disposed again');
+    assert.equal(motion.releaseFlock('missing'),false);
+    assert.equal(oldMesh.material.onBeforeCompile,oldHook,'Disposal restores the material hook held by the removed flock');
+    assert.equal(oldMesh.material.customProgramCacheKey,oldKey);
+    assert.equal(oldMesh.material.userData.reefSchoolSwim,undefined);
+    for(let frame=60;frame<90;frame++){
+      for(const current of [motion,reference])current.update({clock:frame/60,delta:1/60,moving:true});
+      motion.updateFlocks([request('survivor',survivor),request('evicted',replacement)]);
+      reference.updateFlocks([request('survivor',expectedSurvivor)]);
+      assert.deepEqual(survivor.instanceMatrix.array,expectedSurvivor.instanceMatrix.array);
+      assert.deepEqual(survivor.geometry.getAttribute('reefSwim').array,expectedSurvivor.geometry.getAttribute('reefSwim').array);
+    }
+    assert.ok(replacement.material.userData.reefSchoolSwim,'A returning school gets a fresh controller');
+    assert.ok(Array.from(replacement.instanceMatrix.array).every(Number.isFinite));
+    assert.deepEqual(oldMesh.instanceMatrix.array,oldMatrices,'The retired mesh is never updated after replacement');
+    assert.deepEqual(oldMesh.geometry.getAttribute('reefSwim').array,oldStrokes);
+    assert.equal(oldMesh.material.onBeforeCompile,oldHook);
+  }finally{
+    motion.dispose();reference.dispose();
+    for(const mesh of meshes){mesh.dispose();mesh.geometry.dispose();mesh.material.dispose();}
+  }
+  assert.equal(motion.releaseFlock('survivor'),false,'Release remains harmless after renderer cleanup');
+});
+
 test('school motion is deterministic, individually phased, and freezes completely for reduced motion',()=>{
   const a=school(),b=school();
   for(let frame=0;frame<120;frame++)for(const state of [a,b]){
