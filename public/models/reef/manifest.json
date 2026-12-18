@@ -359,8 +359,7 @@
       "key": "barracuda",
       "url": "/models/reef/barracuda.glb",
       "cardIds": [
-        "great-barracuda",
-        "barracuda-oceanic"
+        "great-barracuda"
       ],
       "rotation": [
         0,
@@ -576,9 +575,7 @@
     {
       "key": "thresher-shark",
       "url": "/models/reef/thresher-shark.glb",
-      "cardIds": [
-        "thresher-shark"
-      ],
+      "cardIds": [],
       "rotation": [
         0,
         0,
@@ -877,9 +874,7 @@
     {
       "key": "pilot-whale",
       "url": "/models/reef/pilot-whale.glb",
-      "cardIds": [
-        "pilot-whale-oceanic"
-      ],
+      "cardIds": [],
       "rotation": [
         0,
         0,
@@ -898,9 +893,7 @@
     {
       "key": "orca",
       "url": "/models/reef/orca.glb",
-      "cardIds": [
-        "killer-whale-oceanic"
-      ],
+      "cardIds": [],
       "rotation": [
         0,
         0,
@@ -919,9 +912,7 @@
     {
       "key": "sperm-whale",
       "url": "/models/reef/sperm-whale.glb",
-      "cardIds": [
-        "sperm-whale"
-      ],
+      "cardIds": [],
       "rotation": [
         0,
         0,
@@ -1072,6 +1063,1474 @@
       "lod": {
         "url": "/models/reef/spotfin-butterflyfish-lod1.glb",
         "maxProjectedPixels": 160
+      }
+    },
+    {
+      "key": "searealm-killer-whale-oceanic",
+      "cardIds": [
+        "killer-whale-oceanic"
+      ],
+      "url": "/models/reef/searealm/killer-whale-oceanic.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Fluke stroke"
+    },
+    {
+      "key": "searealm-shortfin-mako-shark",
+      "cardIds": [
+        "shortfin-mako-shark"
+      ],
+      "url": "/models/reef/searealm/shortfin-mako-shark.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Cruise",
+      "lod": {
+        "url": "/models/reef/searealm/shortfin-mako-shark-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-bluefin-tuna",
+      "cardIds": [
+        "bluefin-tuna"
+      ],
+      "url": "/models/reef/searealm/bluefin-tuna.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Cruise",
+      "lod": {
+        "url": "/models/reef/searealm/bluefin-tuna-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-swordfish",
+      "cardIds": [
+        "swordfish"
+      ],
+      "url": "/models/reef/searealm/swordfish.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Cruise",
+      "lod": {
+        "url": "/models/reef/searealm/swordfish-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-black-marlin",
+      "cardIds": [
+        "black-marlin"
+      ],
+      "url": "/models/reef/searealm/black-marlin.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Cruise",
+      "lod": {
+        "url": "/models/reef/searealm/black-marlin-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-thresher-shark",
+      "cardIds": [
+        "thresher-shark"
+      ],
+      "url": "/models/reef/searealm/thresher-shark.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Long-tail glide",
+      "lod": {
+        "url": "/models/reef/searealm/thresher-shark-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-remora",
+      "cardIds": [
+        "remora"
+      ],
+      "url": "/models/reef/searealm/remora.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Body wave",
+      "lod": {
+        "url": "/models/reef/searealm/remora-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-krill-bloom",
+      "cardIds": [
+        "krill-bloom-stage2",
+        "krill-bloom-stage1",
+        "krill-bloom-base"
+      ],
+      "url": "/models/reef/searealm/krill-bloom.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Swimmeret beat",
+      "school": true
+    },
+    {
+      "key": "searealm-sardine-ball",
+      "cardIds": [
+        "sardine-ball-stage2",
+        "sardine-ball-stage1",
+        "sardine-ball-base"
+      ],
+      "url": "/models/reef/searealm/sardine-ball.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Steady swim",
+      "school": true
+    },
+    {
+      "key": "searealm-anchovy-ball",
+      "cardIds": [
+        "anchovy-ball-stage2",
+        "anchovy-ball-stage1",
+        "anchovy-ball-base"
+      ],
+      "url": "/models/reef/searealm/anchovy-ball.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Steady swim",
+      "school": true
+    },
+    {
+      "key": "searealm-silverside-ball",
+      "cardIds": [
+        "silverside-ball-stage2",
+        "silverside-ball-stage1",
+        "silverside-ball-base"
+      ],
+      "url": "/models/reef/searealm/silverside-ball.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Body wave",
+      "school": true
+    },
+    {
+      "key": "searealm-herring-ball",
+      "cardIds": [
+        "herring-ball-stage2",
+        "herring-ball-stage1",
+        "herring-ball-base"
+      ],
+      "url": "/models/reef/searealm/herring-ball.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Steady swim",
+      "school": true
+    },
+    {
+      "key": "searealm-blue-shark-oceanic",
+      "cardIds": [
+        "blue-shark-oceanic"
+      ],
+      "url": "/models/reef/searealm/blue-shark-oceanic.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Gliding swim",
+      "lod": {
+        "url": "/models/reef/searealm/blue-shark-oceanic-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-silky-shark",
+      "cardIds": [
+        "silky-shark"
+      ],
+      "url": "/models/reef/searealm/silky-shark.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Gliding swim",
+      "lod": {
+        "url": "/models/reef/searealm/silky-shark-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-galapagos-shark",
+      "cardIds": [
+        "galapagos-shark"
+      ],
+      "url": "/models/reef/searealm/galapagos-shark.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Gliding swim",
+      "lod": {
+        "url": "/models/reef/searealm/galapagos-shark-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-oceanic-whitetip-shark",
+      "cardIds": [
+        "oceanic-whitetip-shark"
+      ],
+      "url": "/models/reef/searealm/oceanic-whitetip-shark.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Gliding swim",
+      "lod": {
+        "url": "/models/reef/searealm/oceanic-whitetip-shark-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-yellowfin-tuna",
+      "cardIds": [
+        "yellowfin-tuna"
+      ],
+      "url": "/models/reef/searealm/yellowfin-tuna.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Cruise",
+      "lod": {
+        "url": "/models/reef/searealm/yellowfin-tuna-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-sailfish",
+      "cardIds": [
+        "sailfish"
+      ],
+      "url": "/models/reef/searealm/sailfish.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Sail and tail beat",
+      "lod": {
+        "url": "/models/reef/searealm/sailfish-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-wahoo",
+      "cardIds": [
+        "wahoo"
+      ],
+      "url": "/models/reef/searealm/wahoo.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Cruise",
+      "lod": {
+        "url": "/models/reef/searealm/wahoo-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-loggerhead-sea-turtle",
+      "cardIds": [
+        "loggerhead-sea-turtle"
+      ],
+      "url": "/models/reef/searealm/loggerhead-sea-turtle.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Flipper stroke",
+      "lod": {
+        "url": "/models/reef/searealm/loggerhead-sea-turtle-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-barracuda-oceanic",
+      "cardIds": [
+        "barracuda-oceanic"
+      ],
+      "url": "/models/reef/searealm/barracuda-oceanic.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Steady swim",
+      "lod": {
+        "url": "/models/reef/searealm/barracuda-oceanic-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-mahi-mahi",
+      "cardIds": [
+        "mahi-mahi"
+      ],
+      "url": "/models/reef/searealm/mahi-mahi.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Steady swim",
+      "lod": {
+        "url": "/models/reef/searealm/mahi-mahi-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-king-mackerel",
+      "cardIds": [
+        "king-mackerel"
+      ],
+      "url": "/models/reef/searealm/king-mackerel.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Cruise",
+      "lod": {
+        "url": "/models/reef/searealm/king-mackerel-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-tripletail",
+      "cardIds": [
+        "tripletail"
+      ],
+      "url": "/models/reef/searealm/tripletail.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Hover",
+      "lod": {
+        "url": "/models/reef/searealm/tripletail-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-blue-sea-dragon",
+      "cardIds": [
+        "blue-sea-dragon"
+      ],
+      "url": "/models/reef/searealm/blue-sea-dragon.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Surface drift",
+      "lod": {
+        "url": "/models/reef/searealm/blue-sea-dragon-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-man-o-war",
+      "cardIds": [
+        "man-o-war"
+      ],
+      "url": "/models/reef/searealm/man-o-war.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Tentacle drift",
+      "lod": {
+        "url": "/models/reef/searealm/man-o-war-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-african-pompano",
+      "cardIds": [
+        "african-pompano"
+      ],
+      "url": "/models/reef/searealm/african-pompano.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Fin and tail beat",
+      "lod": {
+        "url": "/models/reef/searealm/african-pompano-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-yellowtail-amberjack",
+      "cardIds": [
+        "yellowtail-amberjack"
+      ],
+      "url": "/models/reef/searealm/yellowtail-amberjack.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Steady swim",
+      "lod": {
+        "url": "/models/reef/searealm/yellowtail-amberjack-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-needlefish",
+      "cardIds": [
+        "needlefish"
+      ],
+      "url": "/models/reef/searealm/needlefish.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Body wave",
+      "lod": {
+        "url": "/models/reef/searealm/needlefish-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-bluefin-tuna-juvenile",
+      "cardIds": [
+        "bluefin-tuna-juvenile"
+      ],
+      "url": "/models/reef/searealm/bluefin-tuna-juvenile.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Cruise",
+      "lod": {
+        "url": "/models/reef/searealm/bluefin-tuna-juvenile-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-flying-fish",
+      "cardIds": [
+        "flying-fish"
+      ],
+      "url": "/models/reef/searealm/flying-fish.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Surface glide",
+      "lod": {
+        "url": "/models/reef/searealm/flying-fish-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-bluefish",
+      "cardIds": [
+        "bluefish"
+      ],
+      "url": "/models/reef/searealm/bluefish.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Steady swim",
+      "lod": {
+        "url": "/models/reef/searealm/bluefish-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-bonito-tuna",
+      "cardIds": [
+        "bonito-tuna"
+      ],
+      "url": "/models/reef/searealm/bonito-tuna.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Cruise",
+      "lod": {
+        "url": "/models/reef/searealm/bonito-tuna-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-crevalle-jack",
+      "cardIds": [
+        "crevalle-jack"
+      ],
+      "url": "/models/reef/searealm/crevalle-jack.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Fin and tail beat",
+      "lod": {
+        "url": "/models/reef/searealm/crevalle-jack-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-halfbeak",
+      "cardIds": [
+        "halfbeak"
+      ],
+      "url": "/models/reef/searealm/halfbeak.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Body wave",
+      "lod": {
+        "url": "/models/reef/searealm/halfbeak-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-frigate-tuna",
+      "cardIds": [
+        "frigate-tuna"
+      ],
+      "url": "/models/reef/searealm/frigate-tuna.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Cruise",
+      "lod": {
+        "url": "/models/reef/searealm/frigate-tuna-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-lookdown",
+      "cardIds": [
+        "lookdown"
+      ],
+      "url": "/models/reef/searealm/lookdown.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Fin and tail beat",
+      "lod": {
+        "url": "/models/reef/searealm/lookdown-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-pompano",
+      "cardIds": [
+        "pompano"
+      ],
+      "url": "/models/reef/searealm/pompano.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Fin and tail beat",
+      "lod": {
+        "url": "/models/reef/searealm/pompano-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-ocean-triggerfish",
+      "cardIds": [
+        "ocean-triggerfish"
+      ],
+      "url": "/models/reef/searealm/ocean-triggerfish.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Fin wave",
+      "lod": {
+        "url": "/models/reef/searealm/ocean-triggerfish-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-market-squid",
+      "cardIds": [
+        "market-squid"
+      ],
+      "url": "/models/reef/searealm/market-squid.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Mantle pulse",
+      "lod": {
+        "url": "/models/reef/searealm/market-squid-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-megamouth-shark",
+      "cardIds": [
+        "megamouth-shark"
+      ],
+      "url": "/models/reef/searealm/megamouth-shark.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Gliding swim",
+      "lod": {
+        "url": "/models/reef/searealm/megamouth-shark-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-colossal-squid",
+      "cardIds": [
+        "colossal-squid"
+      ],
+      "url": "/models/reef/searealm/colossal-squid.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Mantle pulse",
+      "lod": {
+        "url": "/models/reef/searealm/colossal-squid-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-sperm-whale",
+      "cardIds": [
+        "sperm-whale"
+      ],
+      "url": "/models/reef/searealm/sperm-whale.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Fluke stroke"
+    },
+    {
+      "key": "searealm-giant-phantom-jelly",
+      "cardIds": [
+        "giant-phantom-jelly"
+      ],
+      "url": "/models/reef/searealm/giant-phantom-jelly.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Bell pulse",
+      "lod": {
+        "url": "/models/reef/searealm/giant-phantom-jelly-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-giant-squid",
+      "cardIds": [
+        "giant-squid"
+      ],
+      "url": "/models/reef/searealm/giant-squid.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Mantle pulse",
+      "lod": {
+        "url": "/models/reef/searealm/giant-squid-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-greenland-shark",
+      "cardIds": [
+        "greenland-shark"
+      ],
+      "url": "/models/reef/searealm/greenland-shark.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Gliding swim",
+      "lod": {
+        "url": "/models/reef/searealm/greenland-shark-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-pilot-whale-oceanic",
+      "cardIds": [
+        "pilot-whale-oceanic"
+      ],
+      "url": "/models/reef/searealm/pilot-whale-oceanic.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Fluke stroke"
+    },
+    {
+      "key": "searealm-goblin-shark",
+      "cardIds": [
+        "goblin-shark"
+      ],
+      "url": "/models/reef/searealm/goblin-shark.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Gliding swim",
+      "lod": {
+        "url": "/models/reef/searealm/goblin-shark-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-giant-isopod",
+      "cardIds": [
+        "giant-isopod"
+      ],
+      "url": "/models/reef/searealm/giant-isopod.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Antenna sweep",
+      "groundProfile": "searealm"
+    },
+    {
+      "key": "searealm-vampire-squid",
+      "cardIds": [
+        "vampire-squid"
+      ],
+      "url": "/models/reef/searealm/vampire-squid.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Fin flutter",
+      "lod": {
+        "url": "/models/reef/searealm/vampire-squid-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-barrel-eye-fish",
+      "cardIds": [
+        "barrel-eye-fish"
+      ],
+      "url": "/models/reef/searealm/barrel-eye-fish.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Hover",
+      "lod": {
+        "url": "/models/reef/searealm/barrel-eye-fish-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-coelacanth",
+      "cardIds": [
+        "coelacanth"
+      ],
+      "url": "/models/reef/searealm/coelacanth.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Alternating fin stroke",
+      "lod": {
+        "url": "/models/reef/searealm/coelacanth-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-frilled-shark",
+      "cardIds": [
+        "frilled-shark"
+      ],
+      "url": "/models/reef/searealm/frilled-shark.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Undulation",
+      "lod": {
+        "url": "/models/reef/searealm/frilled-shark-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-humpback-anglerfish",
+      "cardIds": [
+        "humpback-anglerfish"
+      ],
+      "url": "/models/reef/searealm/humpback-anglerfish.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Hover",
+      "lod": {
+        "url": "/models/reef/searealm/humpback-anglerfish-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-tripod-fish",
+      "cardIds": [
+        "tripod-fish"
+      ],
+      "url": "/models/reef/searealm/tripod-fish.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Sensory sweep",
+      "groundProfile": "searealm"
+    },
+    {
+      "key": "searealm-dumbo-octopus",
+      "cardIds": [
+        "dumbo-octopus"
+      ],
+      "url": "/models/reef/searealm/dumbo-octopus.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Fin beats",
+      "lod": {
+        "url": "/models/reef/searealm/dumbo-octopus-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-peacock-squid",
+      "cardIds": [
+        "peacock-squid"
+      ],
+      "url": "/models/reef/searealm/peacock-squid.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Mantle pulse",
+      "lod": {
+        "url": "/models/reef/searealm/peacock-squid-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-deep-sea-skate",
+      "cardIds": [
+        "deep-sea-skate"
+      ],
+      "url": "/models/reef/searealm/deep-sea-skate.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Wing undulation",
+      "lod": {
+        "url": "/models/reef/searealm/deep-sea-skate-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-chimera",
+      "cardIds": [
+        "chimera"
+      ],
+      "url": "/models/reef/searealm/chimera.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Pectoral stroke",
+      "lod": {
+        "url": "/models/reef/searealm/chimera-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-cookie-cutter-shark",
+      "cardIds": [
+        "cookie-cutter-shark"
+      ],
+      "url": "/models/reef/searealm/cookie-cutter-shark.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Body wave",
+      "lod": {
+        "url": "/models/reef/searealm/cookie-cutter-shark-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-gulper-eel",
+      "cardIds": [
+        "gulper-eel"
+      ],
+      "url": "/models/reef/searealm/gulper-eel.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Undulation",
+      "lod": {
+        "url": "/models/reef/searealm/gulper-eel-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-black-swallower",
+      "cardIds": [
+        "black-swallower"
+      ],
+      "url": "/models/reef/searealm/black-swallower.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Body wave",
+      "lod": {
+        "url": "/models/reef/searealm/black-swallower-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-bristlemouth",
+      "cardIds": [
+        "bristlemouth"
+      ],
+      "url": "/models/reef/searealm/bristlemouth.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Body wave",
+      "lod": {
+        "url": "/models/reef/searealm/bristlemouth-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-fangtooth-fish",
+      "cardIds": [
+        "fangtooth-fish"
+      ],
+      "url": "/models/reef/searealm/fangtooth-fish.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Hover",
+      "lod": {
+        "url": "/models/reef/searealm/fangtooth-fish-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-owlfish",
+      "cardIds": [
+        "owlfish"
+      ],
+      "url": "/models/reef/searealm/owlfish.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Steady swim",
+      "lod": {
+        "url": "/models/reef/searealm/owlfish-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-pacific-grenadier",
+      "cardIds": [
+        "pacific-grenadier"
+      ],
+      "url": "/models/reef/searealm/pacific-grenadier.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Undulation",
+      "lod": {
+        "url": "/models/reef/searealm/pacific-grenadier-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-viperfish",
+      "cardIds": [
+        "viperfish"
+      ],
+      "url": "/models/reef/searealm/viperfish.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Body wave",
+      "lod": {
+        "url": "/models/reef/searealm/viperfish-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-brittlestar",
+      "cardIds": [
+        "brittlestar"
+      ],
+      "url": "/models/reef/searealm/brittlestar.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Arm curl",
+      "groundProfile": "searealm"
+    },
+    {
+      "key": "searealm-deep-cucumber",
+      "cardIds": [
+        "deep-cucumber"
+      ],
+      "url": "/models/reef/searealm/deep-cucumber.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Veil stroke",
+      "lod": {
+        "url": "/models/reef/searealm/deep-cucumber-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-deep-sea-jelly",
+      "cardIds": [
+        "deep-sea-jelly"
+      ],
+      "url": "/models/reef/searealm/deep-sea-jelly.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Bell pulse",
+      "lod": {
+        "url": "/models/reef/searealm/deep-sea-jelly-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-giant-red-shrimp",
+      "cardIds": [
+        "giant-red-shrimp"
+      ],
+      "url": "/models/reef/searealm/giant-red-shrimp.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Swimmeret beat",
+      "lod": {
+        "url": "/models/reef/searealm/giant-red-shrimp-lod1.glb",
+        "maxProjectedPixels": 196
+      }
+    },
+    {
+      "key": "searealm-giant-tube-worm",
+      "cardIds": [
+        "giant-tube-worm"
+      ],
+      "url": "/models/reef/searealm/giant-tube-worm.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Plume sway",
+      "groundProfile": "searealm"
+    },
+    {
+      "key": "searealm-yeti-crab",
+      "cardIds": [
+        "yeti-crab"
+      ],
+      "url": "/models/reef/searealm/yeti-crab.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Claw sweep",
+      "groundProfile": "searealm"
+    },
+    {
+      "key": "searealm-hatchetfish",
+      "cardIds": [
+        "hatchetfish"
+      ],
+      "url": "/models/reef/searealm/hatchetfish.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Hover",
+      "lod": {
+        "url": "/models/reef/searealm/hatchetfish-lod1.glb",
+        "maxProjectedPixels": 122
+      }
+    },
+    {
+      "key": "searealm-bloody-belly-comb-jelly",
+      "cardIds": [
+        "bloody-belly-comb-jelly"
+      ],
+      "url": "/models/reef/searealm/bloody-belly-comb-jelly.glb",
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "forwardAxis": "+x",
+      "upAxis": "y",
+      "swimRig": "searealm-clip",
+      "animation": "Lobe drift",
+      "lod": {
+        "url": "/models/reef/searealm/bloody-belly-comb-jelly-lod1.glb",
+        "maxProjectedPixels": 122
       }
     }
   ],

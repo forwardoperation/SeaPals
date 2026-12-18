@@ -55,8 +55,8 @@ export function reefSpecies(card) {
   if (/shark|barracuda|^great-white$|^hammerhead$/.test(id)) return "shark";
   if (/dolphin/.test(id)) return "dolphin";
   if (/whale|orca/.test(id)) return "whale";
-  if (/(?:^|-)ray(?:-|$)|manta/.test(id)) return "ray";
-  if (/jelly/.test(id)) return "jelly";
+  if (/(?:^|-)ray(?:-|$)|manta|deep-sea-skate/.test(id)) return "ray";
+  if (/jelly|^man-o-war$/.test(id)) return "jelly";
   if (/turtle/.test(id)) return "turtle";
   if (/octopus|squid/.test(id)) return "octopus";
   return "fish";

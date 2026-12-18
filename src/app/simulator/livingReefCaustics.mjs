@@ -19,16 +19,21 @@ float reefWaterCaustic(vec3 world) {
   vec2 warp=vec2(sin(uv.y*5.7+reefCausticTime*.43)+.45*sin(uv.x*9.1-reefCausticTime*.29),
     cos(uv.x*6.3-reefCausticTime*.37)+.40*sin(uv.y*8.4+reefCausticTime*.23))*.022;
   uv+=warp;
+  // A single initialized result also avoids a spurious uninitialized-return
+  // diagnostic when WebKit translates the texture branch to HLSL.
+  float focus=0.0;
   if(reefCausticReady>.5){
     // Retain M_Caustics' three panners and cas=20 product, with a small
     // differential refraction between layers. Bound peaks for mobile exposure.
     float a=texture2D(reefCausticMap,uv+reefCausticTime*vec2(.012,.0134)).r;
     float b=texture2D(reefCausticMap,uv-warp*.42+reefCausticTime*vec2(.048,0.0)).r;
     float c=texture2D(reefCausticMap,uv+warp*.37+reefCausticTime*vec2(0.0,-.04)).r;
-    return min(a*b*c*20.0,1.75);
+    focus=min(a*b*c*20.0,1.75);
+  }else{
+    vec2 q=world.xz*1.35+vec2(reefCausticTime*.08,reefCausticTime*.06);
+    focus=pow(1.0-abs(sin(q.x+sin(q.y))*sin(q.y+cos(q.x*.7))),14.0);
   }
-  vec2 q=world.xz*1.35+vec2(reefCausticTime*.08,reefCausticTime*.06);
-  return pow(1.0-abs(sin(q.x+sin(q.y))*sin(q.y+cos(q.x*.7))),14.0);
+  return focus;
 }`;
 
 export function makeCausticUniforms() {

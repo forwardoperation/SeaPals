@@ -47,7 +47,7 @@ test('independent discount uses survive new weather, coexist within one budget a
   assert.equal(scene('hurricane').theme.fish,180);
   persistentConditionIds.push('krill-ball');
   const mixed=scene('sardine-run');
-  assert.deepEqual(mixed.schools.map(s=>s.key),['herring','krill']);
+  assert.deepEqual(mixed.schools.map(s=>s.key),['searealm-sardine-ball','searealm-krill-bloom']);
   assert.ok(mixed.theme.fish<=420);
   opponent.conditionDensityUses['sardine-run']=true;
   assert.equal(scene('clear-water').theme.fish,420);

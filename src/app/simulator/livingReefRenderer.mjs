@@ -2,7 +2,8 @@ import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkeleton } from "three/addons/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { makeCoral, coralGeometry, makeCreature, disposeTree, createSchoolFishGeometry, updateFallbackCreature } from "./livingReefGeometry.mjs";
+import { makeCoral, coralGeometry, makeCreature, disposeTree, updateFallbackCreature } from "./livingReefGeometry.mjs";
+import { bakeSchoolClip, bindSchoolClip } from "./livingReefClipSchool.mjs";
 import { reefHash, reefCoralSway, REEF_SCHOOL_CAPACITY } from "./livingReefState.mjs";
 import { createReefBackdrop } from "./livingReefBackdrop.mjs";
 import { createReefCaustics } from "./livingReefCaustics.mjs";
@@ -41,7 +42,7 @@ const ASSET_MANIFEST = "/models/reef/manifest.json";
 const color = value => new T.Color(value);
 const viewMode = state => state.cameraView==='platform'?(state.arena==='reef'?'platform':'surface'):state.cameraView==='surface'?'surface':'top-down';
 const sceneKey = state => `${state.arena}:${state.theme.id}:${viewMode(state)}`;
-const schoolNames = { fish:'yellow-tang', herring:'tripo-herring', krill:'procedural-krill', 'blue-tang-school':'blue-tang' };
+const schoolNames = { fish:'yellow-tang', herring:'tripo-herring', 'blue-tang-school':'blue-tang' };
 
 export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
@@ -172,12 +173,6 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
   const decoMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.95});
   if(decoParts.length)decorative.add(new T.Mesh(mergeGeometries(decoParts),decoMat)); decoParts.forEach(g=>g.dispose());
 
-  const krillGeometry=createSchoolFishGeometry({bodyLength:.45,profile:'krill'});
-  const fishMaterial=new T.MeshStandardMaterial({color:"#efb394",metalness:.3,roughness:.45});
-  atmosphere.applyMaterial(fishMaterial,{creature:true});
-  const school=new T.InstancedMesh(krillGeometry,fishMaterial,REEF_SCHOOL_CAPACITY);
-  school.instanceMatrix.setUsage(T.DynamicDrawUsage);school.visible=false;life.add(school);
-  schools.set('krill',[school]);
   const ambientPredators=Array.from({length:3},(_,i)=>{
     const group=new T.Group();group.visible=false;life.add(group);
     return {group,visual:null,asset:null,seed:reefHash(`murky-predator-${i}`),born:0,entry:{id:`murky-predator-${i}`,cardId:'reef-shark',species:'shark',large:true,seed:reefHash(`murky-predator-${i}`)}};
@@ -207,11 +202,12 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
         if(!isCoral&&'metalness' in copy)copy.metalness=Math.min(.06,copy.metalness);
         // Compensate for the very low linear reflectance of the navy scans.
         if(['blue-tang','blue-tang-school','french-angelfish'].includes(definition.key))copy.color?.multiplyScalar(2.35);
+        if(['searealm-giant-phantom-jelly','searealm-gulper-eel'].includes(definition.key))copy.color?.multiplyScalar(1.6);
         // A tiny eye shell does not warrant a second full-scene transmission
         // pass on a phone. Keep the source model intact and show its iris.
         if(/cornea/i.test(copy.name)&&copy.transmission){copy.transmission=0;copy.transparent=true;copy.opacity=.12;copy.depthWrite=false;}
         if(copy.color)copy.userData.reefBaseColor=copy.color.clone();caustics.applyMaterial(copy);atmosphere.applyMaterial(copy,{bleachable:isCoral,creature:!isCoral});
-        if(definition.groundProfile&&!groundController)groundStroke(copy,definition.groundProfile,seed,reefTime);
+        if(definition.groundProfile&&!groundController&&definition.swimRig!=='searealm-clip')groundStroke(copy,definition.groundProfile,seed,reefTime);
         return copy;
       };
       mesh.material=Array.isArray(mesh.material)?mesh.material.map(cloneMaterial):cloneMaterial(mesh.material);
@@ -252,7 +248,7 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     const request=loader.loadAsync(url).then(gltf=>{
       if(stopped){disposeTree(gltf.scene);return false;}
       templates.set(url,gltf);
-      if(Object.hasOwn(schoolNames,definition.key))prepareSchool(gltf,definition);
+      if(definition.school||Object.hasOwn(schoolNames,definition.key))prepareSchool(gltf,definition);
       if(definition.key==='jellyfish')wildlifeEffects.setJellyModel(gltf.scene,definition.anatomy);
       syncModels();dirty=true;
       return true;
@@ -380,15 +376,19 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
       if(departed.has(id))releaseVisual(departed.get(id).visual);
       departed.set(id,record);
     }
+    host.dataset.reefAnimatedCards=[...creatures.values()]
+      .filter(r=>r.visual.userData.mixers?.length&&assignedModelReady(r.entry,r))
+      .map(r=>r.entry.cardId).join(',');
     activeSchools=[];
     for(const pieces of schools.values())for(const part of pieces)part.visible=false;
     for(const request of state.schools){
       const {key}=request,meshes=schools.get(key);
       if(!meshes){loadDefinition(modelDefinitions.find(definition=>definition.key===key));continue;}
       for(const part of meshes)part.visible=true;
-      const krill=key==='krill',herring=key==='herring';
-      activeSchools.push({...request,meshes,seed:reefHash(key),profile:krill?'krill':herring?'herring':'tang',
-        schooling:true,bodyLength:krill?.45:2,scaleMin:krill?.5:herring?.18:.15,scaleMax:krill?.7:herring?.315:.23});
+      const krill=key==='searealm-krill-bloom',bait=key.startsWith('searealm-')||key==='herring';
+      activeSchools.push({...request,meshes,seed:reefHash(key),profile:krill?'krill':bait?'herring':'tang',
+        clipDuration:meshes[0].userData.clipDuration,
+        schooling:true,bodyLength:2,scaleMin:krill?.085:bait?.14:.15,scaleMax:krill?.137:bait?.232:.23});
     }
     if(state.theme.jelly&&wildlifeEffects.jellySource!=='authored')loadDefinition(modelDefinitions.find(definition=>definition.key==='jellyfish'));
     positionCorals();
@@ -498,9 +498,18 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     const pieces=[];
     normalized.traverse(mesh=>{
       if(!mesh.isMesh)return;
-      const geometry=mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+      const mixer=normalized.userData.mixers[0];
+      const animated=definition.school&&mesh.isSkinnedMesh&&mixer;
+      const geometry=animated?bakeSchoolClip(T,normalized,mesh,mixer,gltf.animations[0].duration):
+        mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
       const part=new T.InstancedMesh(geometry,mesh.material,REEF_SCHOOL_CAPACITY);part.instanceMatrix.setUsage(T.DynamicDrawUsage);pieces.push(part);life.add(part);
+      if(animated){
+        part.userData.clipDuration=gltf.animations[0].duration;
+        part.userData.setClipPhase=bindSchoolClip(part);
+      }
     });
+    for(const mixer of normalized.userData.mixers){mixer.stopAllAction();mixer.uncacheRoot(mixer.getRoot());}
+    normalized.userData.mixers=[];
     schools.set(definition.key,pieces);
     retired.add(normalized);dirty=true;
   }
@@ -697,7 +706,10 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
       const {entry,group,visual}=record;
       if(strike.owns(entry.id))continue;
       record.groundPose=updateGroundLife(record,reduced()?Infinity:clock-record.born,!reduced());
-      if(group.visible&&record.groundPose)visual.userData.groundController?.update(record.groundPose);
+      if(group.visible&&record.groundPose){
+        visual.userData.groundController?.update(record.groundPose);
+        for(const mixer of visual.userData.mixers??[])mixer.setTime(clock-record.born+(entry.seed??.5)*7);
+      }
       if(!assignedModelReady(entry,record)||revealActors.has(entry.id))group.visible=false;
       record.crevice?.update(record);
     }
@@ -774,7 +786,7 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     host.dataset.fishingNets=String(platformView?cameraNets.activeNets:wildlifeEffects.activeNets);
     host.dataset.schoolFish=String(schoolFish);host.dataset.sediment=String(waterLighting.activeSediment);
     host.dataset.schoolGait=activeSchools.map(group=>group.profile).join(',');
-    host.dataset.schoolModel=activeSchools.map(group=>schoolNames[group.key]).join(',');
+    host.dataset.schoolModel=activeSchools.map(group=>schoolNames[group.key]??group.key.slice('searealm-'.length)).join(',');
     if(renderCount%30===1){
       host.dataset.reefColonies=JSON.stringify(colonySites.map(({id,cardId,x,y,z,radius,height})=>({id,cardId,x,y,z,radius,height})));
       host.dataset.groundLife=JSON.stringify([...creatures.values()].filter(r=>r.groundPose&&r.group.visible).map(r=>({

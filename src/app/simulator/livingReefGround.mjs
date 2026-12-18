@@ -72,6 +72,9 @@ export function groundFacingYaw(profile,velocity,previous=0,frontYaw=0){
 // Display spans for unhosted animals. Crabs use their actual supporting
 // colony below; other animals retain their independent species scale.
 export const GROUND_SPANS={
+ 'tripod-fish':{platform:.24,overhead:.68},'giant-isopod':{platform:.19,overhead:.53},
+ 'brittlestar':{platform:.16,overhead:.48},'giant-tube-worm':{platform:.36,overhead:1.55},
+ 'yeti-crab':{platform:.13,overhead:.40},
  'arrow-crab':{platform:.065,overhead:.14},'blue-crab':{platform:.070,overhead:.14},
  'green-moray-eel':{platform:.78,overhead:1.25},'cleaner-shrimp':{platform:.050,overhead:.12},
  'mantis-shrimp':{platform:.075,overhead:.24},'octopus':{platform:.14,overhead:.70},

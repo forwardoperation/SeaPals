@@ -6,7 +6,8 @@ const habitatArena = {
 };
 const residents = {
   'open-ocean': ['blue-whale', 'oceanic-manta-ray', 'great-barracuda','bottlenose-dolphin','ocean-sunfish'],
-  deep: [],
+  // These three set-list specimens have no playable card in this ruleset.
+  deep: ['yeti-crab', 'hatchetfish', 'bloody-belly-comb-jelly'],
 };
 
 export function habitatAdded(previous, next) {
@@ -30,14 +31,14 @@ export function reefPopulation(state) {
     const old = requests.get(key);
     requests.set(key, { key, count: Math.max(old?.count ?? 0, count), settled: !!old?.settled || settled });
   }
-  for (const [id, key, count] of [['sardine-run','herring',360], ['krill-ball','krill',420]]) {
+  for (const [id, key, count] of [['sardine-run','searealm-sardine-ball',360], ['krill-ball','searealm-krill-bloom',420]]) {
     const event = snapshot.events?.find(item => item.id === id);
     if (event?.persistent || id === theme.id) school(key, count * (event?.remaining ?? 1), true);
   }
   for (const entry of snapshot.creatures) {
-    const ball = /^(sardine-ball|herring-ball|krill-bloom)-(?:base|stage-?([12]))$/.exec(entry.cardId);
+    const ball = /^((?:sardine|anchovy|silverside|herring)-ball|krill-bloom)-(?:base|stage-?([12]))$/.exec(entry.cardId);
     if (ball) {
-      school(ball[1] === 'krill-bloom' ? 'krill' : 'herring', 60 + 45 * Number(ball[2] ?? 0));
+      school('searealm-' + ball[1], 60 + 45 * Number(ball[2] ?? 0), !!entry.settled);
       continue;
     }
     if (entry.cardId === 'blue-tang') school('blue-tang-school', 24);
@@ -45,14 +46,14 @@ export function reefPopulation(state) {
     if(entry.coralId&&hostIds.has(entry.coralId))resident.coralId=hostIds.get(entry.coralId);
     creatures.push(resident);
   }
-  if (theme.id === 'nutrient-rich') school(arena === 'deep' ? 'krill' : 'herring', 150, true);
+  if (theme.id === 'nutrient-rich') school(arena === 'deep' ? 'searealm-krill-bloom' : 'searealm-herring-ball', 150, true);
   let jelly = theme.jelly;
   // On the reef the reward is rooted growth. No new animal or school is
   // implied by a habitat, and two played habitats never stack the size bonus.
   const coralHabitat = thriving && arena === 'reef';
   if (thriving && !coralHabitat && !theme.hideCreatures) {
-    if (arena === 'open-ocean') school('herring', 125, true);
-    else { jelly = Math.max(18, jelly ?? 0); school('krill', 90, true); }
+    if (arena === 'open-ocean') school('searealm-herring-ball', 125, true);
+    else { jelly = Math.max(18, jelly ?? 0); school('searealm-krill-bloom', 90, true); }
     for (const cardId of residents[arena]) {
       if (creatures.some(item => item.cardId === cardId)) continue;
       const id = 'habitat:' + cardId;

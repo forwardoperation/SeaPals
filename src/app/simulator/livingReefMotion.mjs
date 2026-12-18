@@ -361,7 +361,8 @@ export function createReefMotion({ THREE: T, capacity = REEF_SCHOOL_CAPACITY, sa
       // The tang's pectoral strokes, a sardine's tail beats and a krill's
       // appendage cycle have different rates. Integrating phase avoids jumps
       // when a fish accelerates, joins another group, or changes its gait.
-      const frequency=options.profile==='tang'?1.25+speedLengths*.26:
+      const frequency=options.clipDuration?(.83+Math.min(.9,speedLengths*.15))/options.clipDuration:
+        options.profile==='tang'?1.25+speedLengths*.26:
         options.profile==='krill'?3.4+speedLengths*.43:1.4+speedLengths*.48;
       phase[i]=(phase[i]+dt*TAU*frequency*(.94+random(i*5)*.12))%TAU;
     }
@@ -490,7 +491,13 @@ export function createReefMotion({ THREE: T, capacity = REEF_SCHOOL_CAPACITY, sa
           const seconds = (whale ? 7.4 : entry.large || entry.species === 'shark' ? 4.8 : 3.2) * (.92 + .16 * seed);
           record.arrival = initializeArrival(T, arrivalCamera, seed>.5?1:-1, length, seconds, seed, width, depth,foraging);
           record.routeOffset = Math.max(0, transitPhase(.47 + .055 * (seed - .5), glide, phaseSeed) * duration - seconds);
-        } else record.routeOffset = settled || !moving ? transitPhase(.35+seed*.30,glide,phaseSeed)*duration : 0;
+        } else {
+          // Direction already follows the seed's upper/lower half. Reusing
+          // that half for progress placed both directions right of centre
+          // when reopening a match. Use an independent stable sample.
+          const progress = .35 + .30 * random(seed * 67 + 13);
+          record.routeOffset = settled || !moving ? transitPhase(progress,glide,phaseSeed)*duration : 0;
+        }
       }
       age+=record.routeOffset;
       const cycle=Math.floor(Math.max(0,age)/duration);
@@ -704,6 +711,7 @@ export function createReefMotion({ THREE: T, capacity = REEF_SCHOOL_CAPACITY, sa
       if(options.predators)schoolPreviousCreatures=options.predators;
       stepSchool(count,schooling,{...options,profile});
       for(const part of parts){
+        if(part.userData?.setClipPhase){part.count=count;continue;}
         if(!bindings.has(part)||part.geometry.getAttribute('reefSwim')!==bindings.get(part)){
           const existing=part.geometry.getAttribute('reefSwim');
           const attribute=existing?.isInstancedBufferAttribute&&existing.itemSize===4&&existing.count===part.instanceMatrix.count?existing:
@@ -724,9 +732,17 @@ export function createReefMotion({ THREE: T, capacity = REEF_SCHOOL_CAPACITY, sa
         target.copy(dummy.position).add(velocity);look.lookAt(dummy.position,target,up);dummy.quaternion.setFromRotationMatrix(look);
         roll.setFromAxisAngle(rollAxis,bank[i]);dummy.quaternion.multiply(roll);
         dummy.scale.setScalar((options.scaleMin??.15)+seed*((options.scaleMax??.23)-(options.scaleMin??.15)));dummy.updateMatrix();
-        for(const part of parts){part.setMatrixAt(i,dummy.matrix);bindings.get(part).setXYZW(i,phase[i],effort[i],seed,turn[i]);}
+        for(const part of parts){
+          part.setMatrixAt(i,dummy.matrix);
+          if(part.userData?.setClipPhase)part.userData.setClipPhase(i,phase[i]);
+          else bindings.get(part).setXYZW(i,phase[i],effort[i],seed,turn[i]);
+        }
       }
-      for(const part of parts){part.instanceMatrix.needsUpdate=true;bindings.get(part).needsUpdate=true;}
+      for(const part of parts){
+        part.instanceMatrix.needsUpdate=true;
+        if(part.userData?.setClipPhase)part.morphTexture.needsUpdate=true;
+        else bindings.get(part).needsUpdate=true;
+      }
       return count;
     },
     applySwimMaterial,

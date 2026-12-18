@@ -3,7 +3,7 @@ const TAU=Math.PI*2;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const ease=x=>x*x*x*(10+x*(-15+6*x));
 const slope=x=>30*x*x*(1-x)*(1-x);
-export const isJelly=e=>e.cardId==='box-jellyfish';
+export const isJelly=e=>e.species==='jelly'||e.cardId==='box-jellyfish'||e.cardId==='man-o-war';
 export const isHunter=e=>e.cardId==='great-barracuda'||e.cardId==='barracuda-oceanic';
 export const isNurse=e=>e.cardId==='nurse-shark';
 export const isPassage=e=>!isJelly(e)&&!isHunter(e)&&!isNurse(e)&&
@@ -55,13 +55,16 @@ export function sampleResident(record,entry,age,length,habitat,position,velocity
   let side,depth,height,ds,dd,dh;
   if(isJelly(entry)){
     const drift=age*.135+angle,pulse=age*2.65+angle;
-    const spread=platform?.76:3.5;
+    // Keep long oral arms clear of the foreground shelf. Large bells drift
+    // in a wider lane behind the small jellies instead of filling the lens.
+    const reach=platform?Math.max(0,length-1):0;
+    const spread=platform?.76+reach*.58:3.5;
     side=spread*(Math.sin(angle*2.4)*.67+.33*Math.sin(drift));
     ds=spread*.33*.135*Math.cos(drift);
-    depth=(platform?2.45:0)+spread*.52*Math.cos(drift*.71+angle);
+    depth=(platform?2.45+reach*1.3:0)+spread*.52*Math.cos(drift*.71+angle);
     dd=-spread*.52*.135*.71*Math.sin(drift*.71+angle);
     const lift=platform?.19:.52;
-    height=(platform?1.13+seed*.63:11+seed*4)+lift*Math.sin(drift*1.21)-.052*Math.cos(pulse);
+    height=(platform?1.13+seed*.63+reach*.59:11+seed*4)+lift*Math.sin(drift*1.21)-.052*Math.cos(pulse);
     dh=lift*.135*1.21*Math.cos(drift*1.21)+.052*2.65*Math.sin(pulse);
     record.bellPulse=(.5+.5*Math.sin(pulse))**2;
   }else if(isHunter(entry)){
@@ -105,7 +108,8 @@ export function sampleResident(record,entry,age,length,habitat,position,velocity
   }
   const station=isHunter(entry)?record.hunterStation:null;
   const x=wx(side,depth)+(station?.x??0),z=wz(side,depth)+(station?.z??0);
-  position.set(x,Math.max(height+(station?.y??0),bottom(x,z)+length*(isNurse(entry)?.087:.17)),z);
+  const clearance=isJelly(entry)?.55:isNurse(entry)?.087:.17;
+  position.set(x,Math.max(height+(station?.y??0),bottom(x,z)+length*clearance),z);
   velocity.set(-fz*ds+fx*dd,dh,fx*ds+fz*dd);
 }
 
