@@ -12,6 +12,7 @@ async function nativeRequest(http, path, options) {
   const headers = { Accept: "application/json", "Cache-Control": "no-store" };
   const player = new Headers(options.headers).get("X-SeaRealm-Player");
   if (player) headers["X-SeaRealm-Player"] = player;
+  if (path === "/api/players/progress") headers["X-SeaRealm-Progress"] = "2";
   if (method === "POST") {
     headers.Origin = CANONICAL_SITE_ORIGIN;
     headers["Content-Type"] = "application/json";

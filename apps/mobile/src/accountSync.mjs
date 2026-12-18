@@ -13,7 +13,7 @@ async function request(method, accountId, body) {
   const timeout = setTimeout(() => controller.abort(), 6500);
   try {
     const response = await playerRequest(path, { method,
-      headers: body ? { "Content-Type": "application/json", "X-SeaRealm-Player": accountId } : undefined,
+      headers: { "X-SeaRealm-Progress": "2", ...(body && { "Content-Type": "application/json", "X-SeaRealm-Player": accountId }) },
       body: body ? JSON.stringify(body) : undefined, signal: controller.signal });
     const result = await response.json().catch(() => ({}));
     return { ...result, status: response.status };

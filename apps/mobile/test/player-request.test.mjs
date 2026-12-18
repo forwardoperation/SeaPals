@@ -27,6 +27,8 @@ test("native requests use the SeaRealm cookie jar and fixed first-party destinat
   assert.equal(post.headers["X-SeaRealm-Player"], "blue");
   assert.equal(post.headers["Content-Type"], "application/json");
   assert.deepEqual(post.data, { action: "verify", code: "123456" });
+  await request("/api/players/progress");
+  assert.equal(calls.pop().headers["X-SeaRealm-Progress"], "2");
   await request(matchPath);
   assert.equal(calls[1].method, "GET");
   assert.equal(calls[1].url, "https://searealm.com" + matchPath);

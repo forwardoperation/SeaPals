@@ -35,7 +35,7 @@ test("approved accounts read only their row and concurrent saves compare the sto
     }
     const handler = createProgressHandler({ authorize: async () => ({ id }), createAdmin: () => ({ from }) });
     const endpoint = "https://searealm.com/api/players/progress";
-    const read = () => handler(new Request(endpoint));
+    const read = () => handler(new Request(endpoint, { headers: { "X-SeaRealm-Progress": "2" } }));
     const write = (revision, progress) => handler(new Request(endpoint, { method: "POST",
       headers: { Origin: "https://searealm.com", "X-SeaRealm-Player": id }, body: JSON.stringify({ revision, progress }) }));
     const saved = readProgress({ getItem: () => null });
@@ -53,6 +53,21 @@ test("approved accounts read only their row and concurrent saves compare the sto
     assert.equal((await (await read()).json()).progress.collection.starterId, "open-ocean-hunt");
     id = ben;
     assert.deepEqual(await (await read()).json(), { accountId: ben, revision: 0, progress: null, store: { enabled: false, unlocked: [] } });
+    const old = startedPlayer("coral-garden");
+    delete old.collection.starterId;
+    old.matches.push({ id: "older", mode: "casual", outcome: "win", playerDeckId: "coral-garden", opponentDeckId: "blue-water" });
+    const legacy = await (await write(0, old)).json();
+    assert.equal(legacy.progress.collection.starterId, undefined);
+    assert.equal(legacy.progress.collection.packs["match:older"], undefined);
+    assert.equal((await handler(new Request(endpoint))).status, 200);
+    const upgraded = startedPlayer("coral-garden");
+    upgraded.matches = old.matches;
+    const migrated = await (await write(1, upgraded)).json();
+    assert.equal(migrated.progress.collection.packs["match:older"].cardIds, null);
+    assert.equal((await handler(new Request(endpoint))).status, 426);
+    assert.equal((await write(2, old)).status, 426);
+    assert.equal((await write(0, old)).status, 426);
+    assert.equal((await (await read()).json()).revision, 2);
     await db.exec("set role authenticated");
     await assert.rejects(db.query("select * from public.player_game_progress"), /permission denied/);
   } finally { await db.close(); }

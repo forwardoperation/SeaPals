@@ -28,6 +28,10 @@ export function createProgressHandler({ authorize, createAdmin }) {
   return async function handle(request) {
     const write = request.method === "POST";
     if (write && !isTrustedSameOriginMutation(request)) return json({ error: "Open SeaRealm to sync your progress." }, 403);
+    // Beta 9 cannot parse nine-card packs or the new shop receipts. Keep its
+    // original format until the first save from a client that understands them.
+    let legacy = request.headers.get("X-SeaRealm-Progress") !== "2";
+    const updateRequired = () => json({ error: "Update SeaRealm to sync this collection." }, 426);
     let accountId;
     try {
       ({ id: accountId } = await authorize());
@@ -41,7 +45,16 @@ export function createProgressHandler({ authorize, createAdmin }) {
           const body = await readSave(request);
           revision = body.revision;
           if (!Number.isSafeInteger(revision) || revision < 0) throw new Error();
+          legacy = body.progress?.collection?.starterId === undefined;
           progress = normalizeProgress(body.progress);
+          if (legacy) {
+            // Unopened match rewards are derived from history on upgrade.
+            delete progress.collection.starterId;
+            for (const [key, pack] of Object.entries(progress.collection.packs)) {
+              if (pack.cardIds?.length === 9) return updateRequired();
+              if (key.startsWith("match:")) delete progress.collection.packs[key];
+            }
+          }
         } catch (error) {
           if (error instanceof RangeError) return json({ error: "Progress is too large to sync." }, 413);
           return json({ error: "This progress could not be read." }, 400);
@@ -49,7 +62,8 @@ export function createProgressHandler({ authorize, createAdmin }) {
         if (revision > 0) {
           const current = await admin.from("player_game_progress").select("revision,progress").eq("user_id", accountId).maybeSingle();
           if (current.error) throw current.error;
-          if (current.data?.revision === revision) {
+          if (legacy && current.data?.progress?.collection?.starterId !== undefined) return updateRequired();
+          if (!legacy && current.data?.revision === revision) {
             const prior = normalizeProgress(current.data.progress).collection;
             if (prior.starterId && prior.starterId !== progress.collection.starterId) {
               return json({ accountId, ...current.data }, 409);
@@ -67,6 +81,7 @@ export function createProgressHandler({ authorize, createAdmin }) {
       }
       const { data, error } = await admin.from("player_game_progress").select("revision,progress").eq("user_id", accountId).maybeSingle();
       if (error) throw error;
+      if (legacy && data?.progress?.collection?.starterId !== undefined) return updateRequired();
       let store;
       if (!write) {
         // A billing outage must never prevent sign-in or free play.
