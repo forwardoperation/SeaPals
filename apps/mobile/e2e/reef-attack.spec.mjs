@@ -50,6 +50,13 @@ test('an online destroyed result plays one reef strike then Continue restores th
     const scene=page.locator('[data-living-reef-scene]'),host=scene.locator('[data-scene-condition]'),board=page.locator('#seapals-game-interface');
     await expect(scene).toHaveAttribute('data-reef-status','ready',{timeout:20000});
     await expect(board).toBeVisible();
+    if(info.project.name.includes('webkit')){
+      await page.getByRole('button',{name:'Camera and scene options',exact:true}).click();
+      await page.getByRole('combobox',{name:'View',exact:true}).selectOption('platform');
+      await page.getByRole('button',{name:'Close scene options',exact:true}).click();
+      await expect(host).toHaveAttribute('data-camera-view','platform');
+      await expect(host).toHaveAttribute('data-transition','idle');
+    }
     const {rows:[row]}=await fixture.db.query('select game from player_matches where id=$1',[id]);
     const game=row.game;
     for(const [seat,entry] of [[0,source],[1,target],[1,bystander]]){
@@ -61,6 +68,10 @@ test('an online destroyed result plays one reef strike then Continue restores th
     await expect(scene).toHaveAttribute('data-reef-creatures','3',{timeout:20000});
     const visibleIds=async()=>JSON.parse(await host.getAttribute('data-water-column')??'[]').map(entry=>entry.id);
     await expect.poll(async()=>{const ids=await visibleIds();return Object.values(sceneIds).every(id=>ids.includes(id));},{timeout:20000}).toBe(true);
+    // Exercise a predator already on its normal route, not the first frame
+    // of an entrance after the fixture adds the creatures.
+    await expect(host).toHaveAttribute('data-arrivals','0',{timeout:25000});
+    await expect(scene).not.toHaveAttribute('data-entry-active','true');
     const before=views.get(page).revision;
     await page.screenshot({path:info.outputPath('attack-before.png')});
 
@@ -87,7 +98,10 @@ test('an online destroyed result plays one reef strike then Continue restores th
     await expect(scene).toHaveAttribute('data-strike-active','true',{timeout:20000});
     await expect(page.locator('[data-combat-result-checkpoint]')).toBeHidden();
     await expect(page.locator('#seapals-game-interface')).toBeHidden();
-    await page.waitForTimeout(740);
+    await expect(host).toHaveAttribute('data-reef-strike','departing');
+    await expect(host).toHaveAttribute('data-reef-strike-target','resident');
+    await page.screenshot({path:info.outputPath('attack-departure.png')});
+    await expect(host).toHaveAttribute('data-reef-strike','approach');
     await page.screenshot({path:info.outputPath('attack-pass.png')});
     await expect.poll(()=>page.evaluate(()=>window.__reefAttackHistory.phases.some(item=>item.value==='complete')),{timeout:10000}).toBe(true);
     await expect(scene).not.toHaveAttribute('data-strike-active','true',{timeout:5000});
@@ -99,16 +113,21 @@ test('an online destroyed result plays one reef strike then Continue restores th
     expect(views.get(page).game.players[1].board.some(entry=>entry.id===bystander.id)).toBe(true);
 
     const history=await page.evaluate(()=>window.__reefAttackHistory);
-    const phases=history.phases.map(item=>item.value).filter(value=>['approach','contact','complete'].includes(value));
-    expect(phases).toEqual(['approach','contact','complete']);
+    const phases=history.phases.map(item=>item.value).filter(Boolean);
+    expect(phases).toEqual(['departing','turning','approach','contact','complete']);
     const starts=history.activity.filter(item=>item.value===true);
     expect(starts).toHaveLength(1);
     const end=history.activity.find(item=>!item.value&&item.time>starts[0].time);
     expect(end).toBeTruthy();
     const activeMilliseconds=end.time-starts[0].time;
-    expect(activeMilliseconds).toBeGreaterThanOrEqual(1700);
-    expect(activeMilliseconds).toBeLessThan(3500);
+    expect(activeMilliseconds).toBeGreaterThanOrEqual(3200);
+    expect(activeMilliseconds).toBeLessThan(8000);
     await info.attach('reef-strike-timeline',{body:JSON.stringify({...history,activeMilliseconds,sceneIds},null,2),contentType:'application/json'});
+    await expect(checkpoint).toBeInViewport({ratio:.98});
+    await expect(checkpoint.locator('[data-combat-result-continue]')).toBeInViewport();
+    await expect(checkpoint.locator('[data-combat-total]')).toHaveText(['6','1']);
+    const shell=await page.locator('main[data-reef-scene-ready]').boundingBox();
+    expect((await checkpoint.boundingBox()).y).toBeGreaterThan(shell.y+shell.height*.4);
     await page.screenshot({path:info.outputPath('attack-result.png')});
     expect(moves).toEqual([]);
     await checkpoint.locator('[data-combat-result-continue]').click();

@@ -31,8 +31,9 @@ import { coralSlotDimensions, coralSlotPlacement, coralSlotYaw } from "./livingR
 import { createReefGroundPose, groundStroke, placeGroundLife, updateGroundLife, createMorayCrevice, groundHabitatSites } from "./livingReefGround.mjs";
 import { createColonySite } from "./livingReefContacts.mjs";
 import { swimmerScale } from "./livingReefScale.mjs";
+import { createEntranceGate } from "./livingReefEntrance.mjs";
 
-import { createStrikeDirector } from './livingReefStrike.mjs';
+import { createStrikeDirector, leaseStrikeActor, deferStrikeRelease } from './livingReefStrike.mjs';
 import { platformLanes } from './livingReefPassage.mjs';
 
 const TAU = Math.PI * 2;
@@ -111,6 +112,16 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     syncModels();dirty=true;
   },onError:()=>{if(!stopped)onStatus('fallback');}});
   const creatures = new Map(), corals = new Map();
+  // The online projection removes the prey in one layout commit and posts
+  // the public roll in the next. Let that roll borrow the exact last pose
+  // before the next rendered frame. Detached actors never rejoin the board.
+  const departed = new Map();
+  const strikeParticipants = { get: id => creatures.get(id) ?? departed.get(id) };
+  function releaseDeparted() {
+    if (!departed.size) return;
+    for (const record of departed.values()) releaseVisual(record.visual);
+    departed.clear();
+  }
   const colonySites = [], anemones = [], coralSurfaces = new Map();
   let ledgeHeight;
   const platformFloor = (x,z) => {
@@ -123,6 +134,7 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
   const schools = new Map();
   let activeSchools = [];
   const newPlays = new Set();
+  const entrance = createEntranceGate(active => requestedState.onEntryActive?.(active));
   let modelDefinitions = [];
   // Assets are decoded during preparation; no remote decoder or runtime WASM is needed.
   const loader = new GLTFLoader();
@@ -295,6 +307,9 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
   }
 
   function releaseVisual(visual) {
+    // A resolved attack may remove its victim from the board while its live
+    // model is still in the cutaway. Its temporary owner releases it once.
+    if(deferStrikeRelease(visual))return;
     visual.userData.poseController?.dispose();
     visual.userData.swimController?.dispose();
     for(const mixer of visual.userData.mixers??[]){mixer.stopAllAction();mixer.uncacheRoot(mixer.getRoot());}
@@ -307,7 +322,13 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
   }
 
   const strike=createStrikeDirector({THREE:T,life,host,release:releaseVisual,scatter:(...args)=>motion.scatter(...args),
-    createActor(entry){
+    ledgeFloor:(x,z)=>viewMode(state)==='platform'?platformFloor(x,z):null,
+    createActor(entry,original){
+      const leased=leaseStrikeActor({THREE:T,record:original,release:releaseVisual,isCurrent:()=>creatures.get(entry.id)===original});
+      if(leased){
+        if(departed.get(entry.id)===original)departed.delete(entry.id);
+        return leased;
+      }
       let definition=resolveDefinition(entry);
       if(!definition)return null;
       if(!templates.has(definition.url)&&definition.lod?.url)definition={...definition,...definition.lod};
@@ -352,7 +373,13 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
       record.entry=entry;record.groundProfile=resolveDefinition(entry)?.groundProfile;replaceAuthored(entry,record);
       if(record.groundProfile==='moray')record.crevice??=createMorayCrevice({THREE:T,scene:life});
     }
-    for(const [id,record] of creatures)if(!state.snapshot.creatures.some(e=>e.id===id)){motion.resetCreature(record.group);record.crevice?.dispose();life.remove(record.group);releaseVisual(record.visual);creatures.delete(id);}
+    for(const [id,record] of creatures)if(!state.snapshot.creatures.some(e=>e.id===id)){
+      motion.resetCreature(record.group);record.crevice?.dispose();life.remove(record.group);
+      creatures.delete(id);
+      if(deferStrikeRelease(record.visual))continue;
+      if(departed.has(id))releaseVisual(departed.get(id).visual);
+      departed.set(id,record);
+    }
     activeSchools=[];
     for(const pieces of schools.values())for(const part of pieces)part.visible=false;
     for(const request of state.schools){
@@ -581,6 +608,7 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
 
   function render(now) {
     if(stopped)return;
+    releaseDeparted();
     frame=requestAnimationFrame(render);
     const transitionDelta=previousTransitionFrame?(now-previousTransitionFrame)/1000:0;previousTransitionFrame=now;
     const wasTransitioning=transition.active;
@@ -667,6 +695,7 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     for(const record of creatures.values()){
       if(!record.groundProfile)continue;
       const {entry,group,visual}=record;
+      if(strike.owns(entry.id))continue;
       record.groundPose=updateGroundLife(record,reduced()?Infinity:clock-record.born,!reduced());
       if(group.visible&&record.groundPose)visual.userData.groundController?.update(record.groundPose);
       if(!assignedModelReady(entry,record)||revealActors.has(entry.id))group.visible=false;
@@ -676,11 +705,13 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
     for(const record of creatures.values()){
       if(record.groundProfile)continue;
       const {entry,group,visual}=record, age=clock-record.born;
+      if(strike.owns(entry.id))continue;
       if(revealActors.has(entry.id)){group.visible=false;continue;}
       const scale=swimmerScale(entry,viewMode(state),worldWidth);
       const controller=visual.userData.poseController;
       const pose=motion.updateCreature(group,entry,{age,scale,articulated:!!controller,
-        arrivalCamera:record.arrival?camera:null,settled:!record.arrival,gaitGlide:controller?.stats?.glide});
+        arrivalCamera:record.arrival?camera:null,settled:!record.arrival,gaitGlide:controller?.stats?.glide,
+        onPlayEntrance:record.arrival&&state.presentOnPlay?.(entry.cardId)});
       record.pose=pose;
       // Tie the bow wave to the first visible pass, including a slow whale
       // above the near plane. Loading a mesh alone must never scare the reef.
@@ -689,10 +720,10 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
         record.alarmed=true;
         motion.scatter(entry.id,{length:pose.bodyLength,species:entry.species,cardId:entry.cardId});
       }
-      controller?.update(pose);
-      updateFallbackCreature(visual,pose);
+      const strikeReturning=strike.rejoining(entry.id);
+      if(!strikeReturning){controller?.update(pose);updateFallbackCreature(visual,pose);}
       if(!assignedModelReady(entry,record))group.visible=false;
-      if(group.visible&&!theme.hideCreatures){
+      if(group.visible&&!theme.hideCreatures&&!strikeReturning){
         visual.userData.clipSteering?.restore();
         for(const mixer of visual.userData.mixers??[])mixer.setTime(pose.swimTime);
         visual.userData.clipSteering?.apply(pose.fishTurn,pose);
@@ -711,6 +742,8 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
       controller?.update(pose);
       for(const mixer of visual.userData.mixers??[])mixer.setTime(pose.swimTime);
     });
+    if(!moving||theme.hideCreatures)entrance.clear();
+    else entrance.frame(creatures,assignedModelReady,clock);
     if(!moving||theme.hideCreatures)strike.clear();
     strike.update(clock,delta,creatures);
     const schoolFish=motion.updateFlocks(activeSchools);
@@ -778,7 +811,15 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
       }
       if(!copied.thriving||copied.paused||copied.reducedMotion)celebration=-Infinity;
       for(const id of newPlays)if(!copied.snapshot.creatures.some(entry=>entry.id===id))newPlays.delete(id);
-      strike.sync(copied.strike,copied.onStrikeActive,camera,creatures,clock,
+      entrance.sync(newPlays,copied.snapshot.creatures,
+        bakedReady&&!lost&&!document.hidden&&!changed&&!transition.active&&!copied.paused&&
+        !copied.reducedMotion&&!motionQuery.matches&&!copied.theme.hideCreatures&&!copied.strike,
+        entry=>{
+          if(!copied.presentOnPlay?.(entry.cardId))return false;
+          const definition=resolveDefinition(entry);
+          return Boolean(definition?.url&&!definition.groundProfile);
+        },clock);
+      strike.sync(copied.strike,copied.onStrikeActive,camera,strikeParticipants,clock,
         bakedReady&&!changed&&!transition.active&&!copied.paused&&!copied.reducedMotion&&!motionQuery.matches&&!copied.theme.hideCreatures);
       requestedState=copied;
       if(copied.theme.jelly)loadDefinition(modelDefinitions.find(definition=>definition.key==='jellyfish'));
@@ -795,9 +836,10 @@ export function createLivingReefRenderer(host, initial, onStatus = () => {}) {
       const ready=await Promise.all([attacker,prey].map(entry=>loadDefinition(resolveDefinition(entry))));
       return !stopped&&ready.every(Boolean);
     },
+    skipEntrance(){entrance.clear();},
     skipStrike(){strike.finish();dirty=true;},
     dispose(){
-      strike.clear();stopped=true;cancelAnimationFrame(frame);resizeObserver.disconnect();intersectionObserver.disconnect();
+      strike.clear();releaseDeparted();stopped=true;cancelAnimationFrame(frame);resizeObserver.disconnect();intersectionObserver.disconnect();
       document.removeEventListener("visibilitychange",wake);motionQuery.removeEventListener("change",wake);
       renderer.domElement.removeEventListener("webglcontextlost",contextLost);renderer.domElement.removeEventListener("webglcontextrestored",contextRestored);
       for(const record of [...creatures.values(),...ambientPredators]){

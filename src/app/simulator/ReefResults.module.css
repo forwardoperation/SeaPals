@@ -1,0 +1,121 @@
+/* The shell already ends above the app tabs. Anchor to it in both players
+   and leave the upper water column free for the animated reef. */
+.showing :global(#seapals-game-interface),
+.showing > :global(.online-presence),
+.showing > :global(.online-feedback) {
+  visibility: hidden;
+  pointer-events: none;
+}
+.showing :global(#seapals-event-dialog) {
+  position:absolute;
+  padding:0;
+  background:transparent;
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}
+.showing :is([data-opponent-card-reader], [data-reef-action-result], [data-combat-result-checkpoint]) {
+  position:absolute;
+  inset:auto 0 0;
+  margin-inline:auto;
+  transform:none;
+  width:min(100%, 34rem);
+  max-height:calc(100% - var(--game-safe-top, env(safe-area-inset-top, 0px)) - 1rem);
+  overflow:auto;
+  overscroll-behavior:contain;
+  padding:1.1rem max(1.15rem, var(--game-safe-right, 0px)) 1rem max(1.15rem, var(--game-safe-left, 0px));
+  border:0;
+  border-top:1px solid #a0e9f55e;
+  border-radius:1.5rem 1.5rem 0 0;
+  gap:.9rem;
+  color:#f8fcff;
+  background:linear-gradient(165deg, #083a50e8 0%, #042439f5 45%, #051928 98%);
+  box-shadow:0 -15px 44px #00142640, inset 0 1px #b7eeff18;
+  animation:rise .32s cubic-bezier(.2,.78,.26,1) both;
+}
+@keyframes rise { from { opacity:0; transform:translateY(1.3rem); } }
+.showing :is([data-opponent-card-reader]:global(.is-single), [data-reef-action-result]) {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-rows:minmax(0,1fr) auto;
+  overflow:hidden;
+}
+.body { grid-column:1/-1; overflow-y:auto; overscroll-behavior:contain; min-height:0; max-height:max(10rem,35dvh); }
+.heading, .target, .eyebrow { display:flex; align-items:center; gap:.85rem; min-width:0; }
+.heading h2 { margin:.2rem 0 0; font-weight:800; font-size:clamp(1.1rem,5vw,1.45rem); line-height:1.13; letter-spacing:-.015em; text-wrap:balance; }
+.eyebrow, .target small {
+  color:#8cedec; font-size:.66rem; font-weight:800; line-height:1.35; letter-spacing:.14em; text-transform:uppercase;
+}
+.eyebrow { flex-wrap:wrap; gap:.2rem .6rem; }
+.eyebrow span { padding-left:.6rem; border-left:1px solid #97dbed55; color:#ffdc88; letter-spacing:.08em; }
+.body p { margin:.8rem 0 0; font-size:clamp(.93rem,3.9vw,1rem); color:#e5f3fa; text-wrap:pretty; line-height:1.47; }
+.portrait {
+  position:relative;
+  display:block;
+  flex:none;
+  width:3.8rem;
+  aspect-ratio:1;
+  overflow:hidden;
+  border:1.5px solid #a6ebf7b0;
+  border-radius:50%;
+  background:#052030;
+  box-shadow:0 2px 7px #00121b66;
+}
+.portrait > img {
+  position:absolute;
+  width:206%;
+  height:auto;
+  max-width:none;
+  top:-35%;
+  left:-53%;
+}
+.target { gap:.55rem; }
+.target .portrait { width:2.45rem; border-color:#9dbfcb80; }
+.target small { display:block; color:#aacbd7; font-size:.6rem; }
+.target strong { display:block; font-size:.85rem; line-height:1.24; margin-top:.12rem; overflow-wrap:anywhere; }
+.showing :is([data-opponent-card-reader],[data-reef-action-result],[data-combat-result-checkpoint]) > button {
+  min-height:2.95rem; margin:0; padding:.62rem 1.2rem; border-radius:1rem;
+  color:#072336; background:linear-gradient(#ffe597,#ffc450); border:1px solid #ffdc82;
+  box-shadow:0 3px 0 #a65e20, inset 0 1px #fffc; font-weight:850; font-size:1rem;
+}
+.showing :is([data-opponent-card-reader],[data-reef-action-result],[data-combat-result-checkpoint]) > button:focus-visible {
+  outline:2px solid white; outline-offset:3px;
+}
+.showing .body + button { grid-column:1/-1; }
+.showing [data-opponent-card-reader]:global(.has-reveal) :global(.seapals-opponent-card-reader-summary) {
+  display:block; overflow:auto; max-height:20dvh;
+}
+.showing [data-combat-result-checkpoint] { gap:.8rem; }
+.showing :global(.seapals-combat-result-title) {
+  display:flex; align-items:center; justify-content:center; gap:.85rem;
+  font-size:1.17rem; line-height:1.2; font-weight:800;
+}
+.showing :global(.seapals-combat-result-title)::before,
+.showing :global(.seapals-combat-result-title)::after {
+  content:""; width:clamp(1.5rem,9vw,3rem); height:1px; background:linear-gradient(90deg,transparent,#86d6eb);
+}
+.showing :global(.seapals-combat-result-title)::after { transform:scaleX(-1); }
+.showing [data-combat-breakdown-side] { background:transparent; border:none; padding:0 .4rem; }
+.showing [data-combat-breakdown-side] + [data-combat-breakdown-side] { border-left:1px solid #9ed6ed42; border-radius:0; padding-left:.9rem; }
+.showing :global(.seapals-combat-result-side-header) { grid-template-columns:auto minmax(0,1fr); align-items:center; column-gap:.45rem; }
+.showing :global(.seapals-combat-result-side-header) .portrait { width:clamp(2rem,9.2vw,2.65rem); grid-row:1/4; }
+.showing :global(.seapals-combat-result-side-header) > :not(.portrait) { grid-column:2; }
+.showing :global(.seapals-combat-result-summary) {
+  background:#00172560; border-radius:.85rem; font-size:.85rem; line-height:1.3; padding:.6rem;
+}
+.showing :global(.seapals-combat-result-verdict) { color:#ffde89; }
+@media (min-width:36rem) {
+  .showing :is([data-opponent-card-reader], [data-reef-action-result], [data-combat-result-checkpoint]) {
+    bottom:1rem; border:1px solid #a0e9f54a; border-radius:1.5rem;
+    max-height:calc(100% - var(--game-safe-top,0px) - 2rem);
+  }
+}
+@media (max-height:480px), (max-width:355px) {
+  .showing :is([data-opponent-card-reader], [data-reef-action-result], [data-combat-result-checkpoint]) { gap:.6rem; padding:.75rem; }
+  .target .portrait { display:none; }
+  .heading .portrait { width:3rem; }
+}
+.showing:global(.seapals-high-contrast) :is([data-opponent-card-reader],[data-reef-action-result],[data-combat-result-checkpoint]) { background:#021520; }
+.showing:global(.seapals-reduced-motion) :is([data-opponent-card-reader],[data-reef-action-result],[data-combat-result-checkpoint]) { animation:none; }
+@media (prefers-reduced-motion:reduce) {
+  .showing :is([data-opponent-card-reader],[data-reef-action-result],[data-combat-result-checkpoint]) { animation:none; }
+}

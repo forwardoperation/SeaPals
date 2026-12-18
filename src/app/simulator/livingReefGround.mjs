@@ -69,10 +69,10 @@ export function groundFacingYaw(profile,velocity,previous=0,frontYaw=0){
  const a=forward+Math.PI/2,b=forward-Math.PI/2;
  return Math.abs(wrapAngle(a-previous))<=Math.abs(wrapAngle(b-previous))?a:b;
 }
-// Stable display spans. Platform is a calibrated macro view of the shelf;
-// animals never inherit coral growth, habitat bonuses or neighbour counts.
+// Display spans for unhosted animals. Crabs use their actual supporting
+// colony below; other animals retain their independent species scale.
 export const GROUND_SPANS={
- 'arrow-crab':{platform:.12,overhead:.24},'blue-crab':{platform:.13,overhead:.22},
+ 'arrow-crab':{platform:.065,overhead:.14},'blue-crab':{platform:.070,overhead:.14},
  'green-moray-eel':{platform:.78,overhead:1.25},'cleaner-shrimp':{platform:.050,overhead:.12},
  'mantis-shrimp':{platform:.075,overhead:.24},'octopus':{platform:.14,overhead:.70},
  'flounder':{platform:.22,overhead:.60},'giant-triton':{platform:.18,overhead:.45},
@@ -80,6 +80,55 @@ export const GROUND_SPANS={
  'anemone':{platform:.1462,overhead:.36},
  'frogfish':{platform:.065,overhead:.25},
 };
+export const CRAB_CORAL_FOOTPRINT=.38;
+// Keep the established walk-in pace independent of this visual size change.
+// Otherwise a small crown's correctly sized crab would arrive ten times later.
+const crabTravelSpans={'arrow-crab':{platform:.12,overhead:.24},'blue-crab':{platform:.13,overhead:.22}};
+
+/** A conservative diameter of the entire normalized animal, including claws,
+ * feet and body height. The 3D diagonal remains safe as a crab yaws or tilts
+ * onto a coral shoulder; the margin reserves its planted-leg articulation.
+ * Measure once per authored visual, never once per animation frame.
+ */
+export function measureGroundFootprint(T,visual){
+ if(!visual)return 1.8;
+ visual.updateWorldMatrix(true,false);visual.updateMatrixWorld(true);
+ const inverse=new T.Matrix4().copy(visual.matrixWorld).invert(),transform=new T.Matrix4(),point=new T.Vector3(),box=new T.Box3();
+ visual.traverse(mesh=>{
+  if(!mesh.isMesh||!mesh.geometry?.attributes.position)return;
+  if(mesh.isSkinnedMesh)mesh.skeleton.update();
+  transform.multiplyMatrices(inverse,mesh.matrixWorld);
+  for(let i=0;i<mesh.geometry.attributes.position.count;i++){
+   mesh.getVertexPosition(i,point).applyMatrix4(transform);box.expandByPoint(point);
+  }
+ });
+ if(box.isEmpty())return 1.8;
+ const size=box.getSize(point),longest=Math.max(size.x,size.y,size.z);
+ return longest>1e-6?Math.hypot(size.x,size.y,size.z)/longest*1.15:1.8;
+}
+
+/** World span of a crab on its own coral, in either camera view. A newly
+ * growing colony may legitimately have radius zero: use a near-zero crab,
+ * not its mature target size. Target dimensions only plan the walk-in or
+ * stand in for an unavailable live measurement. No neighbour affects size.
+ */
+export function groundCrabSpan(cardId,coral,{platform=false,footprint=1.8,target=false}={}){
+ const fallback=(GROUND_SPANS[cardId]??GROUND_SPANS['arrow-crab'])[platform?'platform':'overhead'];
+ const live=coral?.radius,planned=coral?.targetRadius;
+ const valid=v=>Number.isFinite(v)&&v>0;
+ let radius=target&&valid(planned)?planned:Number.isFinite(live)&&live>=0&&(live>0||valid(planned))?live:planned;
+ if(!Number.isFinite(radius)||radius<0||(!valid(radius)&&!valid(planned)))return fallback;
+ // Large colonies should not turn a crab into an oversized foreground hero.
+ const diameter=Math.max(.001,radius*2),envelope=Number.isFinite(footprint)&&footprint>=1?footprint:1.8;
+ return Math.min(fallback*2,diameter*CRAB_CORAL_FOOTPRINT/envelope);
+}
+function refreshCrabSize(record,target=false){
+ const g=record.ground;
+ if(g.footprintVisual!==record.visual||!g.footprint){
+  g.footprintVisual=record.visual;g.footprint=measureGroundFootprint(g.T,record.visual);
+ }
+ g.span=groundCrabSpan(record.entry.cardId,g.coral,{platform:g.platform,footprint:g.footprint,target});g.size=g.span/2;
+}
 function floorHeight(g,x,z){return finite(g.floor?.(x,z),g.floorFallback);}
 function chooseCoral(entry,corals){
  const candidates=corals.filter(c=>Math.max(finite(c.radius),finite(c.targetRadius))>0);
@@ -118,7 +167,7 @@ function buildClimb(T,g){
  }
  if(points.length<3)return null;
  const lengths=[0];for(let i=1;i<points.length;i++)lengths.push(lengths[i-1]+points[i].distanceTo(points[i-1]));
- return {points,lengths,radius:r,height:c.height,length:lengths.at(-1),duration:Math.max(3.8,lengths.at(-1)/(g.span*.13))};
+ return {points,lengths,radius:r,height:c.height,length:lengths.at(-1),duration:Math.max(3.8,lengths.at(-1)/((g.travelSpan??g.span)*.13))};
 }
 function alongPath(out,path,u){
  const length=ease(u)*path.length;let i=1;while(i<path.lengths.length-1&&path.lengths[i]<length)i++;
@@ -174,6 +223,8 @@ export function placeGroundLife(T,records,{camera,platform,overhead,width,depth,
   g.active=!!(platform||overhead);if(!g.active)continue;
   g.T=T;g.floor=floor;g.platform=platform;g.profile=profile;g.coral=coral;g.floorFallback=platform?.245:0;
   g.span=(GROUND_SPANS[entry.cardId]??{platform:.065,overhead:.28})[platform?'platform':'overhead'];g.size=g.span/2;
+  if(profile==='crab')refreshCrabSize(record,true);
+  g.travelSpan=profile==='crab'?(crabTravelSpans[entry.cardId]??crabTravelSpans['arrow-crab'])[platform?'platform':'overhead']:g.span;
   g.platformResident=platform&&(profile==='moray'||profile==='anemone'||entry.cardId==='giant-triton'||entry.cardId==='flounder');
   const anchor=candidates.find(a=>a.i===g.site)??candidates.find(a=>!taken.has(a.i));
   const key=g.platformResident?'platform:resident:'+camera.projectionMatrix.elements[0].toFixed(4):(platform?'platform:':'overhead:')+(coral?.id??anchor?.i??'floor');
@@ -228,7 +279,7 @@ export function placeGroundLife(T,records,{camera,platform,overhead,width,depth,
   }else{g.origin.set((seed<.5?-1:1)*width*.58,0,g.target.z+g.span*1.5);g.origin.y=floorHeight(g,g.origin.x,g.origin.z);}
   if(profile==='moray')g.origin.copy(g.target);
   else if(movingProfiles.has(profile))g.yaw=groundFacingYaw(profile,g.target.clone().sub(g.origin),g.yaw);
-  g.duration=Math.max(3,g.origin.distanceTo(g.target)/(g.span*(profile==='snail'||profile==='nudibranch'?.065:.38)));
+  g.duration=Math.max(3,g.origin.distanceTo(g.target)/(g.travelSpan*(profile==='snail'||profile==='nudibranch'?.065:.38)));
   g.canClimb=profile==='crab'&&!!coral?.surface;
   g.pose={delta:0,moving:false,speedBodyLengths:0,localVelocity:g.localVelocity,phase:'resting',targetCoralId:coral?.id??null,headRise:0,climbing:false};
   const footWorld=new T.Vector3(),inverse=new T.Quaternion();
@@ -244,6 +295,11 @@ export function placeGroundLife(T,records,{camera,platform,overhead,width,depth,
 export function updateGroundLife(record,age,moving) {
  const {group,ground:g,groundProfile:profile}=record;
  if(!g?.active){group.visible=false;return null;}
+ if(profile==='crab'){
+  // Colony contacts are updated before this pass. Sampling their live radius
+  // follows stage/habitat growth without changing the route, slot or gait.
+  refreshCrabSize(record);group.scale.setScalar(g.size);
+ }
  if(g.initialized&&!moving&&Number.isFinite(age)){g.pose.delta=0;g.pose.moving=false;return g.pose;}
  const T=g.T,immediate=!record.arrival||!Number.isFinite(age),elapsed=immediate?Infinity:Math.max(0,age-g.routeStartAge);
  const delta=g.lastAge===null?0:clamp(age-g.lastAge,0,.08);g.previous.copy(group.position);let phase='resting',climbing=false;

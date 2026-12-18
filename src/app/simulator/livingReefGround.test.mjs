@@ -1,8 +1,9 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {placeGroundLife,updateGroundLife,groundTravelProgress,groundFacingYaw,groundHabitatSites,createMorayCrevice,GROUND_SPANS} from './livingReefGround.mjs';
+import {placeGroundLife,updateGroundLife,groundTravelProgress,groundFacingYaw,groundHabitatSites,createMorayCrevice,GROUND_SPANS,CRAB_CORAL_FOOTPRINT,groundCrabSpan,measureGroundFootprint} from './livingReefGround.mjs';
 import {createReefGroundPose,groundLegIK,CRAB_LEGS} from './livingReefGroundPose.mjs';
 import {createReefNetContactSampler} from './livingReefCameraNet.mjs';
+import {coralSlotDimensions} from './livingReefLedge.mjs';
 globalThis.ProgressEvent??=class{constructor(type,data){Object.assign(this,{type},data);}};
 const floor=(x,z)=>.245+.018*(x-4.8)-.01*(z+3.2);
 function setup(cardId='arrow-crab',profile='crab'){
@@ -12,17 +13,17 @@ function setup(cardId='arrow-crab',profile='crab'){
  const record={entry:{id:'life1',cardId,seed:.65,coralId:'c1'},groundProfile:profile,arrival:true,group:new T.Group()};
  const options={camera,platform:true,overhead:false,width:5,depth:5,floor,corals:[coral]};placeGroundLife(T,[record],options);return {record,options,coral};
 }
-test('floor walk-in has fixed species scale, terrain contact, stable coral selection and no falling entrance',()=>{
- const {record,options}=setup();let firstVisible=Infinity,previous=null,maxSpeed=0;
+test('floor walk-in has host-relative crab scale, terrain contact, stable coral selection and no falling entrance',()=>{
+ const {record,options,coral}=setup();let firstVisible=Infinity,previous=null,maxSpeed=0;
  for(let frame=0;frame<2400;frame++){
   const age=frame/60,pose=updateGroundLife(record,age,true),p=record.group.position;
-  assert.equal(record.group.scale.x,GROUND_SPANS['arrow-crab'].platform/2);
+  assert.equal(record.group.scale.x,groundCrabSpan('arrow-crab',coral,{platform:true})/2);
   if(pose.phase==='walking')assert.ok(Math.abs(p.y-floor(p.x,p.z))<1e-10);
   const projected=p.clone().project(options.camera);if(projected.x>-1.05&&projected.x<1.05&&projected.z<1)firstVisible=Math.min(firstVisible,age);
   if(previous)maxSpeed=Math.max(maxSpeed,p.distanceTo(previous)*60);previous=p.clone();
  }
  assert.ok(firstVisible<2.1,`First appearance ${firstVisible}`);assert.ok(maxSpeed<.12,`Walk/climb speed ${maxSpeed}`);
- const scale=record.group.scale.x,coral=record.ground.coral;options.corals.unshift({...options.corals[0],id:'new',x:4.7});placeGroundLife(T,[record],options);
+ const scale=record.group.scale.x;options.corals.unshift({...options.corals[0],id:'new',x:4.7});placeGroundLife(T,[record],options);
  assert.equal(record.group.scale.x,scale);assert.equal(record.ground.coral,coral);
 });
 test('crab finishes on the actual coral surface and freezes mid-stride instead of teleporting',()=>{
@@ -37,7 +38,60 @@ test('crab finishes on the actual coral surface and freezes mid-stride instead o
  updateGroundLife(record,41,true);
  assert.ok(Math.abs(pos.y-coral.y-1.15*(initial.y-coral.y))<1e-8);
  assert.ok(Math.abs(pos.x-coral.x-1.15*(initial.x-coral.x))<1e-8);
- assert.equal(record.group.scale.x,span);
+ assert.ok(Math.abs(record.group.scale.x-span*1.15)<1e-12);
+});
+
+test('each crab fits its specific supporting coral at all stages and habitat sizes in both views',()=>{
+ const types=['pillar-coral','staghorn-coral','elkhorn-coral','clubfinger-coral','lettuce-coral','mustard-hill-coral','brain-coral','boulder-star-coral'];
+ for(const view of ['platform','top-down'])for(const habitat of [false,true])for(const type of types)for(const cardId of ['arrow-crab','blue-crab']){
+  let previous=0;
+  for(const stage of [0,1,2]){
+   const dimensions=coralSlotDimensions({type,cardId:type,stage},{view,habitat,width:32,depth:48});
+   const span=groundCrabSpan(cardId,{radius:dimensions.diameter/2,targetRadius:dimensions.diameter/2},{platform:view==='platform',footprint:1.8});
+   assert.ok(span>=previous-1e-12);assert.ok(span*1.8<=dimensions.diameter*CRAB_CORAL_FOOTPRINT+1e-12);
+   previous=span;
+  }
+ }
+ const {record,options,coral}=setup();
+ const other={...coral,id:'other',radius:.4,targetRadius:.4};options.corals.unshift(other);placeGroundLife(T,[record],options);
+ updateGroundLife(record,Infinity,false);const before=record.group.scale.x,origin=record.ground.origin.clone(),slot=record.ground.coralSlot;
+ other.radius*=3;other.targetRadius*=3;options.corals.reverse();placeGroundLife(T,[record],options);updateGroundLife(record,Infinity,false);
+ assert.equal(record.ground.coral,coral);assert.equal(record.group.scale.x,before);assert.ok(record.ground.origin.equals(origin));assert.equal(record.ground.coralSlot,slot);
+});
+
+test('live coral growth resizes its crab without restarting the route, including paused and zero-radius frames',()=>{
+ const {record,coral}=setup('blue-crab');
+ const origin=record.ground.origin.clone(),duration=record.ground.duration,slot=record.ground.coralSlot;
+ let previous=0;
+ for(let i=0;i<=60;i++){
+  coral.radius=.13*i/60;updateGroundLife(record,i/60,true);
+  const span=record.group.scale.x*2;
+  assert.ok(span>=previous&&span*record.ground.footprint<=Math.max(.001,2*coral.radius)*CRAB_CORAL_FOOTPRINT+1e-12);previous=span;
+ }
+ assert.ok(record.ground.origin.equals(origin));assert.equal(record.ground.duration,duration);assert.equal(record.ground.coralSlot,slot);
+ const position=record.group.position.clone(),scale=record.group.scale.x;
+ coral.radius*=1.15;updateGroundLife(record,1,false);
+ assert.ok(record.group.position.equals(position));assert.ok(Math.abs(record.group.scale.x-scale*1.15)<1e-12);
+ for(const cardId of ['arrow-crab','blue-crab'])for(const platform of [false,true]){
+  const fallback=GROUND_SPANS[cardId][platform?'platform':'overhead'];
+  for(const missing of [null,{}, {radius:NaN},{radius:0,targetRadius:0}])assert.equal(groundCrabSpan(cardId,missing,{platform}),fallback);
+  assert.ok(groundCrabSpan(cardId,{targetRadius:.02},{platform})<fallback);
+ }
+});
+
+test('fitting a tiny coral does not delay the established crab entrance or climb pace',()=>{
+ for(const cardId of ['arrow-crab','blue-crab']){
+  const {record,options,coral}=setup(cardId);coral.radius=coral.targetRadius=.0225;coral.height=coral.targetHeight=.025;
+  record.ground=undefined;placeGroundLife(T,[record],options);
+  assert.ok(record.ground.span<.012);
+  assert.equal(record.ground.travelSpan,cardId==='arrow-crab'?.12:.13);
+  let firstVisible=Infinity;
+  for(let i=0;i<180;i++){
+   updateGroundLife(record,i/60,true);const p=record.group.position.clone().project(options.camera);
+   if(Math.abs(p.x)<1.05&&Math.abs(p.z)<1)firstVisible=Math.min(firstVisible,i/60);
+  }
+  assert.ok(firstVisible<2.1,`${cardId} entrance delayed to ${firstVisible}s`);
+ }
 });
 test('crabs seek a solid inner branch when the outer shelf has open water',()=>{
  const {record,coral}=setup();
@@ -77,6 +131,35 @@ async function model(name){
  for(const mesh of doc.meshes)for(const p of mesh.primitives)delete p.material;
  return (await new GLTFLoader().parseAsync(JSON.stringify(doc),'')).scene;
 }
+
+test('owned crab claws and every articulated leg fit the reserved full-mesh footprint on tilted coral',async()=>{
+ for(const cardId of ['arrow-crab','blue-crab']){
+  const object=await model(cardId),controller=createReefGroundPose({THREE:T,object,profile:'crab',cardId,seed:.37});
+  object.updateMatrixWorld(true);object.traverse(m=>{if(m.isSkinnedMesh)m.skeleton.update();});
+  const sourceBox=new T.Box3().setFromObject(object),size=sourceBox.getSize(new T.Vector3()),longest=Math.max(size.x,size.y,size.z);
+  const visual=new T.Group();visual.add(object);object.scale.multiplyScalar(2/longest);
+  const footprint=measureGroundFootprint(T,visual);assert.ok(footprint>1.15);
+  const span=groundCrabSpan(cardId,{radius:.065},{platform:true,footprint}),point=new T.Vector3(),bounds=new T.Box3();
+  const tilt=new T.Matrix4().makeRotationAxis(new T.Vector3(.7,0,.7).normalize(),.6);
+  for(let frame=0;frame<100;frame++){
+   controller.update({delta:1/30,moving:true,speedBodyLengths:.35,localVelocity:new T.Vector3(1,0,0),phase:'climbing',footHeight:(x,z)=>.10*Math.sin(x*5+z*3)});
+   visual.updateMatrixWorld(true);bounds.makeEmpty();
+   visual.traverse(mesh=>{
+    if(!mesh.isMesh)return;if(mesh.isSkinnedMesh)mesh.skeleton.update();
+    for(let i=0;i<mesh.geometry.attributes.position.count;i++){
+     mesh.getVertexPosition(i,point).applyMatrix4(mesh.matrixWorld).applyMatrix4(tilt).multiplyScalar(span/2);bounds.expandByPoint(point);
+    }
+   });
+   const extent=bounds.getSize(point);
+   assert.ok(Math.max(extent.x,extent.z)<=.13*CRAB_CORAL_FOOTPRINT,`${cardId} claws/legs exceed its host-relative footprint`);
+  }
+  // World scale, position, yaw and parent slope must not contaminate the
+  // reusable local measurement when the prepared visual is replaced.
+  const factor=measureGroundFootprint(T,visual),parent=new T.Group();parent.add(visual);parent.position.set(4,2,-3);parent.scale.setScalar(.07);parent.rotation.set(.2,.8,.3);
+  const transformed=measureGroundFootprint(T,visual);assert.ok(Math.abs(transformed-factor)<1e-6,`${cardId} local footprint ${factor} changed to ${transformed}`);
+  controller.dispose();
+ }
+});
 test('actual owned crabs use weighted leg joints, retain their rigid shell and freeze articulation',async()=>{
  for(const cardId of ['arrow-crab','blue-crab']){
   const object=await model(cardId);let original;object.traverse(m=>{if(m.isMesh)original=m.geometry;});let disposed=false;original.addEventListener('dispose',()=>{disposed=true;});

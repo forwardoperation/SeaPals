@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   onlineSimulatorState, onlineTurnPresentation, onlineInstance, onlineInspectionId,
   applyOnlineLayout, pendingOnlineAttack, onlineUpgrades, onlineSearchContext,
@@ -15,6 +15,8 @@ import RulesChat from "@/components/rules/RulesChat";
 import BugReportDialog from "@/components/feedback/BugReportDialog";
 import MobileHandDock from "./MobileHandDock";
 import LivingReefScene from "./LivingReefScene";
+import ReefActionResult, { ReefPortrait } from "./ReefActionResult";
+import reefResults from "./ReefResults.module.css";
 import LivingReefControls, { REEF_ARENAS, REEF_ARENA_STORAGE_KEY } from "./LivingReefControls";
 import { REEF_VIEWS, reefCameraViewForArena, readReefViewPreference, writeReefViewPreference } from "./livingReefPreferences.mjs";
 import { findNearestHandDropElement } from "./mobileHandDrop.mjs";
@@ -4690,6 +4692,14 @@ export default function Simulator({
   const [reefViewHidden, setReefViewHidden] = useState(false);
   const [reefSceneStatus, setReefSceneStatus] = useState("unconfigured");
   const reefSceneReady = previewExperience && reefSceneStatus === "ready";
+  // Only presentation waits. The live board and network projection commit
+  // immediately so the renderer can actually animate the new instance.
+  const [reefEntryActive, setReefEntryActive] = useState(false);
+  const reefEntryRef = useRef(false);
+  const onReefEntry = useCallback(active => {
+    reefEntryRef.current = active;
+    setReefEntryActive(active);
+  }, []);
   useEffect(() => {
     if (!previewExperience) return;
     setReefCameraView(readReefViewPreference(simulatorStorage));
@@ -5105,6 +5115,7 @@ export default function Simulator({
   }, [accessibilityReducedMotion, eventOverlay?.flipId, eventOverlay?.type, isStoryMode, storyOpponentName, online?.peer]);
   useEffect(() => {
     if (cardCoinFlip?.phase !== CardCoinPhase.FLIPPING) return undefined;
+    if (reefEntryActive || reefEntryRef.current) return undefined;
     const flipId = cardCoinFlip.id;
     const systemReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
     const revealTimer = window.setTimeout(() => {
@@ -5115,7 +5126,7 @@ export default function Simulator({
       reducedMotion: accessibilityReducedMotion || systemReducedMotion,
     }));
     return () => window.clearTimeout(revealTimer);
-  }, [accessibilityReducedMotion, cardCoinFlip?.id, cardCoinFlip?.phase]);
+  }, [accessibilityReducedMotion, cardCoinFlip?.id, cardCoinFlip?.phase, reefEntryActive]);
   const [pendingEvents, setPendingEvents] = useState([]);
   const pendingEventsRef = useRef([]);
   useEffect(() => {
@@ -6878,6 +6889,11 @@ export default function Simulator({
   function finishCompactOpponentPresentation(presentationId) {
     const current = compactOpponentPresentationRef.current;
     if (!current || current.id !== presentationId) return;
+    if (current.kind === "placement" && reefEntryRef.current) {
+      current.kind = "waiting-for-swim";
+      setOpponentPlacementFlight(null);
+      return;
+    }
     const completion = compactOpponentCompletionRef.current;
     clearCompactOpponentAsyncHandles();
     compactOpponentPresentationRef.current = null;
@@ -6977,6 +6993,13 @@ export default function Simulator({
     });
     compactOpponentFrameIdsRef.current.add(firstFrame);
   }
+
+  useEffect(() => {
+    const pending = compactOpponentPresentationRef.current;
+    if (!reefEntryActive && pending?.kind === "waiting-for-swim") {
+      finishCompactOpponentPresentation(pending.id);
+    }
+  }, [reefEntryActive]);
 
   function beginOpponentPlacementAnimation(
     event,
@@ -7370,6 +7393,7 @@ export default function Simulator({
   const inspectDeck = onlineActions.find(({ action }) => action.type === "effect" && action.pile);
   const committedSearch = searchContext?.onlineSearch && !searchContext.play;
   useLayoutEffect(() => {
+    if (reefEntryRef.current || reefEntryActive) return;
     if ((!pendingSearch && !pendingOrder && !inspectDeck) || gameResult || searchContext || eventOverlay || combatResultCheckpoint
         || compactTurnSequenceRef.current || boardStatPresentationActive || boardStatSequenceRef.current
         || coralUpgradeCelebrations.length || coralUpgradeCelebrationTimersRef.current.size) return;
@@ -7382,7 +7406,7 @@ export default function Simulator({
     }
     setEventOverlay({ type: "choose-inspection-deck", sourceCardId: inspectDeck.cardId,
       title: cardsById[inspectDeck.cardId]?.name, message: "Choose which personal deck to inspect." });
-  }, [pendingSearch, pendingOrder, inspectDeck, gameResult, searchContext, eventOverlay, combatResultCheckpoint, compactTurnSequence, boardStatPresentationActive, coralUpgradeCelebrations]);
+  }, [pendingSearch, pendingOrder, inspectDeck, gameResult, searchContext, eventOverlay, combatResultCheckpoint, compactTurnSequence, boardStatPresentationActive, coralUpgradeCelebrations, reefEntryActive]);
 
   useEffect(() => () => {
     clearCompactOpponentPlayback({ updateState: false });
@@ -8304,6 +8328,7 @@ export default function Simulator({
     || mobileDrawFlights.length > 0
     || compactOpponentPlaybackLocked
     || boardStatPresentationActive
+    || reefEntryActive
     || roundFlash
     || opponentThinking
     || mobileHudPanel
@@ -17889,6 +17914,7 @@ export default function Simulator({
               : foundation),
           },
           summary: `made your ${targetCard?.name} produce ${penalty} less RP during its next collection`,
+          resultText: `Your ${targetCard?.name ?? "coral"} will produce ${penalty} less RP at the next collection.`,
           success: penalty > 0,
         };
       }
@@ -18086,6 +18112,7 @@ export default function Simulator({
             actionName,
             actionCost: cost,
             success: playerEffect.success,
+            resultText: playerEffect.resultText,
             coinFlip: {
               result: coinResolution.coinResult,
               successResult,
@@ -19592,6 +19619,8 @@ export default function Simulator({
         analyticsAbility: opponentUtility.analyticsAbility ?? { counter: "actions", name: opponentUtility.actionName },
         type: "utility-result",
         sourceCardId: opponentUtility.sourceCardId,
+        resultText: opponentUtility.resultText,
+        actionCost: rpSpendAmount,
         defenderCardId: opponentUtility.defenderCardId,
         title: `Opponent's ${cardsById[opponentUtility.sourceCardId]?.name} used ${opponentUtility.actionName}`,
         message,
@@ -22449,7 +22478,7 @@ export default function Simulator({
   );
   const boardEffectRollActive = Boolean(eventOverlay?.type === EFFECT_ROLL_READY_TYPE);
   const boardFaceoffActive = combatBoardFaceoffActive || boardEffectRollActive;
-  const boardTargetingPresentationActive = !boardFaceoffActive && !boardStatPresentationActive;
+  const boardTargetingPresentationActive = !boardFaceoffActive && !boardStatPresentationActive && !reefEntryActive;
   const isOpeningCoinEvent = eventOverlay?.type?.startsWith("opening-coin-") === true;
   const openingCoinBoardActive = Boolean(previewExperience && isOpeningCoinEvent);
   const cardCoinBoardActive = Boolean(previewExperience && cardCoinFlip);
@@ -22591,18 +22620,18 @@ export default function Simulator({
     || Boolean(modal) || Boolean(playingCardId) || Boolean(attackContext)
     || Boolean(pendingCreatureAction) || Boolean(searchContext)
     || Boolean(mobileHandDrag) || Boolean(compactTurnSequence);
-  const reefCardsHidden = reefSceneReady && reefViewHidden && !reefViewMustShowCards;
+  const reefExplorerOpen = reefSceneReady && reefViewHidden && !reefViewMustShowCards;
   useEffect(() => {
     if (!reefSceneReady || reefViewMustShowCards) setReefViewHidden(false);
   }, [reefSceneReady, reefViewMustShowCards]);
   useEffect(() => {
-    if (!reefCardsHidden) return;
+    if (!reefExplorerOpen) return;
     function restoreCards(event) {
       if (event.key === "Escape") setReefViewHidden(false);
     }
     window.addEventListener("keydown", restoreCards);
     return () => window.removeEventListener("keydown", restoreCards);
-  }, [reefCardsHidden]);
+  }, [reefExplorerOpen]);
   // Pass only public board zones. Local AI state contains private hand/deck
   // identities; appRuntime also carries account storage and online actions.
   const livingReefPlayer = useMemo(() => ({
@@ -22730,6 +22759,11 @@ export default function Simulator({
     .map((cardId) => cardsById[cardId])
     .filter(Boolean);
   const compactOpponentReaderHasReveal = compactOpponentReaderRevealedCards.length > 0;
+  const reefResultStyle = reefSceneReady && !embeddedLesson;
+  const reefActionResult = reefResultStyle && boardTargetingPresentationActive
+    && ["utility-result", "impact-result"].includes(eventOverlay?.type)
+    && !eventOverlay.revealedCards?.length && !eventOverlay.drawnCards?.length
+    && !eventOverlay.repeatDamageCounterAbilityId && !compactDialogEvent;
   const compactOpponentReaderRevealedNames = compactOpponentReaderRevealedCards
     .map((card) => card.name)
     .join(compactOpponentReaderRevealedCards.length > 2 ? ", " : " and ");
@@ -22799,6 +22833,10 @@ export default function Simulator({
   const combatCheckpointTeachingStep = combatCheckpointTeachingSteps[
     combatResultCheckpoint?.tutorialTeachingStep ?? -1
   ] ?? null;
+  const reefResultOpen = reefResultStyle && Boolean(
+    compactOpponentCardReader || reefActionResult || (combatResultCheckpoint && !combatCheckpointTeachingStep)
+  );
+  const reefCardsHidden = reefExplorerOpen || reefEntryActive || reefResultOpen;
   const combatCheckpointTeachingHasNext = Boolean(
     combatCheckpointTeachingStep
       && combatResultCheckpoint.tutorialTeachingStep + 1 < combatCheckpointTeachingSteps.length,
@@ -23336,7 +23374,7 @@ export default function Simulator({
     <main data-reef-scene-ready={reefSceneReady ? "true" : undefined}
       data-app-match-setup={appRuntime && v2NewGameSetupActive ? "" : undefined}
       data-online-match={onlineMatch?.kind} data-online-turn={remote ? (remote.isPlayerTurn ? "mine" : "theirs") : undefined}
-      className={`seapals-game-shell fixed inset-0 z-30 overflow-hidden bg-[#061522] p-2 text-slate-100 sm:p-3${previewExperience ? " seapals-simulator-preview" : ""}${embeddedLesson ? " seapals-embedded-lesson" : ""}${embeddedCompactConditionPanelTeaching ? " seapals-condition-teaching" : ""}${compactRpSourcePresentationActive ? " seapals-rp-source-focus" : ""}${tutorialHelpFloating ? " seapals-tutorial-help-floating" : ""}${tutorialHelpInline ? " seapals-tutorial-help-inline" : ""}${accessibilityReducedMotion ? " seapals-reduced-motion" : ""}${accessibilityHighContrast ? " seapals-high-contrast" : ""}`}>
+      className={`seapals-game-shell fixed inset-0 z-30 overflow-hidden bg-[#061522] p-2 text-slate-100 sm:p-3${reefResultOpen ? ` ${reefResults.showing}` : ""}${previewExperience ? " seapals-simulator-preview" : ""}${embeddedLesson ? " seapals-embedded-lesson" : ""}${embeddedCompactConditionPanelTeaching ? " seapals-condition-teaching" : ""}${compactRpSourcePresentationActive ? " seapals-rp-source-focus" : ""}${tutorialHelpFloating ? " seapals-tutorial-help-floating" : ""}${tutorialHelpInline ? " seapals-tutorial-help-inline" : ""}${accessibilityReducedMotion ? " seapals-reduced-motion" : ""}${accessibilityHighContrast ? " seapals-high-contrast" : ""}`}>
       {previewExperience ? (
         <LivingReefScene
           key={onlineMatch?.id ?? localMatch?.id ?? "current-match"}
@@ -23351,9 +23389,11 @@ export default function Simulator({
           reducedMotion={accessibilityReducedMotion}
           paused={resumeHydrationPending || Boolean(resumeCheckpoint)}
           onStatusChange={setReefSceneStatus}
+          onEntryActive={embeddedLesson ? undefined : onReefEntry}
+          entryActive={reefEntryActive}
         />
       ) : null}
-      {previewExperience && reefCardsHidden ? (
+      {previewExperience && reefExplorerOpen ? (
         <LivingReefControls
           arena={reefArena}
           cameraView={effectiveReefCameraView}
@@ -23367,7 +23407,7 @@ export default function Simulator({
       ) : null}
       {online && !gameResult && !openingCoinBoardActive && <>
         <OnlineMatchStatus online={online} placing={Boolean(playingCardId || compactTurnSequence)} />
-        {!pendingSearch && !inspectDeck && !pendingOrder && !remote?.turnDrawSelection?.target && !compactTurnSequence && !eventOverlay && !inspectedCard && !combatResultCheckpoint && (!queuedAttack || onlineChoices) && <OnlineDecision online={online} selection={onlineChoices}
+        {!reefEntryActive && !pendingSearch && !inspectDeck && !pendingOrder && !remote?.turnDrawSelection?.target && !compactTurnSequence && !eventOverlay && !inspectedCard && !combatResultCheckpoint && (!queuedAttack || onlineChoices) && <OnlineDecision online={online} selection={onlineChoices}
           onCancel={() => setOnlineChoices(null)}
           onSelect={option => onlineChoices?.targetSlotId
             ? resolvePlayerAttack(onlineChoices.targetCoralId, onlineChoices.targetSlotId, false, null, option.action)
@@ -28873,7 +28913,7 @@ export default function Simulator({
                   )}
                 </div>
               </div>
-              {previewExperience ? (
+              {previewExperience && !reefEntryActive ? (
                 <BoardCombatDice
                   active={combatBoardFaceoffActive && combatIntentReady && !boardStatPresentationActive}
                   attackExpression={eventOverlay?.attackDice}
@@ -28889,7 +28929,7 @@ export default function Simulator({
                   tutorialClass={tutorialFaceoffHelpOpen ? " seapals-tutorial-target" : ""}
                 />
               ) : null}
-              <BoardCombatDice
+              {!reefEntryActive && <BoardCombatDice
                 active={boardEffectRollActive && !boardStatPresentationActive}
                 mode="effect"
                 attackExpression={eventOverlay?.dice}
@@ -28903,7 +28943,7 @@ export default function Simulator({
                 lockedPrompt="Resolving roll…"
                 ariaLabel={`${eventOverlay?.sourceCardName ?? "Card effect"} ${eventOverlay?.dice ?? "die"} roll`}
                 reducedMotion={accessibilityReducedMotion}
-              />
+              />}
               {previewExperience ? (
                 <OpeningCoinBoardPresentation
                   active={openingCoinBoardActive}
@@ -28916,7 +28956,7 @@ export default function Simulator({
                   onHome={!isStoryMode ? appRuntime?.onHome : null}
                 />
               ) : null}
-              {previewExperience ? (
+              {previewExperience && !reefEntryActive ? (
                 <CardCoinBoardPresentation
                   active={cardCoinBoardActive && !boardStatPresentationActive}
                   event={cardCoinFlip}
@@ -28929,7 +28969,7 @@ export default function Simulator({
               ) : null}
             </div>
           </div>
-          {previewExperience ? (
+          {previewExperience && !reefEntryActive ? (
             <AttackIntentLayer
               key={combatIntentPresentationKey ?? "inactive-combat-intent"}
               active={combatBoardFaceoffActive && !boardStatPresentationActive}
@@ -29481,6 +29521,14 @@ export default function Simulator({
                 ) : null}
               </div>
             </>
+          ) : reefResultStyle ? (
+            <ReefActionResult
+              event={compactOpponentCardReader.event}
+              cardsById={cardsById}
+              opponent
+              titleId={`seapals-opponent-reader-title-${compactOpponentCardReader.id}`}
+              messageId={`seapals-opponent-reader-message-${compactOpponentCardReader.id}`}
+            />
           ) : (
             <>
               <div className="seapals-opponent-card-reader-art">
@@ -29579,6 +29627,7 @@ export default function Simulator({
                   data-combat-teaching-target="attack"
                 >
                   <header className="seapals-combat-result-side-header">
+                    {reefResultStyle && !combatCheckpointTeachingStep && <ReefPortrait card={combatCheckpointSourceCard} />}
                     <small>Attack</small>
                     <strong>{combatCheckpointSourceName}</strong>
                     {combatCheckpointBreakdown.attack.actionName ? <span>{combatCheckpointBreakdown.attack.actionName}</span> : null}
@@ -29608,6 +29657,7 @@ export default function Simulator({
                   data-combat-teaching-target="defense"
                 >
                   <header className="seapals-combat-result-side-header">
+                    {reefResultStyle && !combatCheckpointTeachingStep && <ReefPortrait card={combatCheckpointDefenderCard} />}
                     <small>Defense</small>
                     <strong>{combatCheckpointDefenderName}</strong>
                   </header>
@@ -30053,7 +30103,7 @@ export default function Simulator({
               closeConditionDetails();
               return;
             }
-            if (!(compactDialogEvent || conditionDetailEvent) || keyboardEvent.key !== "Tab") return;
+            if (!(compactDialogEvent || conditionDetailEvent || reefActionResult) || keyboardEvent.key !== "Tab") return;
             const controls = getCompactDialogFocusableControls(keyboardEvent.currentTarget);
             if (!controls.length) return;
             const first = controls[0];
@@ -30067,6 +30117,13 @@ export default function Simulator({
             }
           }}
         >
+          {reefActionResult ? (
+            <section data-reef-action-result>
+              <ReefActionResult event={eventOverlay} cardsById={cardsById} opponent={eventOverlay.opponentSequence}
+                titleId="seapals-event-title" messageId="seapals-event-message" />
+              <button type="button" autoFocus onClick={closeEventOverlay}>{eventOverlay.continueLabel ?? "Continue"}</button>
+            </section>
+          ) : (
           <div
             className={`seapals-event-card my-auto w-full rounded-[1.5rem] border border-cyan-300/50 bg-slate-900 text-white shadow-2xl sm:rounded-[2rem] ${compactDrawResultEvent ? "seapals-compact-draw-event max-w-3xl" : compactDeckSearchEvent ? "seapals-compact-search-event max-w-3xl" : compactDeckOrderEvent ? "seapals-compact-order-event max-w-xl" : conditionDetailEvent ? "max-h-[calc(100dvh-1.5rem)] max-w-3xl overflow-y-auto border-violet-300/55 p-5 sm:max-h-[calc(100dvh-2.5rem)] sm:p-7" : "max-h-[calc(100dvh-1.5rem)] max-w-5xl overflow-y-auto p-4 sm:max-h-[calc(100dvh-2.5rem)] sm:p-6"}`}
             data-compact-draw-result={compactDrawResultEvent ? "true" : undefined}
@@ -30931,6 +30988,7 @@ export default function Simulator({
               </div>
             </div>
           </div>
+          )}
         </div>
       ) : null}
 

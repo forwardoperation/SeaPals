@@ -440,7 +440,7 @@ export function createReefMotion({ THREE: T, capacity = REEF_SCHOOL_CAPACITY, sa
       stats.creatureChecks=0;stats.schoolCreatureChecks=0;stats.creatureYields=0;stats.schoolYields=0;
       swimClock.value=clock;
     },
-    updateCreature(object,entry,{age=0,scale=1,ambient=false,animationRate=1,articulated=false,collision,arrivalCamera,settled=false,gaitGlide}={}){
+    updateCreature(object,entry,{age=0,scale=1,ambient=false,animationRate=1,articulated=false,collision,arrivalCamera,settled=false,gaitGlide,onPlayEntrance=false}={}){
       if(disposed)return null;
       let record=records.get(object);
       if(!record){record={swimTime:(entry.seed??.5)*7,hasMoved:false,age:0,originAge:age,effort:1,position:object.position,velocity:new T.Vector3(),snapshots:[{},{}],key:String(entry.id??entry.species+':'+(entry.seed??.5))};records.set(object,record);}
@@ -476,7 +476,10 @@ export function createReefMotion({ THREE: T, capacity = REEF_SCHOOL_CAPACITY, sa
         if(arrivalCamera&&moving&&cruiseEntrance){
           const distance=habitat?.platform?(resident?(isNurse(entry)?3.1:4.55):Math.abs(band?.center[2]??routeDepth*.45)):Math.max(length,routeWidth*.42);
           const speed=resident?(isNurse(entry)?.52:.72):cruise??Math.max(.65,length*.20);
-          const seconds=Math.max(4,Math.min(duration*.44,(distance+length*.54)/speed*.90));
+          // For an interactive play, solve the join at a nearer point in
+          // time. The final tangent and the following cruise keep their
+          // authored speed, even across a wide top-down camera.
+          const seconds=Math.max(4,Math.min(onPlayEntrance?5.4:Infinity,duration*.44,(distance+length*.54)/speed*.90));
           record.cruiseRequest={camera:arrivalCamera,seconds,speed};
           record.routeOffset=Math.max(0,transitPhase(.48+.025*(seed-.5),glide,phaseSeed)*duration-seconds);
         }else if(arrivalCamera&&moving&&isJelly(entry)){
