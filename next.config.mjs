@@ -1,8 +1,11 @@
 import { getSecurityHeaders } from "./src/lib/securityHeaders.mjs";
+import { fileURLToPath } from "node:url";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: "standalone",
+  // Keep release worktrees self-contained when a parent directory has a lockfile.
+  outputFileTracingRoot: fileURLToPath(new URL(".", import.meta.url)),
   poweredByHeader: false,
   images: {
     unoptimized: true,
